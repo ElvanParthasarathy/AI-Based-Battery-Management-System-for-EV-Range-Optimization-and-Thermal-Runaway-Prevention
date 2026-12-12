@@ -10,6 +10,7 @@ import PARTS from '../connections.js'
 import drawCircuit from '../circuit.js'
 import {bindChoiceMotion} from './studio/choice-motion.js'
 import {StudioShell,useLabPages} from './StudioShell'
+import {BrowserLab} from './browserLab'
 import {APP_TEXT,CASES_TEXT,PARTS_TA,SHELL_TEXT,SIGNAL_LABELS,WIRE_NAMES,translateBackendText,type Language} from './i18n'
 import './style.css'
 
@@ -278,7 +279,7 @@ function LoadSlider({value,act}:{value:number,act:Command}){
  </div>
 }
 
-function Control({s,act,reset}:{s:Lab,act:Command,reset:()=>void}){
+function Control({s,act,reset,supportsHardware}:{s:Lab,act:Command,reset:()=>void,supportsHardware:boolean}){
  const lang=useLang(),t=APP_TEXT[lang],cases=CASES_TEXT[lang]
  const l=s.local!,run=l.state==='RUNNING',fault=l.state==='FAULT'
  const problem=s.scenario!=='normal'||s.load!==50
@@ -327,7 +328,7 @@ function Control({s,act,reset}:{s:Lab,act:Command,reset:()=>void}){
          <Picker className="full" label={t.allFaultTests} value={s.scenario} onChange={v=>act('fault',v)}
            options={Object.entries(cases).map(([id,label])=>({value:id,label:id==='normal'?t.noFault:label,
              disabled:(id==='over'||id==='stall')&&!(l.motor_a||l.motor_b)}))}/>
-         <button className="full" onClick={()=>act('wire','usb')}>{s.link?<Unplug/>:<Plug/>}{s.link?t.unplugUsb:t.restoreUsb}</button>
+         {supportsHardware&&<button className="full" onClick={()=>act('wire','usb')}>{s.link?<Unplug/>:<Plug/>}{s.link?t.unplugUsb:t.restoreUsb}</button>}
        </div>
      </details>
      <button className="text warntext emergency" disabled={fault} onClick={()=>act('fault','stop')}><ShieldAlert/>{t.emergencyStop}</button>
@@ -459,12 +460,13 @@ const projectCopy={
   band:'உருவக வரம்புகள்',warn:'B நிறுத்தம்',stop:'நிறுத்தம்',weak:'கூடுதல் மின்னூட்டத்துடன் புதிய ஓட்டத்தைத் தொடங்கவும்.'
  }
 }
-function ProjectCheck(){
+function ProjectCheck({browserLab}:{browserLab:BrowserLab|null}){
  const lang=useLang(),p=projectCopy[lang],t=APP_TEXT[lang]
  const [result,setResult]=useState<Check|null>(null),[pending,setPending]=useState(false),[failed,fail]=useState(false)
  async function run(){
    setPending(true);fail(false);setResult(null)
    try{
+     if(browserLab){setResult(browserLab.projectCheck());return}
      const response=await fetch('/api/project-check',{signal:AbortSignal.timeout(5000)})
      if(!response.ok)throw Error()
      setResult(await response.json())
@@ -557,12 +559,18 @@ function RunStatus({s}:{s:Lab}){
 }
 
 
-function Archive({s}:{s:Lab}){
+function Archive({s,browserLab}:{s:Lab,browserLab:BrowserLab|null}){
  const lang=useLang(),t=APP_TEXT[lang]
  const [runs,setRuns]=useState<any[]>([]),[id,pick]=useState<number|null>(null),[run,load]=useState<any>(null)
  const [error,setError]=useState('')
  async function refresh(){
    try{
+     if(browserLab){
+       const all=browserLab.runs()
+       setError('');setRuns(all)
+       if(all.length&&!id)pick(all[0].id)
+       return
+     }
      const response=await fetch('/api/runs')
      if(!response.ok)throw Error()
      const all=await response.json()
@@ -571,12 +579,28 @@ function Archive({s}:{s:Lab}){
    }
    catch{setError(t.errHistoryOpen)}
  }
- useEffect(()=>{refresh()},[s.id])
+ useEffect(()=>{refresh()},[s.id,browserLab])
  useEffect(()=>{if(!id)return;let live=true;load(null)
+   if(browserLab){
+     try{if(live){load(browserLab.runDetail(id));setError('')}}
+     catch{if(live)setError(t.errSessionUnavail)}
+     return ()=>{live=false}
+   }
    fetch('/api/run/'+id+'.json').then(r=>{if(!r.ok)throw Error();return r.json()})
      .then(r=>{if(live){load(r);setError('')}}).catch(()=>{if(live)setError(t.errSessionUnavail)})
    return ()=>{live=false}
- },[id,runs])
+ },[id,runs,browserLab])
+ function downloadBlob(kind:'csv'|'json'){
+   if(!browserLab||!id)return
+   const url=URL.createObjectURL(browserLab.exportBlob(id,kind))
+   const link=document.createElement('a')
+   link.href=url
+   link.download=`BMS-run-${id}.${kind}`
+   document.body.appendChild(link)
+   link.click()
+   link.remove()
+   setTimeout(()=>URL.revokeObjectURL(url),1000)
+ }
  const valid=run?.samples.filter((r:Sample)=>r.valid)||[]
  const peak=(key:'tc'|'i',f=1)=>valid.length?fmt(valid.reduce((v:number,r:Sample)=>Math.max(r[key],v),-Infinity)*f):'—'
  return <div className="archive"><section className="category-card static-card panel runlist"><div className="panelhead"><h2 className="cat-title"><Database/>{t.savedRuns}</h2><button className="icon" title={t.refreshRuns} aria-label={t.refreshRuns} onClick={refresh}><RefreshCw/></button></div>
@@ -584,7 +608,9 @@ function Archive({s}:{s:Lab}){
  </section>
  <div>{error&&<div className="notice amber">{error}</div>}{run&&<><div className="category-card static-card panel">
  <div className="panelhead"><h2 className="cat-title">{t.runNumber(id,run.source==='synthetic'?t.synthetic:t.hardware)}</h2>
- <div className="row exports noPrint"><a className="button" href={'/api/run/'+id+'.csv'} download><Download/>CSV</a><a className="button" href={'/api/run/'+id+'.json'} download>JSON</a>
+ <div className="row exports noPrint">
+ <a className="button" href={browserLab?'#':'/api/run/'+id+'.csv'} download={browserLab?`BMS-run-${id}.csv`:true} onClick={e=>{if(browserLab){e.preventDefault();downloadBlob('csv')}}}><Download/>CSV</a>
+ <a className="button" href={browserLab?'#':'/api/run/'+id+'.json'} download={browserLab?`BMS-run-${id}.json`:true} onClick={e=>{if(browserLab){e.preventDefault();downloadBlob('json')}}}>JSON</a>
  <button className="primary" onClick={()=>window.print()}><Printer/>{t.printPdf}</button></div></div>
  <div className="inside">
  <p>{date(run.started,lang)} · {t.framesCount(run.samples.length)} · {t.invalidCount(run.samples.length-valid.length)} · {run.initial!=null?t.startChargePct(run.initial):t.initialChargeUnknown}</p>
@@ -594,15 +620,18 @@ function Archive({s}:{s:Lab}){
  <Chart rows={run.samples.slice(-125)} kind="tc" label={t.finalTempWindow}/>
  <section className="category-card static-card panel events"><div className="panelhead"><h2 className="cat-title">{t.recordedEvents}</h2></div><div>{run.events.map((e:any,i:number)=><div key={i}><b className="mono">{clock(e.sec)}</b>{translateBackendText(e.message,lang)}</div>)}</div></section></>}</div></div>
 }
-function Help(){
+function Help({supportsHardware}:{supportsHardware:boolean}){
  const lang=useLang(),t=APP_TEXT[lang],s=SHELL_TEXT[lang]
+ const steps=supportsHardware?t.helpSteps:t.helpSteps.slice(0,4)
  return <><div className="panelhead"><h2 className="cat-title"><Info/>{t.usingLab}</h2></div><p>{s.appTitle}</p>
- <ol>{t.helpSteps.map((step,i)=><li key={i}><span>{step}</span></li>)}</ol>
+ <ol>{steps.map((step,i)=><li key={i}><span>{step}</span></li>)}</ol>
  <div className="notice amber"><ShieldAlert/>{t.helpNotice}</div>
  <p>{t.helpFooter}</p></>
 }
 function App(){
  const [s,set]=useState<Lab|null>(null)
+ const [backend,setBackend]=useState<'probing'|'python'|'browser'>('probing')
+ const browserLabRef=useRef<BrowserLab|null>(null)
  const {tab,go}=useLabPages()
  const [language,setLanguage]=useState<Language>(()=>localStorage.getItem('lab-language')==='ta'?'ta':'en')
  const [part,choose]=useState('esp'),[{net,row},selectPin]=useState({net:'',row:-1}),[dialog,show]=useState(''),[initial,setInitial]=useState(80)
@@ -610,21 +639,58 @@ function App(){
  const commands=useRef(Promise.resolve(true))
  const generation=useRef(0),modal=useRef<HTMLDialogElement>(null)
  const t=APP_TEXT[language],sh=SHELL_TEXT[language],wireNames=WIRE_NAMES[language]
- useEffect(()=>{let alive=true,reading=false
+ useEffect(()=>{let alive=true,reading=false,timer:number|undefined
    async function poll(){
     if(reading||generation.current%2)return
     reading=true
     const version=generation.current
     try{
       const r=await fetch('/api/state',{signal:AbortSignal.timeout(2500)})
-      if(!r.ok)throw Error('Offline')
+      if(!r.ok||!(r.headers.get('content-type')||'').includes('application/json'))throw Error('Offline')
       const body=await r.json()
       if(alive&&version===generation.current){set(body);offline(false)}
     }catch{if(alive&&version===generation.current)offline(true)}
     finally{reading=false}
    }
-   poll();const timer=setInterval(poll,650)
-   return ()=>{alive=false;clearInterval(timer)}
+   async function init(){
+     let hasPython=false
+     try{
+       const r=await fetch('/api/health',{signal:AbortSignal.timeout(1500)})
+       if(r.ok&&(r.headers.get('content-type')||'').includes('application/json')){
+         const body=await r.json()
+         hasPython=body?.app==='ESP32-BMS-Lab'
+       }
+     }catch{}
+     if(!alive)return
+     if(hasPython){
+       setBackend('python')
+       poll()
+       timer=window.setInterval(poll,650)
+     }else{
+       const lab=browserLabRef.current??(browserLabRef.current=new BrowserLab())
+       setBackend('browser')
+       set(lab.state())
+       offline(false)
+       timer=window.setInterval(()=>{
+         if(!alive)return
+         lab.step()
+         set(lab.state())
+       },250)
+     }
+   }
+   init()
+   return ()=>{alive=false;if(timer!==undefined)clearInterval(timer)}
+ },[])
+ useEffect(()=>{
+   function onMessage(event:MessageEvent){
+     if(event.data?.type==='IFRAMETHEMECHANGE'&&typeof event.data.isDark==='boolean'){
+       const next=event.data.isDark?'dark':'light'
+       document.documentElement.setAttribute('data-theme',next)
+       document.documentElement.setAttribute('data-theme-mode',next)
+     }
+   }
+   window.addEventListener('message',onMessage)
+   return ()=>window.removeEventListener('message',onMessage)
  },[])
  useEffect(()=>{if(dialog)modal.current?.showModal();else modal.current?.close()},[dialog])
  useEffect(()=>{if(message){const x=setTimeout(()=>say(''),5500);return ()=>clearTimeout(x)}},[message])
@@ -636,12 +702,18 @@ function App(){
    generation.current++
    wait(true)
    try{
+    if(browserLabRef.current){
+      const body=browserLabRef.current.action(cmd,value,s.id)
+      set(body);say('');return true
+    }
     const res=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json','X-BMS':'local'},body:JSON.stringify({cmd,value,id:s.id}),signal:AbortSignal.timeout(5000)})
     const body=await res.json()
     if(!res.ok){say(body.error?translateBackendText(body.error,language):t.unableAction);return false}
     set(body);say('');return true
-   }catch{say(t.connInterrupted);return false}
-   finally{generation.current++;wait(false)}
+   }catch(err:any){
+    say(browserLabRef.current?(err?.message?translateBackendText(String(err.message),language):t.unableAction):t.connInterrupted)
+    return false
+   }finally{generation.current++;wait(false)}
    })
    return commands.current
  }
@@ -664,6 +736,8 @@ function App(){
    {(s.stale||!s.current?.valid||s.note)&&<div className="notice amber linknote" role="status"><AlertTriangle/>{translateBackendText(s.note,language)||(!s.stale?t.staleInvalidHidden(translateBackendText(s.current?.reason||'',language)):virtual?t.staleSimUsb:t.staleHardware)}</div>}
    {s.wires.length>0&&<div className="notice amber linknote"><Unplug/>{t.openWires}{s.wires.map(n=><button className="text" key={n} onClick={()=>openNet(n)}>{wireNames[n]}</button>)}<button className="text end" onClick={()=>act('restore')}>{t.restoreAll}</button></div>}
  </>
+ const supportsHardware=backend==='python'
+ const browserLab=backend==='browser'?browserLabRef.current:null
  const pendingVirtual=dialog==='hardware'?false:dialog==='synthetic'?true:virtual
  const source=<Choices label={t.dataSource} kind="source-switch">
    <button aria-pressed={pendingVirtual} onClick={()=>{if(!virtual)show('synthetic')}}><Monitor/>{t.simulation}</button>
@@ -671,7 +745,7 @@ function App(){
  </Choices>
 
  return <LangCtx.Provider value={language}><StudioShell tab={tab} go={go} language={language} onLanguageChange={setLanguage} description={sh.appTitle}
-   session={s?sh.localSession(s.id,virtual):sh.brand}>
+   session={s?(supportsHardware?sh.localSession(s.id,virtual):sh.onlineSession(s.id)):sh.brand}>
  {!s||lost?<div className="category-grid lab-grid"><section className="category-card static-card panel offline"><Plug/><h2>{lost?t.offlineTitle:t.startingTitle}</h2>
  {lost&&<p>{t.offlineBody}</p>}</section></div>:<>
  {message&&<div className="toast" role="alert">{message}</div>}
@@ -679,7 +753,7 @@ function App(){
  {tab<3&&<Stats s={s}/>}
  {tab===2&&notices}
  {tab<2&&<><div className={tab===1?"workgrid pin-grid":"workgrid bench-grid"}><Circuit s={s} act={act} select={id=>openPart(id)} selected={tab===1?part:''} net={tab===1?net:''} inspect={openNet}/>
- <div className="side-panel">{tab===1?<Pins key={part} s={s} id={part} setPart={id=>openPart(id,'',false)} net={net} row={row} onSelect={trace} act={act}/>:<div className="control-col">{source}{virtual?<Control s={s} act={act} reset={()=>{setInitial(s.initial);show('new')}}/>:<Hardware s={s} act={act}/>}</div>}{notices}</div></div>
+ <div className="side-panel">{tab===1?<Pins key={part} s={s} id={part} setPart={id=>openPart(id,'',false)} net={net} row={row} onSelect={trace} act={act}/>:<div className="control-col">{supportsHardware&&source}{!supportsHardware||virtual?<Control s={s} act={act} reset={()=>{setInitial(s.initial);show('new')}} supportsHardware={supportsHardware}/>:<Hardware s={s} act={act}/>}</div>}{notices}</div></div>
  {tab===0&&<div className="workgrid lower"><Chart rows={s.history} offline={s.stale}/>
  <div className="stack"><section className="category-card static-card panel advisory"><div className="between"><h2 className="cat-title"><BrainCircuit/>{t.thermalAdvisory}</h2><button className="text" onClick={()=>go(2)}>{t.analysis} <ChevronRight/></button></div>
  <strong>{virtual?risk(s.current,language):t.hwAiOff}</strong><p>{virtual?(current?.ai?t.aiVotesShort(current.ai.votes):t.aiWaitSamples):t.aiExcluded}</p></section>
@@ -688,14 +762,14 @@ function App(){
  <details><summary>{t.showAllPins}<ChevronDown/></summary><p>{t.mappingLead}</p><div className="table-scroll">
  <table><thead><tr><th>{t.thComponent}</th><th>{t.thFrom}</th><th>{t.thTo}</th><th>{t.thCheck}</th></tr></thead><tbody>{PARTS.flatMap(rawP=>{const cp=getPartCopy(rawP,language);return cp.pins.map(([n,a,b,d],i)=><tr key={rawP.id+i}><td><button className="text" onClick={()=>openPart(rawP.id,n,true,i)}>{cp.name}</button></td><td data-label={t.thFrom}>{a}</td><td data-label={t.thTo}>{b}</td><td>{d}</td></tr>)})}</tbody></table></div></details></section>}</>}
  {tab===2&&<RunStatus s={s}/>}
- {tab===3&&<Archive s={s}/>}
- {tab===4&&<div className="project-page"><section className="category-card static-card panel help"><Help/></section><ProjectCheck/></div>}
+ {tab===3&&<Archive s={s} browserLab={browserLab}/>}
+ {tab===4&&<div className="project-page"><section className="category-card static-card panel help"><Help supportsHardware={supportsHardware}/></section><ProjectCheck browserLab={browserLab}/></div>}
  </div>
  {tab===1&&<PinBook/>}
  <dialog aria-labelledby="dialog-title" ref={modal} onCancel={()=>show('')}><button className="icon close" onClick={()=>show('')} aria-label={t.close}><X/></button>
  {dialog==='new'?<><h2 id="dialog-title">{t.dialogNewTitle}</h2><p>{t.dialogNewDesc}</p>
  <label>{t.dialogInitialCharge}<input type="number" min="1" max="100" value={initial||''} onChange={e=>setInitial(asNum(e.target.value,0,100))}/></label>
- <button className="primary full" disabled={!initial||busy} onClick={async()=>{if(await act('reset',initial))show('')}}>{t.dialogNewBtn}</button></>:dialog==='hardware'||dialog==='synthetic'?<>
+ <button className="primary full" disabled={!initial||busy} onClick={async()=>{if(await act('reset',initial))show('')}}>{t.dialogNewBtn}</button></>:supportsHardware&&(dialog==='hardware'||dialog==='synthetic')?<>
  <h2 id="dialog-title">{t.dialogSwitchTitle(virtual)}</h2><p>{virtual?t.dialogSwitchToHw:t.dialogSwitchToSim}</p>
  <button className="primary full" disabled={busy} onClick={async()=>{if(await act('source',dialog)){show('');go(0);trace('')}}}>{t.dialogSwitchBtn(virtual)}</button></>:null}
  </dialog>
