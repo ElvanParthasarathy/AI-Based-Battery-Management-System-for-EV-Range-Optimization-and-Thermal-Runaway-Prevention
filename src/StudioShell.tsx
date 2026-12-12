@@ -1,4 +1,5 @@
 import React, {useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode} from 'react'
+import {Activity, Cpu, ChartNoAxesCombined, History, Info, type LucideIcon} from 'lucide-react'
 import {glyphs} from './studio/glyphs'
 import {initializeNavilShell} from './studio/shell-runtime.js'
 import './studio/pages.css'
@@ -10,13 +11,12 @@ import './studio/shell.css'
 import './studio/preferences.css'
 import SiteFooter from './studio/SiteFooter'
 
-const profile = new URL('./studio/profile.png', import.meta.url).href
 const pages = [
-  {path:'/',         key:'home',     icon:'House',       en:'Workbench', ta:'ஆய்வகம்',     compact:'Home',     short:'முகப்பு'},
-  {path:'/pins',     key:'pins',     icon:'Draw',        en:'Pin guide',  ta:'மின் இணைப்புகள்', compact:'Pins',     short:'இணைப்பு'},
-  {path:'/analysis', key:'analysis', icon:'Wrench',      en:'Analysis',   ta:'பகுப்பாய்வு',   compact:'Analysis', short:'ஆய்வு'},
-  {path:'/history',  key:'history',  icon:'SquaresFour', en:'History',    ta:'பதிவுகள்',     compact:'History',  short:'பதிவுகள்'},
-  {path:'/about',    key:'about',    icon:'User',        en:'About',      ta:'அறிமுகம்',     compact:'About',    short:'பற்றி'}
+  {path:'/',         key:'home',     icon:Activity,            en:'Workbench', ta:'ஆய்வகம்',     compact:'Bench',    short:'ஆய்வகம்'},
+  {path:'/pins',     key:'pins',     icon:Cpu,                 en:'Pin guide',  ta:'மின் இணைப்புகள்', compact:'Pins',     short:'இணைப்பு'},
+  {path:'/analysis', key:'analysis', icon:ChartNoAxesCombined, en:'Analysis',   ta:'பகுப்பாய்வு',   compact:'Analysis', short:'ஆய்வு'},
+  {path:'/history',  key:'history',  icon:History,             en:'History',    ta:'பதிவுகள்',     compact:'History',  short:'பதிவுகள்'},
+  {path:'/about',    key:'about',    icon:Info,                en:'About',      ta:'அறிமுகம்',     compact:'About',    short:'பற்றி'}
 ] as const
 const paths = JSON.stringify(pages.map(page => page.path))
 const currentIndex = () => Math.max(0, pages.findIndex(page => page.path === location.pathname))
@@ -35,6 +35,13 @@ export function useLabPages() {
     return () => window.removeEventListener('popstate',pop)
   },[])
   return {tab,go}
+}
+
+function NavIcon({IconComponent}:{IconComponent:LucideIcon}) {
+  return <>
+    <IconComponent className="nav-svg-reg" strokeWidth={1.65} aria-hidden="true"/>
+    <IconComponent className="nav-svg-fill" strokeWidth={2.3} aria-hidden="true"/>
+  </>
 }
 
 type IconProps = {name:keyof typeof glyphs, size?:number|string, weight?:'regular'|'light'|'fill', className?:string}
@@ -96,8 +103,8 @@ function SidebarPreferences(props:LanguageProps) {
     </div>
     <div className="settings-profile-container" data-sidebar-popup="">
       <button type="button" id="settings-trigger-btn" className="settings-trigger" aria-label={ta?'தோற்றம்':'Appearance and settings'} aria-controls="settings-popup" aria-expanded="false">
-        <div className="settings-avatar"><img src={profile} alt="" style={{width:'100%',height:'100%',objectFit:'cover',pointerEvents:'auto'}}/></div>
-        <div className="settings-text"><span className="settings-name">Elvan Parthasarathy</span><span className="settings-brand-tag">Elvan Navil</span></div>
+        <div className="settings-avatar settings-avatar-badge" aria-hidden="true"><ThemeIndicator size={21}/></div>
+        <div className="settings-text"><span className="settings-name">ESP32 BMS Lab</span><span className="settings-brand-tag">Elvan Navil</span></div>
         <span className="settings-theme-icon" aria-hidden="true"><ThemeIndicator size={16}/></span>
       </button>
       <div id="settings-popup" className="settings-popup side-popup" hidden>
@@ -181,17 +188,12 @@ export function StudioShell({tab,go,badge,description,session,children}: ShellPr
     if(index===tab) window.scrollTo({top:0,behavior:'smooth'})
     else go(index)
   }
-  function navigationItem(item:typeof pages[number], index:number, avatar=false) {
-    const isAbout=item.key==='about'
-    const visibility = isAbout?(avatar?' mobile-only-nav-item':' desktop-only'):''
-    return <a key={avatar?'profile':item.key} href={item.path} data-nav-key={avatar?'profile':item.key} data-tip={item[language]}
+  function navigationItem(item:typeof pages[number], index:number) {
+    return <a key={item.key} href={item.path} data-nav-key={item.key} data-tip={item[language]}
         aria-label={item[language]} aria-current={index===tab?'page':undefined}
-        className={'nav-item'+(index===tab?' active':'')+visibility}>
+        className={'nav-item'+(index===tab?' active':'')}>
       <span className="nav-icon" aria-hidden="true">
-        {avatar?<img src={profile} alt="" className="nav-profile-avatar" draggable={false}/>:<>
-          <Icon name={item.icon} weight={isAbout?'regular':'light'} size="100%" className="nav-svg-reg"/>
-          <Icon name={item.icon} weight="fill" size="100%" className="nav-svg-fill"/>
-        </>}
+        <NavIcon IconComponent={item.icon}/>
       </span>
       <div className="nav-text-container">
         <span className="label" lang={language}>{ta?item.short:item.compact}</span>
@@ -224,7 +226,6 @@ export function StudioShell({tab,go,badge,description,session,children}: ShellPr
         <div className="sidebar-nav">
           <span className="mobile-nav-pill" aria-hidden="true"/>
           {pages.map((item,i)=>navigationItem(item,i))}
-          {navigationItem(pages[4],4,true)}
         </div>
       </div>
       <SidebarPreferences {...preferences}/>
