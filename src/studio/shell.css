@@ -338,7 +338,7 @@ html[data-theme='dark'] #app-shell,
   .main-content {
     margin-left: var(--desktop-nav-offset);
     width: calc(100% - var(--desktop-nav-offset));
-    padding-top: 62px;
+    padding-top: 20px;
   }
 
   #app-sidebar {

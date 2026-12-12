@@ -144,14 +144,12 @@ interface ShellProps {
   go:(index:number)=>void
   language:Language
   onLanguageChange:(value:Language)=>void
-  badge:string
-  actions?:ReactNode
   description:string
   session:string
   children:ReactNode
 }
 
-export function StudioShell({tab,go,language,onLanguageChange,badge,actions,description,session,children}: ShellProps) {
+export function StudioShell({tab,go,language,onLanguageChange,description,session,children}: ShellProps) {
   const shell = useRef<HTMLDivElement>(null)
   const previous = useRef(tab)
   const t = SHELL_TEXT[language]
@@ -209,21 +207,6 @@ export function StudioShell({tab,go,language,onLanguageChange,badge,actions,desc
   const links = PAGE_COPY.map(p=>({href:p.path,label:p[language]}))
   return <div id="app-shell" ref={shell} className="app-shell nav-initial" onClick={follow}
       data-root-paths={paths} style={{display:'flex'}}>
-    <header className="desktop-topbar" aria-label="Desktop Top Bar">
-      <div className="desktop-topbar-content-zone">
-        <div className="desktop-topbar-left">
-          <a href={page.path} className="desktop-topbar-brand">
-            <div className="desktop-topbar-title-row">
-              <div className="desktop-topbar-titles">
-                <h1 className="desktop-topbar-title">{pageTitle}</h1>
-              </div>
-              {badge && <span className="desktop-topbar-badge">{badge}</span>}
-            </div>
-          </a>
-        </div>
-        <div className="desktop-topbar-right" id="desktop-topbar-actions">{actions}</div>
-      </div>
-    </header>
     <nav id="app-sidebar" className="sidebar" aria-label={t.navLabel}>
       <div className="sidebar-backdrop"/>
       <div className="sidebar-top">

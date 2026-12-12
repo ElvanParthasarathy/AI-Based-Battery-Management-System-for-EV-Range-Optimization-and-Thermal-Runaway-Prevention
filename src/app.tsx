@@ -56,9 +56,9 @@ function Stats({s,source}:{s:Lab,source:React.ReactNode}){
  [Wind,sig.ta.name,fmt(r?.ta,1),sig.ta.unit,'teal']
  ] as const
  return <div className="category-card static-card readings"><div className="compact-source">{source}</div><div className="stats">{stats.map(([Icon,key,num,unit,tone],i)=><div className="metric" key={key}>
-   <span><Icon size={17} className={tone}/>{key}</span>
+   <span><Icon size={16} className={tone}/>{key}</span>
    <strong>{num} <small>{unit}</small></strong>
-   {!i&&r?.soc!=null&&<div className="chargebar"><i style={{width:r.soc+'%'}}/></div>}
+   {!i&&r?.soc!=null&&<div className="chargebar"><i style={{width:r.soc+'%',background:r.soc<=10?'#d9382e':r.soc<=25?'#d98218':undefined}}/></div>}
  </div>)}</div></div>
 }
 
@@ -199,10 +199,13 @@ function Control({s,act,reset}:{s:Lab,act:Command,reset:()=>void}){
     <input aria-label={t.motorDrag} type="range" min="0" max="100" step="5" value={drag} onChange={e=>dragTo(+e.target.value)} onPointerUp={e=>act('load',+e.currentTarget.value)} onKeyUp={e=>act('load',+e.currentTarget.value)}/>
     <div className="between faultlabel"><h3><FlaskConical/>{t.faultTests}</h3><button className="text" disabled={!problem} onClick={()=>act('restore')}>{t.restoreInputs}</button></div>
     <div className="cases">{['heat','over','sag','probe'].map(n=><button key={n} className={s.scenario===n?'chosen':''} disabled={n==='over'&&!run} onClick={()=>act('fault',n)}>{cases[n]}</button>)}</div>
-    <select className="full" aria-label={t.allFaultTests} value={s.scenario} onChange={e=>act('fault',e.target.value)}>
-    {Object.entries(cases).map(([id,label])=><option key={id} value={id} disabled={(id==='over'||id==='stall')&&!run}>{id==='normal'?t.allTestsNormal:label}</option>)}</select>
-    <div className="between actions"><button className="text" onClick={()=>act('wire','usb')}>{s.link?<Unplug/>:<Plug/>}{s.link?t.unplugUsb:t.restoreUsb}</button>
-    <button className="text warntext" disabled={fault} onClick={()=>act('fault','stop')}><ShieldAlert/>{t.emergencyStop}</button></div>
+    <div className="between actions">
+      <button className="text" onClick={()=>act('wire','usb')}>{s.link?<Unplug/>:<Plug/>}{s.link?t.unplugUsb:t.restoreUsb}</button>
+      <select className="more-tests" aria-label={t.allFaultTests} value={s.scenario} onChange={e=>act('fault',e.target.value)}>
+        {Object.entries(cases).map(([id,label])=><option key={id} value={id} disabled={(id==='over'||id==='stall')&&!run}>{id==='normal'?t.allTestsNormal:label}</option>)}
+      </select>
+      <button className="text warntext" disabled={fault} onClick={()=>act('fault','stop')}><ShieldAlert/>{t.emergencyStop}</button>
+    </div>
   </div></section>
 }
 
@@ -371,21 +374,19 @@ function App(){
    <button aria-pressed={!virtual} onClick={()=>{if(virtual)show('switch')}}><Usb/>{t.hardware}</button>
  </div>
  return <LangCtx.Provider value={language}><StudioShell tab={tab} go={go} language={language} onLanguageChange={setLanguage} description={sh.appTitle}
-   badge={lost?sh.badgeOffline:!s?'':virtual?sh.badgeSimulation:s.port?sh.badgeUsb:sh.badgeHardware}
-   actions={s&&!lost?<div className="wide-source">{source}</div>:undefined}
    session={s?sh.localSession(s.id,virtual):sh.brand}>
  {!s||lost?<div className="category-grid lab-grid"><section className="category-card static-card panel offline"><Plug/><h2>{lost?t.offlineTitle:t.startingTitle}</h2>
  {lost&&<p>{t.offlineBody}</p>}</section></div>:<>
  {message&&<div className="toast" role="alert">{message}</div>}
  <div className="category-grid lab-grid">
- {tab>=3&&<div className="compact-source">{source}</div>}
+ {tab>=2&&<div className={tab>=3?'tab-source-row':'wide-source tab-source-row'}>{source}</div>}
  {tab<3&&<>
  {(s.stale||!s.current?.valid||s.note)&&<div className="notice amber linknote"><AlertTriangle/>{translateBackendText(s.note,language)||(!s.stale?t.staleInvalidHidden(translateBackendText(s.current?.reason||'',language)):virtual?t.staleSimUsb:t.staleHardware)}</div>}
  <Stats s={s} source={source}/>
  {s.wires.length>0&&<div className="notice amber linknote"><Unplug/>{t.openWires}{ s.wires.map(n=><button className="text" key={n} onClick={()=>openNet(n)}>{wireNames[n]}</button>)}<button className="text end" onClick={()=>act('restore')}>{t.restoreAll}</button></div>}
  </>}
  {tab<2&&<><div className="workgrid"><Circuit s={s} act={act} select={id=>openPart(id)} selected={tab===1?part:''} net={tab===1?net:''} inspect={openNet}/>
- {tab===1?<Pins s={s} id={part} setPart={id=>openPart(id)} net={net} setNet={trace} act={act}/>:virtual?<Control s={s} act={act} reset={()=>{setInitial(s.initial);show('new')}}/>:<Hardware s={s} act={act}/>}</div>
+ {tab===1?<div className="control-col"><div className="wide-source">{source}</div><Pins s={s} id={part} setPart={id=>openPart(id)} net={net} setNet={trace} act={act}/></div>:<div className="control-col"><div className="wide-source">{source}</div>{virtual?<Control s={s} act={act} reset={()=>{setInitial(s.initial);show('new')}}/>:<Hardware s={s} act={act}/>}</div>}</div>
  {tab===0&&<div className="workgrid lower"><Chart rows={s.history} offline={s.stale}/>
  <div className="stack"><section className="category-card static-card panel advisory"><div className="between"><h2 className="cat-title"><BrainCircuit/>{t.thermalAdvisory}</h2><button className="text" onClick={()=>go(2)}>{t.analysis} <ChevronRight/></button></div>
  <strong>{virtual?risk(s.current,language):t.hwAiOff}</strong><p>{virtual?(current?.ai?t.aiVotesShort(current.ai.votes):t.aiWaitSamples):t.aiExcluded}</p></section>
