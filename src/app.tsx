@@ -352,16 +352,10 @@ function App(){
  </div>
  return <StudioShell tab={tab} go={go} description={title}
    badge={lost?'Offline':!s?'':virtual?'Simulation':s.port?'USB':'Hardware'}
+   actions={s&&!lost?<div className="wide-source">{source}</div>:undefined}
    session={s?'Local session #'+s.id+' · '+(virtual?'Educational simulation':'Read-only USB'):'ESP32 BMS Lab'}>
  {!s||lost?<div className="category-grid lab-grid"><section className="category-card static-card panel offline"><Plug/><h2>{lost?'Local server disconnected':'Starting the lab…'}</h2>
  {lost&&<p>Start the Python server with Start-BMS.bat. This page will reconnect automatically.</p>}</section></div>:<>
- <header className="writings-header animate-entry">
-   <div>
-     <h1 className="writings-subtitle" aria-label={title}>AI-Based Battery Management System<span className="title-detail"> for EV Range Optimization and Thermal Runaway Prevention</span></h1>
-     <p className="writings-subtitle writings-subtitle-en">ESP32 CP2102 · 30 pins · 1S · 2500 mAh<span className={s.stale?' warntext source-note':' source-note'}> · {virtual?'Simulated data':s.port?'USB · '+s.port:'No board connected'}</span></p>
-   </div>
-   <div className="wide-source">{source}</div>
- </header>
  {message&&<div className="toast" role="alert">{message}</div>}
  <div className="category-grid lab-grid">
  {tab>=3&&<div className="compact-source">{source}</div>}

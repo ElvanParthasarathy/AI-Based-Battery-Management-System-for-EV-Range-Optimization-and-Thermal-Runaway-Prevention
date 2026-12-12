@@ -115,12 +115,13 @@ interface ShellProps {
   tab:number
   go:(index:number)=>void
   badge:string
+  actions?:ReactNode
   description:string
   session:string
   children:ReactNode
 }
 
-export function StudioShell({tab,go,badge,description,session,children}: ShellProps) {
+export function StudioShell({tab,go,badge,actions,description,session,children}: ShellProps) {
   const shell = useRef<HTMLDivElement>(null)
   const previous = useRef(tab)
   const page = pages[tab]
@@ -176,13 +177,13 @@ export function StudioShell({tab,go,badge,description,session,children}: ShellPr
           <a href={page.path} className="desktop-topbar-brand">
             <div className="desktop-topbar-title-row">
               <div className="desktop-topbar-titles">
-                <span className="desktop-topbar-title">{page.title}</span>
+                <h1 className="desktop-topbar-title">{page.title}</h1>
               </div>
               {badge && <span className="desktop-topbar-badge">{badge}</span>}
             </div>
           </a>
         </div>
-        <div className="desktop-topbar-right" id="desktop-topbar-actions"/>
+        <div className="desktop-topbar-right" id="desktop-topbar-actions">{actions}</div>
       </div>
     </header>
     <nav id="app-sidebar" className="sidebar" aria-label="Lab navigation">
