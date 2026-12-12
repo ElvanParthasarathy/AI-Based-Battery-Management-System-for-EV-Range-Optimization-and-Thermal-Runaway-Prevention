@@ -12,11 +12,11 @@ import './studio/preferences.css'
 import SiteFooter from './studio/SiteFooter'
 
 const pages = [
-  {path:'/',         key:'home',     icon:Activity,            en:'Workbench', ta:'ஆய்வகம்',     compact:'Bench',    short:'ஆய்வகம்'},
-  {path:'/pins',     key:'pins',     icon:Cpu,                 en:'Pin guide',  ta:'மின் இணைப்புகள்', compact:'Pins',     short:'இணைப்பு'},
-  {path:'/analysis', key:'analysis', icon:ChartNoAxesCombined, en:'Analysis',   ta:'பகுப்பாய்வு',   compact:'Analysis', short:'ஆய்வு'},
-  {path:'/history',  key:'history',  icon:History,             en:'History',    ta:'பதிவுகள்',     compact:'History',  short:'பதிவுகள்'},
-  {path:'/about',    key:'about',    icon:Info,                en:'About',      ta:'அறிமுகம்',     compact:'About',    short:'பற்றி'}
+  {path:'/',         key:'home',     icon:Activity,            title:'Workbench', compact:'Bench'},
+  {path:'/pins',     key:'pins',     icon:Cpu,                 title:'Pin guide', compact:'Pins'},
+  {path:'/analysis', key:'analysis', icon:ChartNoAxesCombined, title:'Analysis',  compact:'Analysis'},
+  {path:'/history',  key:'history',  icon:History,             title:'History',   compact:'History'},
+  {path:'/about',    key:'about',    icon:Info,                title:'About',     compact:'About'}
 ] as const
 const paths = JSON.stringify(pages.map(page => page.path))
 const currentIndex = () => Math.max(0, pages.findIndex(page => page.path === location.pathname))
@@ -56,34 +56,18 @@ function Icon({name,size=18,weight='regular',className=''}:IconProps) {
   </svg>
 }
 
-type Language = 'ta'|'en'
-type LanguageProps = {language:Language, change:(value:Language)=>void}
-function LanguageMenu({language,change}:LanguageProps) {
-  const label = language==='ta'?'மொழி':'Language'
-  return <div className="language-preferences">
-    <div className="preference-group" role="group" aria-label={label}>
-      <span className="preference-label" aria-hidden="true">{label}</span>
-      <div className="preference-pill" data-preference-segment="" style={{'--preference-count':2} as CSSProperties}>
-        {(['ta','en'] as const).map(value =>
-          <button key={value} type="button" data-language-order={value} lang={value}
-            aria-pressed={language===value} onClick={()=>change(value)}>{value==='ta'?'தமிழ்':'English'}</button>)}
-      </div>
-    </div>
-  </div>
-}
 const themes = [
-  ['light','Sun','Light','வெளிச்சம்'],
-  ['auto','CircleHalf','System','தானியங்கி'],
-  ['dark','Moon','Dark','இருள்']
+  ['light','Sun','Light'],
+  ['auto','CircleHalf','System'],
+  ['dark','Moon','Dark']
 ] as const
-function Appearance({language}:{language:Language}) {
-  const label = language==='ta'?'தோற்றம்':'Appearance'
-  return <div className="appearance-preferences" role="group" aria-label={label}>
-    <span aria-hidden="true">{label}</span>
+function Appearance() {
+  return <div className="appearance-preferences" role="group" aria-label="Appearance">
+    <span aria-hidden="true">Appearance</span>
     <div className="preference-pill" data-preference-segment="" style={{'--preference-count':3} as CSSProperties}>
-      {themes.map(([value,icon,en,ta]) =>
+      {themes.map(([value,icon,label]) =>
         <button key={value} type="button" data-theme-choice={value} aria-pressed={value==='auto'}
-          aria-label={language==='ta'?ta:en} title={language==='ta'?ta:en}><Icon name={icon}/></button>)}
+          aria-label={label} title={label}><Icon name={icon}/></button>)}
     </div>
   </div>
 }
@@ -92,28 +76,20 @@ function ThemeIndicator({size}:{size:number}) {
   return <>{themes.map(([value,icon])=><Icon key={value} name={icon} size={size} className={'theme-ind theme-ind-'+value}/>)}</>
 }
 
-function SidebarPreferences(props:LanguageProps) {
-  const ta = props.language==='ta'
+function SidebarPreferences() {
   return <div className="sidebar-bottom">
     <div className="settings-profile-container" data-sidebar-popup="">
-      <button type="button" id="language-trigger-btn" className="settings-trigger rail-util-trigger language-trigger" aria-controls="language-popup" aria-expanded="false">
-        <span className="rail-util-icon" aria-hidden="true"><Icon name="Translate" size={20}/></span>
-        <span className="rail-util-label" lang={props.language}>{ta?'மொழி':'Language'}</span>
-      </button>
-      <div id="language-popup" className="settings-popup side-popup" hidden><LanguageMenu {...props}/></div>
-    </div>
-    <div className="settings-profile-container" data-sidebar-popup="">
-      <button type="button" id="settings-trigger-btn" className="settings-trigger rail-util-trigger" aria-label={ta?'தோற்றம்':'Appearance and settings'} aria-controls="settings-popup" aria-expanded="false">
+      <button type="button" id="settings-trigger-btn" className="settings-trigger rail-util-trigger" aria-label="Appearance and settings" aria-controls="settings-popup" aria-expanded="false">
         <span className="rail-util-icon" aria-hidden="true"><ThemeIndicator size={20}/></span>
-        <span className="rail-util-label" lang={props.language}>{ta?'தோற்றம்':'Theme'}</span>
+        <span className="rail-util-label">Theme</span>
         <div className="settings-text"><span className="settings-name">ESP32 BMS Lab</span><span className="settings-brand-tag">Elvan Navil</span></div>
       </button>
       <div id="settings-popup" className="settings-popup side-popup" hidden>
         <div className="popup-theme-section">
-          <Appearance language={props.language}/>
+          <Appearance/>
           <div className="settings-popup-links">
-            <a href="/about" className="settings-popup-link">{ta?'அறிமுகம் • About':'About • அறிமுகம்'}</a>
-            <a href="/pins" className="settings-popup-link">{ta?'மின் இணைப்புகள் • Pin guide':'Pin guide • மின் இணைப்புகள்'}</a>
+            <a href="/about" className="settings-popup-link">About</a>
+            <a href="/pins" className="settings-popup-link">Pin guide</a>
           </div>
         </div>
       </div>
@@ -121,20 +97,16 @@ function SidebarPreferences(props:LanguageProps) {
   </div>
 }
 
-function MobilePreferences(props:LanguageProps) {
-  const ta = props.language==='ta'
+function MobilePreferences() {
   return <>
     <div className="mobile-controls-glass" aria-hidden="true"/>
     <div className="mobile-header-controls">
-      <button type="button" id="mobile-language-btn" className="top-dot-btn" data-mobile-menu-trigger=""
-        aria-label={ta?'மொழி':'Language'} aria-controls="mobile-language-panel" aria-expanded="false"><Icon name="Translate" size={16}/></button>
       <button type="button" id="mobile-appearance-btn" className="top-dot-btn" data-mobile-menu-trigger=""
-        aria-label={ta?'தோற்றம்':'Appearance'} aria-controls="mobile-appearance-panel" aria-expanded="false"><ThemeIndicator size={18}/></button>
+        aria-label="Appearance" aria-controls="mobile-appearance-panel" aria-expanded="false"><ThemeIndicator size={18}/></button>
     </div>
     <div id="mobile-menu-backdrop" className="menu-backdrop" style={{display:'none'}}/>
     <div id="mobile-menu-dropdown" className="top-menu-dropdown" tabIndex={-1} style={{display:'none'}}>
-      <div id="mobile-language-panel" data-mobile-menu-panel="" hidden><LanguageMenu {...props}/></div>
-      <div id="mobile-appearance-panel" data-mobile-menu-panel="" hidden><Appearance language={props.language}/></div>
+      <div id="mobile-appearance-panel" data-mobile-menu-panel="" hidden><Appearance/></div>
     </div>
   </>
 }
@@ -151,10 +123,6 @@ interface ShellProps {
 export function StudioShell({tab,go,badge,description,session,children}: ShellProps) {
   const shell = useRef<HTMLDivElement>(null)
   const previous = useRef(tab)
-  const [language,change] = useState<Language>(()=>localStorage.getItem('lab-language')==='ta'?'ta':'en')
-  const preferences = {language,change}
-  const ta = language==='ta'
-  const alternate = ta?'en':'ta'
   const page = pages[tab]
   useLayoutEffect(()=>{
     // Initialize only after React has mounted the rail, menus and pill.
@@ -165,9 +133,7 @@ export function StudioShell({tab,go,badge,description,session,children}: ShellPr
     initializeNavilShell()
   },[])
   useLayoutEffect(()=>{
-    localStorage.setItem('lab-language',language)
-    document.documentElement.setAttribute('data-language-order',language)
-    document.title = page[language]+' · ESP32 BMS Lab'
+    document.title = page.title+' · ESP32 BMS Lab'
     if (previous.current!==tab) {
       previous.current=tab
       const root=shell.current!
@@ -178,7 +144,7 @@ export function StudioShell({tab,go,badge,description,session,children}: ShellPr
       root.querySelectorAll<HTMLButtonElement>('[data-sidebar-popup] > button[aria-expanded="true"], [data-mobile-menu-trigger][aria-expanded="true"]').forEach(button=>button.click())
     }
     window.dispatchEvent(new Event('navil:refresh'))
-  },[tab,language])
+  },[tab])
   function follow(event:React.MouseEvent<HTMLDivElement>) {
     if (event.defaultPrevented || event.button!==0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
     const link = (event.target as Element).closest('a')
@@ -190,19 +156,18 @@ export function StudioShell({tab,go,badge,description,session,children}: ShellPr
     else go(index)
   }
   function navigationItem(item:typeof pages[number], index:number) {
-    return <a key={item.key} href={item.path} data-nav-key={item.key} data-tip={item[language]}
-        aria-label={item[language]} aria-current={index===tab?'page':undefined}
+    return <a key={item.key} href={item.path} data-nav-key={item.key} data-tip={item.title}
+        aria-label={item.title} aria-current={index===tab?'page':undefined}
         className={'nav-item'+(index===tab?' active':'')}>
       <span className="nav-icon" aria-hidden="true">
         <NavIcon IconComponent={item.icon}/>
       </span>
       <div className="nav-text-container">
-        <span className="label" lang={language}>{ta?item.short:item.compact}</span>
-        <span className="sub-label desktop-only" lang={alternate}>{item[alternate]}</span>
+        <span className="label">{item.compact}</span>
       </div>
     </a>
   }
-  const links = pages.map(p=>({href:p.path,label:p[language],alternateLabel:p[alternate]}))
+  const links = pages.map(p=>({href:p.path,label:p.title}))
   return <div id="app-shell" ref={shell} className="app-shell nav-initial" onClick={follow}
       data-root-paths={paths} style={{display:'flex'}}>
     <header className="desktop-topbar" aria-label="Desktop Top Bar">
@@ -211,8 +176,7 @@ export function StudioShell({tab,go,badge,description,session,children}: ShellPr
           <a href={page.path} className="desktop-topbar-brand">
             <div className="desktop-topbar-title-row">
               <div className="desktop-topbar-titles">
-                <span className="desktop-topbar-title" lang={language}>{page[language]}</span>
-                <span className="desktop-topbar-subtitle" lang={alternate}>{page[alternate]}</span>
+                <span className="desktop-topbar-title">{page.title}</span>
               </div>
               {badge && <span className="desktop-topbar-badge">{badge}</span>}
             </div>
@@ -221,7 +185,7 @@ export function StudioShell({tab,go,badge,description,session,children}: ShellPr
         <div className="desktop-topbar-right" id="desktop-topbar-actions"/>
       </div>
     </header>
-    <nav id="app-sidebar" className="sidebar" aria-label={ta?'வழிசெலுத்தல்':'Lab navigation'}>
+    <nav id="app-sidebar" className="sidebar" aria-label="Lab navigation">
       <div className="sidebar-backdrop"/>
       <div className="sidebar-top">
         <div className="sidebar-nav">
@@ -229,7 +193,7 @@ export function StudioShell({tab,go,badge,description,session,children}: ShellPr
           {pages.map((item,i)=>navigationItem(item,i))}
         </div>
       </div>
-      <SidebarPreferences {...preferences}/>
+      <SidebarPreferences/>
     </nav>
     <div className="mobile-edge-fade mobile-edge-fade--top" aria-hidden="true"/>
     <div className="mobile-edge-fade mobile-edge-fade--bottom" aria-hidden="true"/>
@@ -237,18 +201,18 @@ export function StudioShell({tab,go,badge,description,session,children}: ShellPr
       <div className="mobile-topbar-left"/>
       <div className="brand">
         <div className="mobile-brand-labels">
-          <span lang={language}>{page[language]}</span><span lang={alternate}>{page[alternate]}</span>
+          <span>{page.title}</span>
         </div>
       </div>
     </header>
-    <MobilePreferences {...preferences}/>
+    <MobilePreferences/>
     <main id="app-main-content" className="main-content" style={{flexGrow:1,minHeight:'100vh'}}>
       <div className="main-content-body">
         <div className="writings-page page-view fadeIn bms">
           {children}
         </div>
-        <SiteFooter brand="ESP32 BMS Lab" alternateLang={alternate} description={description}
-          groups={[{heading:ta?'ஆய்வகம்':'Lab',links:links.slice(0,2)},{heading:ta?'தரவுகள்':'Data',links:links.slice(2,4)},{heading:ta?'திட்டம்':'Project',links:links.slice(4)}]}
+        <SiteFooter brand="ESP32 BMS Lab" description={description}
+          groups={[{heading:'Lab',links:links.slice(0,2)},{heading:'Data',links:links.slice(2,4)},{heading:'Project',links:links.slice(4)}]}
           copyright={'Elvan Navil · '+session}/>
       </div>
     </main>
