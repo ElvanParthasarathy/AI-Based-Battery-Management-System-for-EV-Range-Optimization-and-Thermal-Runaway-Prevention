@@ -1,0 +1,28 @@
+@font-face {
+  font-family: "ElvanSans";
+  font-style: normal;
+  font-weight: 100 400;
+  font-display: swap;
+  src: url('./fonts/ElvanSans-Regular.woff') format('woff');
+}
+@font-face {
+  font-family: "ElvanSans";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('./fonts/ElvanSans-Medium.woff') format('woff');
+}
+@font-face {
+  font-family: "ElvanSans";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('./fonts/ElvanSans-SemiBold.woff') format('woff');
+}
+@font-face {
+  font-family: "ElvanSans";
+  font-style: normal;
+  font-weight: 700 900;
+  font-display: swap;
+  src: url('./fonts/ElvanSans-Bold.woff') format('woff');
+}

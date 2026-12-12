@@ -1,0 +1,56 @@
+/* --- GLOBAL BACK BUTTON PILL (DESKTOP) --- */
+.back-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    line-height: 1;
+    color: var(--text-muted);
+    text-decoration: none;
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+    border-radius: 100px;
+    padding: 0 20px;
+    height: 44px;
+    flex-shrink: 0;
+    white-space: nowrap;
+    border: none;
+    cursor: pointer;
+    font-family: inherit;
+    transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.2s ease, color 0.2s ease;
+}
+
+.back-pill:hover {
+    background: color-mix(in srgb, var(--text-main) 12%, transparent);
+    color: var(--text-main);
+}
+
+.back-pill:active {
+    transform: scale(0.95);
+    background: color-mix(in srgb, var(--text-main) 18%, transparent);
+}
+
+/* Floating back button has been moved into the DesktopTopBar. 
+   Original implementation is archived in src/கூறுகள்/காப்பகம்/மிதக்கும்பின்பொத்தான்.css */
+.back-pill.bp-fixed {
+    display: none !important;
+}
+
+    /* EXCLUDE VOCODER VIEW: Keep its back button in its original static topbar layout */
+    .vocoder-topbar .back-pill.bp-fixed {
+        position: static !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        box-shadow: none !important;
+        border: none !important;
+        background: color-mix(in srgb, var(--text-main) 6%, transparent) !important;
+        color: var(--text-muted) !important;
+    }
+    .vocoder-topbar .back-pill.bp-fixed:hover {
+        background: color-mix(in srgb, var(--text-main) 12%, transparent) !important;
+        color: var(--text-main) !important;
+    }
+    .vocoder-topbar .back-pill.bp-fixed:active {
+        transform: scale(0.95) !important;
+        background: color-mix(in srgb, var(--text-main) 18%, transparent) !important;
+    }

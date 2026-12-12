@@ -1,0 +1,2052 @@
+@import "./elvan-fonts.css";
+
+/* =========================================
+   1. GLOBAL RESET & VARIABLES
+========================================= */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+
+img,
+video {
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+
+/* Re-enable pointer events for interactive media (controls, clickable) */
+video[controls] {
+  pointer-events: auto;
+}
+
+html,
+body {
+  width: 100%;
+  min-height: 100vh;
+}
+
+/* =========================================
+   MUI-STYLE CUSTOM CSS SCROLLBAR
+   Replaces system default scroll with thin modern scrollbar
+   and locks layout stability (no horizontal jumping across navigation)
+========================================= */
+html {
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
+}
+
+/* Modern thin scrollbar (MUI CssBaseline standard) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-main) 20%, transparent) transparent;
+}
+
+/* WebKit browsers (Chrome, Edge, Safari, Opera) */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text-main) 20%, transparent);
+  border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-main) 35%, transparent);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+:root {
+  --tamil-line-height: 1.65;
+  --material-check-mask: url("data:image/svg+xml,%3Csvg xmlns=%22http%3A//www.w3.org/2000/svg%22 viewBox=%220 -960 960 960%22%3E%3Cpath transform=%22scale(1 -1)%22 fill=%22black%22 d=%22M382 354 721 693Q733 705 749 705Q765 705 777 693Q789 681 789 664Q789 648 777 636L410 268Q398 256 382 256Q366 256 354 268L182 440Q170 452 170 468Q171 485 183 497Q195 509 212 509Q228 509 240 497Z%22/%3E%3C/svg%3E");
+  --bg-app: #F5F5F7;
+  --bg-app-rgb: 245, 245, 247;
+  --bg-panel: #FFFFFF;
+  --bg-card: #FFFFFF;
+  --text-main: #1D1D1F;
+  --text-muted: #3C3C43;
+  --border-color: rgba(0, 0, 0, 0.1);
+  --border-light: rgba(0, 0, 0, 0.05);
+  --sidebar-width: 270px;
+  --nav-hover: rgba(0, 0, 0, 0.08);
+  --accent-color: #000;
+  --accent-text: #fff;
+  --link-color: var(--text-main);
+  --shell-bg: rgba(var(--bg-app-rgb, 245, 245, 247), 0.82);
+  --shell-border: rgba(0, 0, 0, 0.07);
+  --topbar-height: 64px;
+}
+
+[data-theme='dark'] {
+  --bg-app: #000000;
+  --bg-app-rgb: 0, 0, 0;
+  --bg-panel: #121212;
+  --bg-card: #121212;
+  --text-main: #FFFFFF;
+  --text-muted: #8E8E93;
+  --border-color: rgba(255, 255, 255, 0.1);
+  --border-light: rgba(255, 255, 255, 0.05);
+  --nav-hover: rgba(255, 255, 255, 0.1);
+  --accent-color: #fff;
+  --accent-text: #000;
+  --link-color: var(--text-main);
+  --shell-bg: rgba(0, 0, 0, 0.82);
+  --shell-border: rgba(255, 255, 255, 0.07);
+  --topbar-height: 64px;
+}
+
+/* Global native controls color-scheme adapt to current theme */
+:root,
+html[data-theme='light'],
+[data-theme='light'] {
+  color-scheme: light;
+}
+
+html[data-theme='dark'],
+[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+.pwd-input { color-scheme: light; }
+[data-theme='dark'] .pwd-input { color-scheme: dark; }
+
+/* Global Native Form & Dropdown Theming */
+select {
+  color-scheme: light dark;
+}
+
+[data-theme='dark'] select {
+  color-scheme: dark;
+}
+
+[data-theme='dark'] select option {
+  background-color: #1a1a1c !important;
+  color: #f3f3f3 !important;
+}
+
+[data-theme='light'] select {
+  color-scheme: light;
+}
+
+[data-theme='light'] select option {
+  background-color: #ffffff !important;
+  color: #111111 !important;
+}
+
+body {
+  font-family: "ElvanSans", sans-serif;
+  font-optical-sizing: auto;
+  line-height: 1.5;
+  background: var(--bg-app);
+  color: var(--text-main);
+  transition: background 0.3s ease, color 0.3s ease;
+}
+
+/* Elvan Sans needs extra line space for Tamil vowel marks in compact UI text. */
+:is(.brand-subtitle, .label, .sub-label, .desktop-topbar-subtitle, .writings-title-sub,
+  .ms-title-sub, .ms-btn-sublabel):lang(ta):not(:lang(ta-Latn)),
+:is(.ms-app-title, .ms-btn-text, .contact-description)[data-about-copy-pair] > :lang(ta):not(:lang(ta-Latn)) {
+  line-height: var(--tamil-line-height);
+}
+[lang="ta"], :lang(ta),
+[lang="ml"], :lang(ml) {
+  font-family: "ElvanSans", sans-serif;
+  letter-spacing: normal !important;
+}
+
+.app-shell {
+  width: 100%;
+  min-height: 100vh;
+}
+
+@media (max-width: 768px) {
+  .mobile-hide { display: none !important; }
+}
+
+@media (min-width: 769px) {
+  .mobile-only { display: none !important; }
+}
+[lang="ta"]:not(.arichuvadi-output-vatteluttu):not(.arichuvadi-output-brahmi):not(.arichuvadi-output-ebrahmi),
+[lang="ta"] *:not(.arichuvadi-output-vatteluttu):not(.arichuvadi-output-brahmi):not(.arichuvadi-output-ebrahmi):not([class*="arichuvadi-output"]):not(.story-verse-line):not(.story-verse-lines),
+[lang="ml"]:not(.arichuvadi-output-vatteluttu):not(.arichuvadi-output-brahmi):not(.arichuvadi-output-ebrahmi),
+[lang="ml"] *:not(.arichuvadi-output-vatteluttu):not(.arichuvadi-output-brahmi):not(.arichuvadi-output-ebrahmi):not([class*="arichuvadi-output"]):not(.story-verse-line):not(.story-verse-lines) {
+  font-family: "ElvanSans", sans-serif !important;
+}
+
+/* =========================================
+   2. DESKTOP LAYOUT (Default > 768px)
+========================================= */
+
+/* FORCE ARCHIVE STATS SINGLE LINE (HORIZONTAL) */
+.profile-stats-row {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+}
+
+.profile-stats-row .stat-item {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: baseline !important;
+  gap: 5px !important;
+  white-space: nowrap !important;
+  margin-right: 40px !important;
+}
+
+.profile-stats-row .stat-value {
+  display: inline !important;
+}
+
+/* Hide Mobile Elements on Desktop */
+.mobile-header,
+.mobile-topbar,
+.top-bar-actions,
+.top-menu-dropdown,
+.menu-backdrop {
+  display: none;
+}
+
+.sidebar {
+  width: var(--sidebar-width);
+  height: calc(100vh - var(--topbar-height, 64px));
+  position: fixed;
+  top: var(--topbar-height, 64px);
+  left: 0;
+  background: var(--shell-bg);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: none !important;
+  border-right: 1px solid var(--shell-border) !important;
+  box-shadow: none !important;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 18px 24px 24px;
+  z-index: 100;
+
+  transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1), padding 0.3s cubic-bezier(0.4, 0, 0.2, 1), background 0.3s ease, color 0.3s ease;
+  contain: layout style;
+  /* REMOVED 'paint' TO ALLOW OVERFLOW VISIBILITY */
+  overflow: visible;
+  /* EXPLICITLY ALLOW OVERFLOW FOR THE TOGGLE */
+  will-change: width, transform;
+  transform: translateZ(0);
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  -moz-user-select: none !important;
+  -ms-user-select: none !important;
+}
+
+.sidebar * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+.sidebar.collapsed {
+  width: 72px;
+  padding: 18px 12px 24px;
+}
+
+[data-theme='dark'] .sidebar {
+  background: var(--shell-bg);
+  border: none !important;
+  border-right: 1px solid var(--shell-border) !important;
+  box-shadow: none !important;
+}
+
+/* FIX: Ensure Mobile 'Scoops' are hidden on Desktop */
+.sidebar::before,
+.sidebar::after {
+  display: none !important;
+  content: none !important;
+}
+
+/* Sidebar Internals */
+.sidebar-top {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  flex: 1;
+  min-height: 0;
+}
+
+.brand {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding-left: 20px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  white-space: nowrap;
+  overflow: visible;
+  color: var(--text-main);
+  letter-spacing: normal;
+}
+
+.brand-title {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.brand-subtitle {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  opacity: 0.75;
+  line-height: 1;
+  text-transform: capitalize;
+}
+
+.sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 5px;
+  width: 100%;
+}
+
+.sidebar-toggle-btn {
+  position: relative;
+  overflow: hidden;
+  width: 36px;
+  height: 36px;
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--text-muted);
+  transition: background 0.2s ease, color 0.2s ease;
+  flex-shrink: 0;
+}
+
+.sidebar-toggle-btn > *:not(.MuiTouchRipple-root) {
+  position: relative;
+  z-index: 1;
+}
+
+.sidebar-toggle-btn:hover {
+  background: var(--nav-hover);
+  color: var(--text-main);
+  transform: none;
+  box-shadow: none;
+}
+
+.sidebar-toggle-btn:active {
+  background: color-mix(in srgb, var(--text-main) 16%, transparent);
+  color: var(--text-main);
+  transform: none;
+}
+
+.sidebar.collapsed .sidebar-header {
+  justify-content: center;
+  padding-bottom: 5px;
+}
+
+.sidebar.collapsed .sidebar-toggle-btn {
+  width: 36px;
+  height: 36px;
+  margin: 0 auto;
+}
+
+.sidebar-toggle-btn svg {
+  width: 19px;
+  height: 19px;
+  opacity: 0.8;
+  transition: opacity 0.2s ease;
+}
+
+.sidebar-toggle-btn:hover svg {
+  opacity: 1;
+}
+
+@media (min-width: 769px) {
+  /* Hide sidebar-header on desktop as brand and toggle are now in the unified topbar */
+  .sidebar .sidebar-header {
+    display: none !important;
+  }
+
+  /* Only animate when manually toggling (via the .animate-layout class) */
+  .animate-layout .sidebar {
+    transition: width 0.4s cubic-bezier(0.2, 0, 0, 1), padding 0.4s cubic-bezier(0.2, 0, 0, 1), background 0.3s ease, color 0.3s ease;
+  }
+  .animate-layout .main-content {
+    transition: margin-left 0.4s cubic-bezier(0.2, 0, 0, 1), width 0.4s cubic-bezier(0.2, 0, 0, 1);
+  }
+  .animate-layout .desktop-topbar-sidebar-zone {
+    transition: width 0.4s cubic-bezier(0.2, 0, 0, 1), padding 0.4s cubic-bezier(0.2, 0, 0, 1);
+  }
+}
+
+.sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  width: auto;
+  flex: 0 1 auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  padding: 8px 14px 18px 14px; /* horizontal bleed zone for shadows/scaling */
+  margin: -8px -14px 0 -14px; /* offset bleed zone */
+}
+
+.sidebar-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.mobile-only-nav-item,
+.nav-item.mobile-only-nav-item,
+.nav-item.MuiButtonBase-root.mobile-only-nav-item {
+  display: none !important;
+}
+
+.nav-profile-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+}
+
+.nav-profile-avatar img {
+  border-radius: 50%;
+}
+
+/* =========================================
+   MUI TOUCH RIPPLE STYLING FOR SIDEBAR
+========================================= */
+.nav-item,
+.nav-item.MuiButtonBase-root {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  width: 100% !important;
+  text-align: left !important;
+  font-family: inherit !important;
+  color: inherit !important;
+  padding: 8.5px 16px !important;
+  border-radius: 99px !important;
+  gap: 11px !important;
+  position: relative !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+  text-decoration: none !important;
+  cursor: pointer !important;
+  user-select: none !important;
+
+  /* PERFORMANCE FIX: Specific transitions only */
+  transition: transform 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94),
+    background 0.2s ease,
+    box-shadow 0.2s ease;
+  transform-origin: center;
+  will-change: transform, background;
+}
+
+.nav-item.collapsed,
+.nav-item.MuiButtonBase-root.collapsed {
+  padding: 10.5px !important;
+  justify-content: center !important;
+}
+
+.sidebar-toggle-btn,
+.sidebar-toggle-btn.MuiButtonBase-root {
+  position: relative !important;
+  overflow: hidden !important;
+  width: 36px !important;
+  height: 36px !important;
+  background: transparent;
+  border: none !important;
+  border-radius: 50% !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+  color: var(--text-muted) !important;
+  padding: 0 !important;
+  font-family: inherit !important;
+  transition: background 0.2s ease, color 0.2s ease !important;
+  flex-shrink: 0 !important;
+}
+
+.sidebar-toggle-btn:hover,
+.sidebar-toggle-btn.MuiButtonBase-root:hover {
+  background: var(--nav-hover) !important;
+  color: var(--text-main) !important;
+  transform: none !important;
+}
+
+.sidebar-toggle-btn:active,
+.sidebar-toggle-btn.MuiButtonBase-root:active {
+  background: color-mix(in srgb, var(--text-main) 16%, transparent) !important;
+  color: var(--text-main) !important;
+  transform: none !important;
+}
+
+.sidebar.collapsed .sidebar-toggle-btn,
+.sidebar.collapsed .sidebar-toggle-btn.MuiButtonBase-root {
+  width: 36px !important;
+  height: 36px !important;
+  margin: 0 auto !important;
+  border-radius: 50% !important;
+}
+
+.settings-trigger,
+.settings-trigger.MuiButtonBase-root {
+  position: relative !important;
+  overflow: hidden !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  width: 100% !important;
+  text-align: left !important;
+  font-family: inherit !important;
+  color: inherit !important;
+  padding: 8px 12px !important;
+  background: transparent;
+  border: none !important;
+  border-radius: 99px !important;
+  cursor: pointer !important;
+  transition: all 0.3s ease, transform 0.1s ease;
+  user-select: none !important;
+  box-sizing: border-box !important;
+}
+
+.settings-trigger.collapsed-trigger,
+.settings-trigger.MuiButtonBase-root.collapsed-trigger {
+  padding: 8px !important;
+  justify-content: center !important;
+}
+
+/* Ensure MUI TouchRipple clips strictly to the 99px pill border-radius */
+.nav-item .MuiTouchRipple-root,
+.settings-trigger .MuiTouchRipple-root {
+  border-radius: 99px !important;
+  overflow: hidden !important;
+  color: var(--text-main);
+  pointer-events: none;
+}
+
+.sidebar-toggle-btn .MuiTouchRipple-root {
+  border-radius: 50% !important;
+  overflow: hidden !important;
+  color: var(--text-main);
+  pointer-events: none;
+}
+
+.nav-item .MuiTouchRipple-child,
+.sidebar-toggle-btn .MuiTouchRipple-child,
+.settings-trigger .MuiTouchRipple-child {
+  background-color: var(--text-main);
+  opacity: 0.18;
+}
+
+/* =========================================
+   MUI TOOLTIP STYLING FOR SIDEBAR & APP
+   ========================================= */
+.MuiTooltip-tooltip {
+  background-color: var(--bg-panel, #18181c) !important;
+  color: var(--text-main, #f0f0f5) !important;
+  border: 1px solid var(--border-light, rgba(255, 255, 255, 0.1)) !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3) !important;
+  border-radius: 8px !important;
+  font-size: 0.78rem !important;
+  font-weight: 500 !important;
+  padding: 6px 12px !important;
+  letter-spacing: 0.3px !important;
+  backdrop-filter: blur(12px) !important;
+}
+
+.MuiTooltip-arrow {
+  color: var(--bg-panel, #18181c) !important;
+}
+
+.MuiTooltip-arrow::before {
+  border: 1px solid var(--border-light, rgba(255, 255, 255, 0.1)) !important;
+}
+
+.nav-item > *:not(.MuiTouchRipple-root) {
+  position: relative;
+  z-index: 1;
+}
+
+
+/* Active Click: Slight shrink */
+.nav-item:active {
+  transform: scale(0.98);
+}
+
+/* Hover state for inactive menu items */
+@media (hover: hover) and (pointer: fine) {
+  .nav-item:not(.active):hover {
+    background: var(--nav-hover);
+  }
+}
+
+.nav-icon {
+  width: 21px;
+  height: 21px;
+  color: var(--text-main);
+  opacity: 0.5;
+  transition: opacity 0.2s ease, transform 0.2s ease, color 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* If you are using inline SVGs, ensure they fill the container */
+.nav-icon svg {
+  width: 100%;
+  height: 100%;
+  stroke-width: 2px;
+  /* Adjust this if the icon looks too thick/thin after scaling */
+}
+
+.nav-text-container {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+}
+
+.label {
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--text-main);
+  transition: color 0.2s ease, font-weight 0.2s ease;
+  line-height: 1;
+  margin-bottom: 0px;
+}
+
+.sub-label {
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: none;
+  color: #888888;
+  line-height: 1;
+  transition: color 0.2s ease;
+}
+
+/* Desktop Active States */
+.nav-item.active {
+  background: var(--nav-hover);
+  box-shadow: none;
+  transform: scale(1);
+}
+
+.nav-item.active .nav-icon {
+  opacity: 1;
+  color: var(--text-main);
+  /* Ensure icon color change */
+  transform: scale(1.1);
+}
+
+/* Primary Tamil Text: Solid and Bold when active */
+.nav-item.active .label {
+  color: var(--text-main);
+  font-weight: 800;
+}
+
+/* Secondary English Text: Takes the active color, but muted via opacity */
+.nav-item.active .sub-label {
+  color: var(--text-main);
+  opacity: 0.55;
+  /* Makes "Home" look like a sleek grey subtitle inside the white pill */
+}
+
+/* Sidebar Bottom - Settings Popup Trigger */
+.sidebar-bottom {
+  padding-top: 15px;
+  border-top: 1px solid var(--border-light);
+  position: relative;
+}
+
+.settings-profile-container {
+  position: relative;
+}
+
+.settings-trigger {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  padding: 8px 12px;
+  background: transparent;
+  border: none;
+  border-radius: 99px;
+  cursor: pointer;
+  transition: all 0.3s ease, transform 0.1s ease;
+  width: 100%;
+  user-select: none;
+  box-sizing: border-box;
+}
+
+.settings-trigger > *:not(.MuiTouchRipple-root) {
+  position: relative;
+  z-index: 1;
+}
+
+.settings-trigger:hover {
+  background: var(--nav-hover);
+}
+
+.settings-trigger.collapsed-trigger {
+  padding: 8px;
+  justify-content: center;
+}
+
+.settings-trigger.collapsed-trigger .settings-avatar {
+  margin-right: 0 !important;
+}
+
+.settings-trigger.collapsed-trigger:hover,
+.settings-trigger.collapsed-trigger.active-trigger {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.settings-trigger:hover {
+  background: var(--nav-hover);
+}
+
+.settings-trigger:active {
+  transform: scale(0.96);
+}
+
+.settings-trigger.active-trigger {
+  background: var(--nav-hover);
+}
+
+.settings-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+  margin-right: 12px;
+}
+
+.settings-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.settings-inner {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  flex-grow: 1;
+}
+
+.settings-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  flex-grow: 1;
+  min-width: 0;
+  text-align: left;
+  margin-right: 8px;
+}
+
+.settings-name {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+  line-height: 1.2;
+}
+
+.settings-brand-tag {
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  opacity: 0.75;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+  line-height: 1.1;
+}
+
+.settings-theme-icon {
+  color: var(--text-muted);
+  opacity: 0.5;
+  transition: opacity 0.2s ease, transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.settings-trigger:hover .settings-theme-icon {
+  opacity: 0.85;
+  transform: scale(1.1) rotate(15deg);
+}
+
+.settings-trigger.active-trigger .settings-theme-icon {
+  opacity: 1;
+  color: var(--accent-color);
+  transform: scale(1.1) rotate(30deg);
+}
+
+/* Settings Popup */
+.settings-popup {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 0;
+  width: max(100%, 256px);
+  box-sizing: border-box;
+  background: var(--bg-panel);
+  border-radius: 20px;
+  padding: 16px;
+  box-shadow: 0 40px 80px rgba(0, 0, 0, 0.24), 0 0 0 1px var(--border-light);
+  z-index: 2000;
+  border: 1px solid var(--border-light);
+  animation: popupSlideUp 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.settings-popup.side-popup {
+  bottom: 0;
+  left: calc(100% + 16px);
+  width: 264px;
+  animation: popupSlideRight 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes popupSlideRight {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateX(-20px);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1) translateX(0);
+  }
+}
+
+@keyframes popupSlideUp {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(20px);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.popup-theme-section {
+  cursor: default;
+}
+
+.popup-theme-label {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text-muted);
+  letter-spacing: 0.5px;
+  opacity: 0.6;
+}
+
+/* 3-way theme slider */
+.theme-slider-container {
+  position: relative;
+  display: flex;
+  align-items: center;
+  background: var(--nav-hover);
+  border-radius: 99px;
+  padding: 2px;
+  height: 36px;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 8px;
+  border: 1px solid var(--border-light);
+}
+
+.slider-thumb {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  bottom: 2px;
+  width: calc((100% - 4px) / 3);
+  background: var(--accent-color);
+  border-radius: 99px;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.15);
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  z-index: 1;
+}
+
+.slider-option {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+  cursor: pointer;
+  height: 100%;
+  transition: all 0.2s;
+}
+
+.slider-option svg {
+  width: 18px;
+  height: 18px;
+  color: var(--text-muted);
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.slider-option.active svg {
+  color: var(--accent-text);
+}
+
+
+
+
+
+.shimmer-loader {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-color: #121212;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.loader-spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid rgba(255, 255, 255, 0.1);
+  border-top: 3px solid #fff;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  0% {
+    transform: rotate(0deg);
+  }
+
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+
+
+
+
+
+
+/* Main Content (Desktop) */
+.main-content {
+  margin-left: var(--sidebar-width);
+  padding: 0;
+  padding-top: var(--topbar-height, 64px);
+  transition: margin-left 0.3s cubic-bezier(0.4, 0, 0.2, 1), width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Align page content with topbar header (24px left and right padding) in both expanded and collapsed views */
+.main-content-body {
+  padding: 20px 24px 40px;
+  box-sizing: border-box;
+}
+
+body:has(.ms-store-page) .main-content-body,
+.main-content-body:has(.ms-store-page),
+body:has(.ms-store-page) .sidebar-collapsed.main-content .main-content-body,
+.sidebar-collapsed body:has(.ms-store-page) .main-content-body {
+  padding: 0 !important;
+}
+
+/* Ensure inner page containers align cleanly with the 24px content body padding on desktop */
+@media (min-width: 769px) {
+  .page-view,
+  .writings-page,
+  .downloads-page,
+  .home-page,
+  .company-home-page,
+  .arts-gallery-page {
+    margin-left: 0 !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+
+  /* All page headers start after card curves on desktop */
+  .writings-header,
+  .home-brand-header,
+  .home-section-header,
+  .arichuvadi-catalog-header,
+  .arts-gallery-header,
+  .privacy-hero {
+    padding-left: 20px !important;
+  }
+
+  /* Nammil page: align with the same 24px padding as all other pages */
+  .ms-store-container {
+    margin-left: 0 !important;
+    padding-left: 24px !important;
+    padding-right: 24px !important;
+  }
+
+  /* In collapsed view, expand width to edge */
+  .sidebar-collapsed .page-view,
+  .sidebar-collapsed .writings-page,
+  .sidebar-collapsed .downloads-page,
+  .sidebar-collapsed .home-page,
+  .sidebar-collapsed .company-home-page,
+  .sidebar-collapsed .arts-gallery-page,
+  .sidebar-collapsed .bento-grid,
+  .sidebar-collapsed .category-grid,
+  .sidebar-collapsed .store-app-grid,
+  .sidebar-collapsed .blog-grid-container,
+  .sidebar-collapsed .arichuvadi-subview-container,
+  .sidebar-collapsed .arichuvadi-books-container {
+    max-width: 100% !important;
+    margin-right: 0 !important;
+  }
+
+  .sidebar-collapsed .ms-store-container {
+    max-width: 100% !important;
+    margin-right: 0 !important;
+    padding-left: 24px !important;
+    padding-right: 24px !important;
+  }
+
+  .sidebar-collapsed .controls-area {
+    max-width: 100% !important;
+  }
+
+  .page-view,
+  .writings-page,
+  .downloads-page,
+  .ms-store-container,
+  .home-page,
+  .company-home-page,
+  .arts-gallery-page,
+  .blog-grid-container,
+  .controls-area,
+  .arichuvadi-subview-container,
+  .arichuvadi-books-container {
+    transition: max-width 0.3s cubic-bezier(0.4, 0, 0.2, 1), margin 0.3s cubic-bezier(0.4, 0, 0.2, 1), padding 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+}
+
+/* --- UTILITIES --- */
+/* --- UTILITIES --- */
+/* By default, desktop only elements rely on their native display type, but we ensure they remain visible here */
+@media screen and (min-width: 769px) {
+  .nav-item.desktop-only {
+    display: flex !important;
+  }
+}
+
+@media screen and (max-width: 768px) {
+  .mobile-full-width {
+    width: 100% !important;
+    margin-left: 0 !important;
+  }
+}
+
+/* --- PAGE TRANSITIONS (Global) --- */
+/* Optimized: Container ONLY handles Opacity. No Movement. */
+.page-view {
+  opacity: 1;
+  transition: opacity 0.3s ease;
+}
+
+/* Hidden State */
+.fade-out {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Visible State */
+.fade-in {
+  opacity: 1;
+}
+
+/* --- STAGGERED CONTENT ANIMATION --- */
+/* Shell transitions (navil-page-enter) handle page entry smoothly without element opacity flicker. */
+.animate-entry>* {
+  animation: none;
+  opacity: 1;
+}
+
+/* Fixed-position elements must not inherit parent transform (breaks position:fixed) */
+.animate-entry>.back-pill {
+  animation: none !important;
+  opacity: 1 !important;
+}
+
+/* Disable entry transitions on initial page load / refresh */
+.nav-initial .animate-entry>*,
+.nav-initial .home-page {
+  animation: none !important;
+  opacity: 1 !important;
+}
+
+/* Animation Delays for sequential flow */
+.animate-entry>*:nth-child(1) {
+  animation-delay: 0.05s;
+}
+
+.animate-entry>*:nth-child(2) {
+  animation-delay: 0.1s;
+}
+
+.animate-entry>*:nth-child(3) {
+  animation-delay: 0.15s;
+}
+
+.animate-entry>*:nth-child(4) {
+  animation-delay: 0.2s;
+}
+
+.animate-entry>*:nth-child(5) {
+  animation-delay: 0.25s;
+}
+
+.animate-entry>*:nth-child(n+6) {
+  animation-delay: 0.3s;
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0);
+    /* Start slightly lower */
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* --- GLOBAL CONTENT STYLES (REDUCED SIZING) --- */
+.title {
+  font-size: clamp(2.2rem, 2.6vw, 2.6rem);
+  font-weight: 800;
+  margin-bottom: 8px;
+}
+
+.subtitle {
+  font-size: 1.05rem;
+  color: var(--text-muted);
+  margin-bottom: 20px;
+}
+
+.category-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 24px;
+}
+
+/* --- CARD HOVER ANIMATIONS (Performance Optimized) --- */
+/* --- PREMIUM CATEGORY CARDS --- */
+.category-card {
+  background: var(--bg-card);
+  border: none;
+  padding: 28px;
+  border-radius: 24px;
+  text-decoration: none;
+  color: var(--text-main);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  position: relative;
+  overflow: hidden;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.04);
+  min-height: 220px;
+}
+
+[data-theme='dark'] .category-card {
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+  background: linear-gradient(145deg, #141414, color-mix(in srgb, #141414, transparent 35%));
+}
+
+/* (Hover effects removed as requested) */
+
+
+/* Touch-only Press Feedback (Matches Poem Cards) */
+.category-card:active {
+  transform: scale(0.985) !important;
+  background: var(--nav-hover) !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+  transition: transform 0.1s ease-out, background 0.1s ease-out;
+}
+
+.category-card:active .cat-icon-box {
+  background: var(--text-main) !important;
+  color: var(--bg-app) !important;
+  transform: none;
+  box-shadow: none;
+}
+
+:is(a, button, [role='button']):active .symbol-rest {
+  opacity: 0;
+}
+
+:is(a, button, [role='button']):active .symbol-pressed {
+  opacity: 1;
+}
+
+/* Static Cards (e.g. layout panels that shouldn't act like buttons) */
+.category-card.static-card:active {
+  transform: none !important;
+  background: var(--bg-card) !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.04) !important;
+}
+
+[data-theme='dark'] .category-card.static-card:active {
+  background: linear-gradient(145deg, #141414, color-mix(in srgb, #141414, transparent 35%)) !important;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3) !important;
+}
+
+
+
+/* Card Internals */
+.cat-icon-box {
+  width: 52px;
+  height: 52px;
+  background: color-mix(in srgb, var(--text-main) 10%, var(--bg-panel));
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.4rem;
+  color: var(--text-main);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+
+.cat-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.cat-title {
+  font-size: 1.3rem;
+  font-weight: 700;
+  margin-bottom: 2px;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+}
+
+.cat-title-sub {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  opacity: 0.7;
+  margin-bottom: 10px;
+}
+
+.cat-desc {
+  font-size: 0.95rem;
+  color: var(--text-main);
+  line-height: 1.5;
+  opacity: 0.9;
+}
+
+.cat-desc-sub {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+  margin-top: 4px;
+}
+
+.cat-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 100px;
+  background: color-mix(in srgb, var(--text-main) 8%, transparent);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-left: 10px;
+}
+
+.cat-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 0.85rem;
+  color: var(--text-main);
+  opacity: 1;
+  transform: none;
+  transition: all 0.3s ease;
+  margin-top: 10px;
+}
+
+
+/* Decoration Circle */
+.category-card::after {
+  content: '';
+  position: absolute;
+  bottom: -30px;
+  right: -30px;
+  width: 120px;
+  height: 120px;
+  background: var(--text-main);
+  opacity: 0.03;
+  border-radius: 50%;
+  transition: all 0.5s ease;
+  pointer-events: none;
+}
+
+.category-card:hover::after {
+  transform: scale(1.2);
+  opacity: 0.05;
+}
+
+
+/* Quote Styles (Global styles that will be overridden by quotes.html) */
+.quote-sub-label {
+  font-size: 0.8rem;
+  color: #999;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  margin-bottom: 4px;
+  font-family: "ElvanSans", sans-serif;
+  margin-top: 2px;
+}
+
+.quote-text {
+  margin-top: 0;
+}
+
+/* SPA Link Utility */
+.spa-link {
+  cursor: pointer;
+  text-decoration: none;
+}
+
+/* =========================================
+   MOBILE LAYOUT (Native Body Scroll)
+   Applies only to screens smaller than 768px
+========================================= */
+@media screen and (max-width: 768px) {
+
+  /* --- A. UNLOCK THE SHELL (Let the Window Scroll) --- */
+  html,
+  body {
+    overflow-y: auto !important;
+    overflow-x: hidden;
+    position: static !important;
+    height: auto !important;
+    background: var(--bg-app);
+    overscroll-behavior-y: auto;
+  }
+
+  .app-shell {
+    display: block !important;
+    height: auto !important;
+    min-height: 100vh;
+    overflow: visible !important;
+    position: relative;
+    background: var(--bg-app);
+    font-size: 16px;
+    /* Prevent iPhone zoom on inputs */
+  }
+
+  /* --- B. MOBILE TOP BAR --- */
+  .mobile-topbar {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 64px;
+    padding: 0 16px;
+    background: rgba(var(--bg-app-rgb, 255, 255, 255), 0.8);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    z-index: 1100;
+    border-bottom: 1px solid var(--border-light);
+    transition: background 0.3s ease, border-color 0.3s ease, backdrop-filter 0.3s ease;
+    will-change: transform;
+    transform: translateZ(0);
+  }
+
+  .mobile-topbar .brand {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    line-height: 1.1;
+    gap: 2px;
+    padding: 0 4px;
+    margin-right: auto;
+    flex: 1;
+  }
+
+  .brand-bilingual {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    line-height: 1.1;
+    gap: 2px;
+  }
+
+  .mobile-topbar.has-back .brand {
+    margin-right: 0; /* Reset for centering */
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    width: auto;
+    max-width: 60%;
+    text-align: center;
+    white-space: nowrap;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 4px 0;
+  }
+
+  .brand-main {
+    font-size: 20px;
+    font-weight: 800;
+    color: var(--text-main);
+    line-height: 1.2;
+  }
+
+  .brand-sub,
+  .brand-subtitle {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-muted);
+    text-transform: capitalize;
+    letter-spacing: 0;
+    opacity: 0.7;
+    line-height: 1;
+  }
+
+  .mobile-topbar-left {
+    width: 0;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+  }
+
+  .mobile-topbar.has-back .mobile-topbar-left {
+    width: 40px;
+  }
+
+  .mobile-back-btn {
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-main);
+    background: var(--bg-card);
+    border: none;
+    cursor: pointer;
+    padding: 0;
+    margin-right: 8px;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 0.2s, transform 0.1s;
+  }
+
+  .mobile-back-btn:active {
+    background: var(--nav-hover);
+    transform: scale(0.92);
+  }
+
+  /* --- 3-DOT MENU BUTTON (Neram Match) --- */
+  .top-bar-actions {
+    display: flex !important;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .mobile-menu-zone {
+    position: relative;
+  }
+
+  .top-dot-btn {
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-main);
+    background: var(--bg-card);
+    z-index: 1201; /* Above backdrop (1199) and dropdown (1200) */
+    pointer-events: auto !important;
+    border: none;
+    cursor: pointer;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 0.1s ease, background-color 0.2s;
+  }
+
+  .top-dot-btn:active {
+    transform: scale(0.92);
+    background: var(--nav-hover);
+  }
+
+  /* --- MENU BACKDROP --- */
+  .menu-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1199;
+  }
+
+  /* --- NERAM DROPDOWN CARD --- */
+  .top-menu-dropdown {
+    display: block !important;
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 1200;
+    width: 240px;
+    box-sizing: border-box;
+    border-radius: 28px;
+    background: var(--bg-panel);
+    border: none;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+    transform-origin: top right;
+    transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1),
+      height 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+    animation: menuScaleSmooth 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+    overflow: hidden;
+  }
+
+  [data-theme='dark'] .top-menu-dropdown {
+    background: #1C1C1E !important;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+  }
+
+  /* Sliding Container */
+  .menu-slider-track {
+    display: flex;
+    width: 300%;
+    transition: transform 0.3s cubic-bezier(0.25, 1, 0.5, 1);
+    align-items: flex-start;
+  }
+
+  .menu-view {
+    width: 33.3333%;
+    padding: 8px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    box-sizing: border-box;
+  }
+
+  /* Menu Item Buttons */
+  .menu-item {
+    width: 100%;
+    height: 48px;
+    padding: 0 16px;
+    background: transparent;
+    border-radius: 100px;
+    border: none !important;
+    outline: none;
+    box-shadow: none !important;
+    -webkit-tap-highlight-color: transparent;
+    text-align: left;
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--text-main);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    transition: 0.2s ease;
+    position: relative;
+    box-sizing: border-box;
+    cursor: pointer;
+    text-decoration: none;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .menu-item:hover {
+      background: rgba(0, 0, 0, 0.05) !important;
+      color: var(--text-main) !important;
+    }
+
+    [data-theme='dark'] .menu-item:hover {
+      background: rgba(255, 255, 255, 0.1) !important;
+      color: var(--text-main) !important;
+    }
+  }
+
+  .menu-item:focus {
+    outline: none;
+  }
+
+  .menu-item:active {
+    outline: none;
+    background: rgba(0, 0, 0, 0.06) !important;
+    color: var(--text-main) !important;
+  }
+
+  [data-theme='dark'] .menu-item:active {
+    background: rgba(255, 255, 255, 0.12) !important;
+    color: var(--text-main) !important;
+  }
+
+  .menu-icon {
+    width: 20px;
+    height: 20px;
+    opacity: 0.85;
+    color: currentColor;
+    flex-shrink: 0;
+  }
+
+  .menu-item.space-between {
+    justify-content: space-between;
+  }
+
+  .menu-item.back-btn {
+    color: var(--text-main) !important;
+    font-size: 16px;
+    opacity: 0.6;
+  }
+
+  .menu-item.back-btn:hover,
+  .menu-item.back-btn:active,
+  .menu-item.back-btn:focus {
+    color: var(--text-main) !important;
+    opacity: 1;
+  }
+
+  /* Selected State (Minimal Checkmark, Pill Only on Hover/Press) */
+  .menu-item.selected {
+    background: transparent;
+    font-weight: 650;
+    color: var(--text-main) !important;
+    border: none;
+  }
+
+  [data-theme='dark'] .menu-item.selected {
+    background: transparent;
+    color: var(--text-main) !important;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .menu-item.selected:hover {
+      background: rgba(0, 0, 0, 0.05) !important;
+    }
+
+    [data-theme='dark'] .menu-item.selected:hover {
+      background: rgba(255, 255, 255, 0.1) !important;
+    }
+  }
+
+  .menu-item.selected::after {
+    content: '';
+    display: block;
+    width: 20px;
+    height: 20px;
+    margin-left: auto;
+    background-color: var(--text-main);
+    -webkit-mask: var(--material-check-mask) no-repeat center;
+    mask: var(--material-check-mask) no-repeat center;
+    -webkit-mask-size: contain;
+    mask-size: contain;
+  }
+
+  /* Smooth Scale Animation */
+  @keyframes menuScaleSmooth {
+    0% {
+      opacity: 0;
+      transform: scale(0.9) translateY(-10px);
+    }
+    100% {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
+  }
+
+
+
+  .mobile-header {
+    display: none !important;
+  }
+
+  /* No Scoops in IG Style */
+  .mobile-header::before,
+  .mobile-header::after {
+    display: none !important;
+    content: none !important;
+  }
+
+  .mobile-header .brand {
+    display: block !important;
+    font-size: 22px;
+    font-weight: 800;
+    padding: 0;
+    letter-spacing: normal;
+    line-height: 1;
+    color: var(--text-main);
+  }
+
+  .mobile-actions {
+    display: flex;
+    gap: 15px;
+    align-items: center;
+  }
+
+  .settings-btn-small {
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-main);
+  }
+
+  /* --- C. MAIN AREA --- */
+  .main-content {
+    display: block !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    padding-top: 64px !important;
+    padding-bottom: 60px !important;
+    min-height: 100vh;
+    overflow: visible !important;
+    background: var(--bg-app);
+    transition: none !important; /* Disable margin/width transitions when switching to mobile */
+  }
+
+  .main-content-body {
+    padding: 0 !important;
+  }
+
+  /* Restore and enforce padding on mobile for reader views and general content pages (excluding hub pages with self-padded card grids) */
+  .page-view:not(.writings-page):not(.ms-store-page),
+  .reading-view {
+    padding-left: 18px !important;
+    padding-right: 18px !important;
+    box-sizing: border-box !important;
+  }
+
+  .writings-page {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+
+  /* --- D. CONTENT CARD --- */
+  #content-area {
+    display: block;
+    background: var(--bg-app);
+    width: 100%;
+    height: auto !important;
+    min-height: calc(100vh - 120px);
+    margin: 0 !important;
+    border-radius: 0 !important;
+    position: relative;
+    z-index: 1;
+    padding: 0 0 40px 0 !important;
+    overflow: visible !important;
+    box-shadow: none;
+  }
+
+  /* --- E. BOTTOM BAR (Modern Nav Bar) --- */
+  .sidebar {
+    position: fixed !important;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    top: auto;
+    height: 64px;
+    width: 100% !important;
+    display: flex !important;
+    flex-direction: row;
+    align-items: center !important;
+    justify-content: center !important;
+    background: rgba(var(--bg-app-rgb, 255, 255, 255), 0.8) !important;
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    padding: 0 !important;
+    z-index: 1000;
+    border-top: 1px solid var(--border-light) !important;
+    border-right: none !important;
+    border-radius: 0 !important;
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.03);
+    transition: background 0.3s ease, color 0.3s ease; /* Only animate colors, not layout */
+    contain: none;
+    will-change: auto;
+    transform: none;
+  }
+
+  /* No Scoops in IG Style */
+  .sidebar::before,
+  .sidebar::after {
+    display: none !important;
+    content: none !important;
+  }
+
+  /* --- NAVIGATION ITEMS --- */
+  .sidebar-top {
+    display: flex !important;
+    flex-direction: row !important;
+    height: 100% !important;
+    width: 100% !important;
+    gap: 0 !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  .sidebar-nav {
+    display: flex !important;
+    flex-direction: row !important;
+    height: 100% !important;
+    width: 100% !important;
+    gap: 0 !important;
+    justify-content: space-around !important;
+    align-items: center !important;
+    overflow-y: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .mobile-only-nav-item,
+  .nav-item.mobile-only-nav-item,
+  .nav-item.MuiButtonBase-root.mobile-only-nav-item {
+    display: flex !important;
+  }
+
+  .desktop-only,
+  .nav-item.desktop-only,
+  .nav-item.MuiButtonBase-root.desktop-only {
+    display: none !important;
+  }
+
+  .nav-item,
+  .nav-item.MuiButtonBase-root {
+    flex: 1 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: transparent !important;
+    height: 100% !important;
+    transform: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    gap: 0 !important;
+  }
+
+  /* Remove ripples on mobile bottom bar */
+  .nav-item .MuiTouchRipple-root,
+  .mobile-only-nav-item .MuiTouchRipple-root {
+    display: none !important;
+  }
+
+  /* ICON CONTAINER */
+  .nav-icon {
+    width: 26px !important;
+    height: 26px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    opacity: 0.6;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    color: var(--text-main);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  .nav-item:active .nav-icon {
+    transform: scale(0.85);
+    opacity: 1;
+  }
+
+  /* Hide labels and text container on mobile */
+  .nav-item .nav-text-container,
+  .nav-item .label,
+  .nav-item .sub-label {
+    display: none !important;
+  }
+
+  .nav-item.active .nav-icon {
+    color: var(--text-main);
+    font-weight: bold;
+    /* In actual IG, active icons are often 'filled' versions. 
+       Since we use Fi icons, we can't easily switch to 'filled' variants 
+       without changing the import, but we can make them bolder or larger. */
+    transform: scale(1.1);
+  }
+
+  /* --- SPECIAL PROFILE BUTTON STYLING --- */
+  .mobile-only-nav-item .nav-icon {
+    opacity: 1 !important;
+    width: 32px !important;
+    height: 32px !important;
+    transform: none !important;
+    transition: none !important;
+    /* No in-out fade animation */
+  }
+
+  .mobile-only-nav-item .nav-profile-avatar {
+    width: 100%;
+    height: 100%;
+    border: 2px solid transparent;
+    /* Prepare for outline */
+    box-sizing: border-box;
+    padding: 1px;
+    /* Gap between image and potential border */
+  }
+
+  .mobile-only-nav-item.active .nav-profile-avatar {
+    border-color: var(--text-main);
+    /* Subtle outline when selected */
+  }
+
+  /* Disable shrink animation on click for profile */
+  .mobile-only-nav-item:active .nav-icon {
+    transform: none !important;
+    opacity: 1 !important;
+  }
+
+  /* Profile card on mobile (if shown in footer) */
+  .profile-card {
+    display: none !important;
+  }
+
+  /* Hide Desktop Elements */
+  .desktop-only,
+  .nav-item.desktop-only,
+  .nav-item.MuiButtonBase-root.desktop-only,
+  .sidebar-bottom,
+  .sidebar-header,
+  .sidebar-top .brand,
+  .sidebar-toggle-btn {
+    display: none !important;
+  }
+  /* =========================================
+       PAGE ENTRY ANIMATION (Universal Match)
+     ========================================= */
+  /* On mobile, disable independent staggered animations on children */
+  .animate-entry>* {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+
+  /* Animate the entire page container cleanly via shell transitions with zero opacity flash */
+  .page-view {
+    opacity: 1;
+    animation: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .page-view { animation: none; opacity: 1; }
+  }
+
+  /* Tab switch (nav-none) & Initial load (nav-initial) - Instant load with absolutely no animation to match professional native apps */
+  .nav-none .animate-entry>*,
+  .nav-initial .animate-entry>* {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+
+  .nav-none .page-view,
+  .nav-initial .page-view {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+
+  @keyframes mobile-page-enter {
+    from {
+      opacity: 0.45;
+      translate: var(--page-entry-x, 0px) var(--page-entry-y, 16px);
+    }
+
+    to {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+
+  /* Touch-friendly: remove default blue focus outlines on tappable elements */
+  a:focus,
+  a:focus-visible,
+  button:focus,
+  button:focus-visible,
+  .category-card:focus,
+  .category-card:focus-visible,
+  .quote-card:focus,
+  .quote-card:focus-visible {
+    outline: none;
+  }
+  .sidebar.mobile-hidden-nav {
+    display: none !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+  }
+
+  .main-content.no-bottom-nav {
+    padding-bottom: 24px !important;
+  }
+}
+/* Shimmer Skeleton Global Styles */
+@keyframes skeletonShimmer {
+    0% { background-position: -400px 0; }
+    100% { background-position: 400px 0; }
+}
+.skel {
+    background: linear-gradient(90deg, var(--bg-panel) 25%, color-mix(in srgb, var(--text-main) 6%, var(--bg-panel)) 50%, var(--bg-panel) 75%);
+    background-size: 800px 100%;
+    animation: skeletonShimmer 1.5s ease-in-out infinite;
+    border-radius: 8px;
+}
+
+

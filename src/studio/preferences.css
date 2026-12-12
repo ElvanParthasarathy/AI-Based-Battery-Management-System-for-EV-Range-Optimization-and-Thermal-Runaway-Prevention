@@ -1,0 +1,120 @@
+
+  .preference-pill {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(var(--preference-count), minmax(0, 1fr));
+    padding: 2px;
+    border-radius: 999px;
+    background: var(--bg-panel);
+    touch-action: pan-y;
+    user-select: none;
+  }
+  .preference-pill::before {
+    content: "";
+    position: absolute;
+    inset: 2px auto 2px 2px;
+    width: calc((100% - 4px) / var(--preference-count));
+    border-radius: inherit;
+    background: var(--floating-pill-active, var(--bg-card));
+    transform: translateX(var(--segment-offset, var(--selected-offset, 0%)));
+    transition: transform 285ms cubic-bezier(.22, 1.15, .36, 1), scale 180ms ease-out;
+    pointer-events: none;
+  }
+  html[data-theme='light'] .preference-pill {
+    background: #f0f0f0;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+  }
+  html[data-theme='light'] .preference-pill::before {
+    background: #dcdcdc;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
+  }
+  .preference-pill:has(> button:nth-of-type(2)[aria-pressed="true"]) {
+    --selected-offset: 100%;
+  }
+  .preference-pill:has(> button:nth-of-type(3)[aria-pressed="true"]) {
+    --selected-offset: 200%;
+  }
+  .preference-pill[data-dragging]::before {
+    scale: 1.025 .97;
+    transition-duration: 35ms;
+  }
+  .preference-pill > button {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-block-size: 40px;
+    min-inline-size: 0;
+    padding: 5px 6px;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-align: center;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .preference-pill > button[aria-pressed="true"] {
+    color: var(--text-main);
+  }
+  .preference-pill > button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -3px;
+  }
+  @media (max-width: 768px) {
+    .preference-pill > button { min-block-size: 44px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .preference-pill::before { transition: none; scale: none; }
+  }
+
+  .language-preferences, .preference-group {
+    display: grid;
+    gap: 8px;
+  }
+  .language-preferences {
+    gap: 14px;
+  }
+  .preference-label {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+  .preference-advanced > summary {
+    padding-block: 8px;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .preference-advanced > .preference-group {
+    margin-block-start: 6px;
+  }
+  .preference-preview {
+    display: grid;
+    gap: 6px;
+    padding: 12px;
+    border-radius: 14px;
+    background: var(--bg-panel);
+    text-align: center;
+  }
+
+  .appearance-preferences {
+    display: grid;
+    gap: 8px;
+  }
+  .appearance-preferences > span {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+
+  .nav-profile-avatar {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 50%;
+  }
+

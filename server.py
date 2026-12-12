@@ -40,11 +40,11 @@ class Handler(BaseHTTPRequestHandler):
             num,kind=m.groups()
             try:return self.reply(lab.export(int(num),kind),'text/csv' if kind=='csv' else 'application/json',download=f'BMS-run-{num}.{kind}')
             except ValueError:return self.reply({},code=404)
-        if path=='/':path='/index.html'
-        if path=='/index.html' or re.fullmatch(r'/assets/[a-zA-Z0-9_.-]+\.(js|css|svg|woff2)',path):
+        if path in ('/', '/pins', '/analysis', '/history', '/about'):path='/index.html'
+        if path=='/index.html' or re.fullmatch(r'/assets/[a-zA-Z0-9_.-]+\.(js|css|svg|png|woff|woff2)',path):
             f=STATIC/path.lstrip('/')
             if f.is_file() and f.resolve().is_relative_to(STATIC):
-                return self.reply(f.read_bytes(),{'.html':'text/html','.css':'text/css','.js':'text/javascript','.svg':'image/svg+xml','.woff2':'font/woff2'}[f.suffix])
+                return self.reply(f.read_bytes(),{'.html':'text/html','.css':'text/css','.js':'text/javascript','.svg':'image/svg+xml','.png':'image/png','.woff':'font/woff','.woff2':'font/woff2'}[f.suffix])
         self.reply({},code=404)
     def do_POST(self):
         if not self.trusted() or self.path!='/api/action' or self.headers.get('Content-Type')!='application/json' or self.headers.get('X-BMS')!='local':
