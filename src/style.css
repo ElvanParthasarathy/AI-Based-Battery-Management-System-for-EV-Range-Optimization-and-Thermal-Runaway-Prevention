@@ -26,8 +26,8 @@ html[data-theme=dark] .bms {
 .bms .lab-grid {grid-template-columns:minmax(0,1fr);margin-top:4px}
 .bms .category-card {min-width:0;min-height:0}
 .bms .category-card > * {min-width:0}
-.source-switch {width:248px}
-.source-switch button {display:flex;align-items:center;gap:7px;justify-content:center}
+.source-switch {width:max-content;min-width:248px;max-width:100%}
+.source-switch button {display:flex;align-items:center;gap:7px;justify-content:center;padding-inline:14px;white-space:nowrap}
 .source-switch svg.lucide {flex:none;width:16px;height:16px;stroke-width:1.85}
 .desktop-topbar-right .source-switch button {min-block-size:34px;font-size:.78rem}
 .wide-source {align-self:center}

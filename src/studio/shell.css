@@ -342,7 +342,7 @@ html[data-theme='dark'] #app-shell,
   }
 
   #app-sidebar {
-    top: max(72px, calc(50vh - 208px));
+    top: max(68px, calc(50vh - 238px));
     bottom: auto;
     left: var(--desktop-rail-inset);
     width: var(--desktop-rail-width) !important;

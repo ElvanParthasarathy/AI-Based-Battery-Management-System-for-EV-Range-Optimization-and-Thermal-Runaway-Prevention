@@ -1,4 +1,4 @@
-import React,{useState,useEffect,useRef} from 'react'
+import React,{useState,useEffect,useRef,createContext,useContext} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Zap,Activity,Cpu,History,Play,Pause,RotateCcw,Power,Plug,PlugZap,
   BatteryMedium,Thermometer,Wind,Monitor,Usb,ChevronRight,ChevronLeft,Plus,Minus,Maximize2,
@@ -8,6 +8,7 @@ import {Zap,Activity,Cpu,History,Play,Pause,RotateCcw,Power,Plug,PlugZap,
 import PARTS from '../connections.js'
 import drawCircuit from '../circuit.js'
 import {StudioShell,useLabPages} from './StudioShell'
+import {APP_TEXT,CASES_TEXT,PARTS_TA,SHELL_TEXT,SIGNAL_LABELS,WIRE_NAMES,translateBackendText,type Language} from './i18n'
 import './style.css'
 
 type Sample={seq:number,ms:number,v:number,i:number,w:number,tc:number,ta:number,soc:number|null,ah:number,wh:number,bus:number,shunt_mV:number,
@@ -16,31 +17,43 @@ type Lab={id:number,source:string,sec:number,total:number,port:string,bad:number
  current:Sample|null,local:Sample|null,history:Sample[],events:{sec:number,message:string}[],speed:number,paused:boolean,initial:number,
  scenario:string,ready:boolean,wires:string[],nets:string[],load:number,totals:Record<string,{seconds:number,wh:number}>,report:any}
 type Command=(cmd:string,value?:any)=>Promise<boolean>
-const title='AI-Based Battery Management System for EV Range Optimization and Thermal Runaway Prevention'
+const LangCtx=createContext<Language>('en')
+const useLang=()=>useContext(LangCtx)
 const diagram={__html:drawCircuit()}
-const cases:Record<string,string>={normal:'Normal inputs',heat:'Heat rise',over:'Overcurrent',sag:'Low voltage',probe:'Probe loss',stall:'Motor overload',
-  ambient:'Hot air',ina:'INA219 loss',high:'High voltage',freeze:'Frozen sensors',stop:'Emergency stop'}
-const wireNames:Record<string,string>={a:'AIN1',b:'BIN1',stby:'STBY',arm:'ARM',eco:'ECO',ma:'Motor A',mb:'Motor B',sda:'SDA',scl:'SCL',
-  cell:'Cell DQ',air:'Air DQ',led:'LED data',alarm:'Alarm',vm:'VM feed',pack:'Cell block',plus:'Source +',usb:'USB data'}
 const pinMap:Record<string,number>={sda:21,scl:22,cell:14,air:13,a:25,b:26,stby:27,arm:32,eco:33,led:18,alarm:23}
 const fmt=(v:any,n=2)=>Number.isFinite(v)?v.toFixed(n):'—'
 const clock=(t:number)=>[Math.floor(t/3600),Math.floor(t/60)%60,Math.floor(t%60)].map(x=>String(x).padStart(2,'0')).join(':')
-const names=(x:string)=>x?x[0]+x.slice(1).toLowerCase():''
 const raw=(s:Lab)=>s.current?.valid?s.current:null
 const sim=(s:Lab)=>s.source==='synthetic'
-const date=(t:string)=>new Date(t).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})
-const risk=(r:Sample|null)=>!r?'Unavailable':r.state==='FAULT'?'Fault latched':!r.valid?'Unavailable':r.warn?'Temperature warning':!r.ai?'Collecting samples':r.ai.votes>10?'Rapid rise':'Stable trend'
+const date=(t:string,lang:Language)=>new Date(t).toLocaleString(lang==='ta'?'ta-IN':'en-IN',{dateStyle:'medium',timeStyle:'short'})
 const asNum=(value:string,min:number,max:number)=>Math.min(max,Math.max(min,Number(value)||min))
+const stateLabel=(s:string,lang:Language)=>{
+  const map=APP_TEXT[lang].states as Record<string,string>
+  return map[s]||(s?s[0]+s.slice(1).toLowerCase():'')
+}
+const risk=(r:Sample|null,lang:Language)=>{
+  const k=APP_TEXT[lang].risk
+  return !r?k.unavailable:r.state==='FAULT'?k.faultLatched:!r.valid?k.unavailable:r.warn?k.tempWarning:!r.ai?k.collecting:r.ai.votes>10?k.rapidRise:k.stableTrend
+}
+const getPartCopy=(p:typeof PARTS[number],lang:Language)=>{
+  const ta=lang==='ta'?PARTS_TA[p.id]:undefined
+  return {
+    name:ta?.name||p.name,
+    part:ta?.part||p.part,
+    intro:ta?.intro||p.intro,
+    pins:p.pins.map(([n,a,b,d],idx):[string,string,string,string]=>ta?.pins[idx]?[n,...ta.pins[idx]]:[n,a,b,d])
+  }
+}
 
 function Stats({s,source}:{s:Lab,source:React.ReactNode}){
- const r=raw(s)
+ const lang=useLang(),sig=SIGNAL_LABELS[lang],r=raw(s)
  const stats=[
- [BatteryMedium,'Charge',fmt(r?.soc,1),'%', 'mint'],
- [Zap,'Voltage',fmt(r?.v,3),'V','blue'],
- [Activity,'Current',r?fmt(1000*r.i,0):'—','mA','purple'],
- [Power,'Power',fmt(r?.w,3),'W','yellow'],
- [Thermometer,'Cell temp.',fmt(r?.tc,1),'°C','orange'],
- [Wind,'Ambient',fmt(r?.ta,1),'°C','teal']
+ [BatteryMedium,sig.soc.name,fmt(r?.soc,1),sig.soc.unit,'mint'],
+ [Zap,sig.v.name,fmt(r?.v,3),sig.v.unit,'blue'],
+ [Activity,sig.i.name,r?fmt(1000*r.i,0):'—',sig.i.unit,'purple'],
+ [Power,sig.w.name,fmt(r?.w,3),sig.w.unit,'yellow'],
+ [Thermometer,sig.tc.name,fmt(r?.tc,1),sig.tc.unit,'orange'],
+ [Wind,sig.ta.name,fmt(r?.ta,1),sig.ta.unit,'teal']
  ] as const
  return <div className="category-card static-card readings"><div className="compact-source">{source}</div><div className="stats">{stats.map(([Icon,key,num,unit,tone],i)=><div className="metric" key={key}>
    <span><Icon size={17} className={tone}/>{key}</span>
@@ -49,9 +62,11 @@ function Stats({s,source}:{s:Lab,source:React.ReactNode}){
  </div>)}</div></div>
 }
 
-const signalDefs={i:['Current','mA',1000,'#128867'],tc:['Cell temp.','°C',1,'#e4723a'],ta:['Ambient','°C',1,'#3984d3'],v:['Voltage','V',1,'#4382d8'],w:['Power','W',1,'#9760be'],soc:['Charge','%',1,'#159b78']} as const
-type Sig=keyof typeof signalDefs
-function Chart({rows,kind='i',label='Live readings',offline=false}:{rows:Sample[],kind?:Sig,label?:string,offline?:boolean}){
+const signalColors={i:[1000,'#128867'],tc:[1,'#e4723a'],ta:[1,'#3984d3'],v:[1,'#4382d8'],w:[1,'#9760be'],soc:[1,'#159b78']} as const
+type Sig=keyof typeof signalColors
+function Chart({rows,kind='i',label,offline=false}:{rows:Sample[],kind?:Sig,label?:string,offline?:boolean}){
+ const lang=useLang(),t=APP_TEXT[lang],sig=SIGNAL_LABELS[lang]
+ const heading=label||t.liveReadings
  const [key,select]=useState<Sig>(kind),[hover,focus]=useState<number|null>(null)
  // Match the SVG coordinate system to the rendered plot so Elvan Sans keeps its proportions.
  const plot = useRef<SVGSVGElement>(null)
@@ -68,7 +83,7 @@ function Chart({rows,kind='i',label='Live readings',offline=false}:{rows:Sample[
  const xEnd=(rows.at(-1)?.ms??0)/1000
  const start=Math.max(0,xEnd-60),end=Math.max(60,xEnd)
  const data=rows.filter(d=>d.ms/1000>=start)
- const factor=signalDefs[key][2]
+ const factor=signalColors[key][0]
  const values=data.flatMap(r=>defs.map(k=>r.valid&&r[k]!=null?r[k]!*factor:NaN)).filter(Number.isFinite)
  const min=Math.min(...values),max=Math.max(...values)
  const low=!values.length?0:key==='i'||key==='w'?0:key==='tc'?Math.min(20,Math.floor(min/5)*5):Math.floor(min*10-1)/10
@@ -80,16 +95,16 @@ function Chart({rows,kind='i',label='Live readings',offline=false}:{rows:Sample[
  const near=hover==null?null:data.reduce<Sample|null>((a,b)=>!a||Math.abs(x(b.ms)-hover)<Math.abs(x(a.ms)-hover)?b:a,null)
  const last=near||data.at(-1)
  return <section className="category-card static-card panel chart">
-  <div className="panelhead"><h2 className="cat-title"><ChartSpline/>{label}</h2><select value={key} aria-label={label+' metric'} onChange={e=>select(e.target.value as Sig)}>
-   {(['i','tc','v','w','soc'] as Sig[]).map(k=><option value={k} key={k}>{signalDefs[k][0]} ({signalDefs[k][1]})</option>)}
+  <div className="panelhead"><h2 className="cat-title"><ChartSpline/>{heading}</h2><select value={key} aria-label={t.metricAria(heading)} onChange={e=>select(e.target.value as Sig)}>
+   {(['i','tc','v','w','soc'] as Sig[]).map(k=><option value={k} key={k}>{sig[k].name} ({sig[k].unit})</option>)}
   </select></div>
-  <div className="chartlegend">{defs.map(k=><span key={k}><i style={{background:signalDefs[k][3]}}/>{signalDefs[k][0]} <b>{last?.valid&&last[k]!=null&&(!offline||near)?fmt(last[k]!*factor,key==='i'?0:key==='tc'?1:3):'—'} {signalDefs[k][1]}</b></span>)}<em>{near?clock(near.ms/1000):offline?'History only':'60 s window'}</em></div>
-  <div className="plot"><svg ref={plot} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label+' over time'} onPointerMove={e=>{const b=e.currentTarget.getBoundingClientRect();focus((e.clientX-b.left)*width/b.width)}} onPointerLeave={()=>focus(null)}>
+  <div className="chartlegend">{defs.map(k=><span key={k}><i style={{background:signalColors[k][1]}}/>{sig[k].name} <b>{last?.valid&&last[k]!=null&&(!offline||near)?fmt(last[k]!*factor,key==='i'?0:key==='tc'?1:3):'—'} {sig[k].unit}</b></span>)}<em>{near?clock(near.ms/1000):offline?t.historyOnly:t.window60s}</em></div>
+  <div className="plot"><svg ref={plot} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={t.overTimeAria(heading)} onPointerMove={e=>{const b=e.currentTarget.getBoundingClientRect();focus((e.clientX-b.left)*width/b.width)}} onPointerLeave={()=>focus(null)}>
     {[0,1,2,3,4].map(j=>{
       const value=high-(high-low)*j/4
       return <g key={j}><path className="grid" d={`M${left} ${y(value)}H${right}`}/><text x={left-8} y={y(value)+4} textAnchor="end">{fmt(value,high-low<1?2:high-low<8?1:0)}</text></g>
     })}
-    {Array.from({length:ticks+1},(_,j)=><text key={j} textAnchor="middle" x={left+(right-left)*j/ticks} y={height-5}>{Math.round(start+j*60/ticks)}s</text>)}
+    {Array.from({length:ticks+1},(_,j)=><text key={j} textAnchor="middle" x={left+(right-left)*j/ticks} y={height-5}>{Math.round(start+j*60/ticks)}{lang==='ta'?'வி':'s'}</text>)}
     {defs.map(k=>{
      let prev:Sample|null=null,path=''
      for(const r of data){
@@ -97,14 +112,15 @@ function Chart({rows,kind='i',label='Live readings',offline=false}:{rows:Sample[
       path+=(prev&&r.seq===prev.seq+1&&r.ms-prev.ms<2000?'L':'M')+x(r.ms)+' '+y(r[k]!*factor)
       prev=r
      }
-     return <g key={k}><path d={path} fill="none" stroke={signalDefs[k][3]} vectorEffect="non-scaling-stroke" strokeWidth="2.4"/>
-      {last?.valid&&last[k]!=null&&<circle cx={x(last.ms)} cy={y(last[k]!*factor)} r="4" fill={signalDefs[k][3]}/>}</g>})}
+     return <g key={k}><path d={path} fill="none" stroke={signalColors[k][1]} vectorEffect="non-scaling-stroke" strokeWidth="2.4"/>
+      {last?.valid&&last[k]!=null&&<circle cx={x(last.ms)} cy={y(last[k]!*factor)} r="4" fill={signalColors[k][1]}/>}</g>})}
     {near&&<path stroke="currentColor" strokeDasharray="3 4" d={`M${x(near.ms)} ${top}V${bottom}`}/>}
-  </svg>{!values.length&&<span className="noData">Waiting for valid readings</span>}</div>
+  </svg>{!values.length&&<span className="noData">{t.waitingValid}</span>}</div>
  </section>
 }
 
 function Circuit({s,select,selected,net,inspect,act}:{act:Command,s:Lab,select:(id:string)=>void,selected:string,net:string,inspect:(id:string)=>void}){
+ const lang=useLang(),t=APP_TEXT[lang]
  const [zoom,setZoom]=useState(1)
  const svg=useRef<SVGSVGElement>(null)
  const hit=(el:Element)=>{
@@ -144,175 +160,179 @@ function Circuit({s,select,selected,net,inspect,act}:{act:Command,s:Lab,select:(
    root.querySelectorAll<SVGElement>('[data-part]').forEach(el=>el.classList.toggle('selected',selected===el.dataset.part))
  },[s,net,selected])
  return <section className="category-card static-card panel circuit">
-   <div className="panelhead"><h2 className="cat-title"><Cpu/>Circuit view</h2><div className="row tight">
-   <button className="icon" title="Zoom out" aria-label="Zoom out" onClick={()=>setZoom(Math.max(1,zoom-.25))}><Minus/></button>
-   <button className="text resetZoom" onClick={()=>setZoom(1)} title="Fit circuit">{zoom*100}%</button>
-   <button className="icon" title="Zoom in" aria-label="Zoom in" onClick={()=>setZoom(Math.min(3,zoom+.25))}><Plus/></button>
-   <button className="icon" title="Fit circuit" aria-label="Fit circuit" onClick={()=>setZoom(1)}><Maximize2/></button>
+   <div className="panelhead"><h2 className="cat-title"><Cpu/>{t.circuitView}</h2><div className="row tight">
+   <button className="icon" title={t.zoomOut} aria-label={t.zoomOut} onClick={()=>setZoom(Math.max(1,zoom-.25))}><Minus/></button>
+   <button className="text resetZoom" onClick={()=>setZoom(1)} title={t.fitCircuit}>{zoom*100}%</button>
+   <button className="icon" title={t.zoomIn} aria-label={t.zoomIn} onClick={()=>setZoom(Math.min(3,zoom+.25))}><Plus/></button>
+   <button className="icon" title={t.fitCircuit} aria-label={t.fitCircuit} onClick={()=>setZoom(1)}><Maximize2/></button>
    </div></div>
-   <div className="board"><div className={zoom===1?'fit':''} style={{width:100*zoom+'%'}}><svg ref={svg} viewBox="0 0 1080 594" className="circuitSvg" aria-label="Interactive component and signal diagram" onClick={e=>hit(e.target as Element)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();hit(e.target as Element)}}} dangerouslySetInnerHTML={diagram}/></div></div>
-   <div className="legend">{[['#ce4d35','Power'],['#07836d','I²C'],['#7953bc','Control'],['#a76400','Probes'],['#166164','Motors']].map(([c,n])=><span key={n}><i style={{background:c}}/>{n}</span>)}<span><i className="dashed"/>Check first</span></div>
-   <div className="footnote"><MousePointer2/>{sim(s)&&!selected?'Press ARM, ECO or the switch on the drawing. Select other parts to see their pins.':'Select a part or wire. See the pin guide for supply and ground connections.'}</div>
+   <div className="board"><div className={zoom===1?'fit':''} style={{width:100*zoom+'%'}}><svg ref={svg} viewBox="0 0 1080 594" className="circuitSvg" aria-label={t.diagramAria} onClick={e=>hit(e.target as Element)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();hit(e.target as Element)}}} dangerouslySetInnerHTML={diagram}/></div></div>
+   <div className="legend">{t.legendItems.map(([c,n])=><span key={n}><i style={{background:c}}/>{n}</span>)}<span><i className="dashed"/>{t.checkFirst}</span></div>
+   <div className="footnote"><MousePointer2/>{sim(s)&&!selected?t.footnoteSim:t.footnoteSelected}</div>
  </section>
 }
 
 
 function Control({s,act,reset}:{s:Lab,act:Command,reset:()=>void}){
+ const lang=useLang(),t=APP_TEXT[lang],cases=CASES_TEXT[lang]
  const l=s.local!,run=l.state==='RUNNING',fault=l.state==='FAULT'
  const [drag,dragTo]=useState(s.load)
  useEffect(()=>dragTo(s.load),[s.load,s.id])
  const problem=s.wires.length>0||s.scenario!=='normal'||s.load!==50
- const desc=fault?(!s.ready?'Restore inputs, then clear the fault.':'Clear the latch. Use ARM again to run.'):l.warn?'Motor B is disabled by the heat warning.':run&&s.wires.some(n=>['a','b','ma','mb','stby','vm'].includes(n))?'A motor path is open. Check the wheel indicators.':run?(l.eco?'Motor A is running. Motor B is off.':'Both motors are running.'):'Press ARM to start both virtual motors.'
+ const desc=fault?(!s.ready?t.descRestoreInputs:t.descClearLatch):l.warn?t.descHeatWarn:run&&s.wires.some(n=>['a','b','ma','mb','stby','vm'].includes(n))?t.descMotorPathOpen:run?(l.eco?t.descMotorAOnly:t.descBothMotors):t.descPressArm
  return <section className="category-card static-card panel control">
-  <div className="panelhead"><h2 className="cat-title"><SlidersHorizontal/>Bench controls</h2><span className={'status '+(fault?'red':l.warn?'amber':run?'green':'')}><i/>{fault?'Fault':l.warn?'Warning':run?l.mode:names(l.state)}</span></div>
+  <div className="panelhead"><h2 className="cat-title"><SlidersHorizontal/>{t.benchControls}</h2><span className={'status '+(fault?'red':l.warn?'amber':run?'green':'')}><i/>{fault?t.fault:l.warn?t.warning:run?stateLabel(l.mode,lang):stateLabel(l.state,lang)}</span></div>
   <div className="inside">
     <div className="playbar">
-      <button aria-label={s.paused?'Resume time':'Pause time'} title={s.paused?'Resume time':'Pause time'} onClick={()=>act('pause')}>{s.paused?<Play/>:<Pause/>}</button>
+      <button aria-label={s.paused?t.resumeTime:t.pauseTime} title={s.paused?t.resumeTime:t.pauseTime} onClick={()=>act('pause')}>{s.paused?<Play/>:<Pause/>}</button>
       <b className="mono">{clock(s.sec)}</b>
-      <select aria-label="Simulation speed" value={s.speed} onChange={e=>act('speed',+e.target.value)}>{[1,5,20,60].map(n=><option key={n} value={n}>{n}×</option>)}</select>
-      {s.paused&&<button aria-label="Advance one second" title="Advance one second" onClick={()=>act('step')}><SkipForward/></button>}
-      <button title="New run" aria-label="New run" onClick={reset}><RotateCcw/></button>
+      <select aria-label={t.simSpeed} value={s.speed} onChange={e=>act('speed',+e.target.value)}>{[1,5,20,60].map(n=><option key={n} value={n}>{n}×</option>)}</select>
+      {s.paused&&<button aria-label={t.advanceSec} title={t.advanceSec} onClick={()=>act('step')}><SkipForward/></button>}
+      <button title={t.newRun} aria-label={t.newRun} onClick={reset}><RotateCcw/></button>
     </div>
     <div className="pair">
-      <button className={run?'stop':'primary'} id="arm" disabled={s.wires.includes('arm')||(!run&&!s.ready)} onClick={()=>act('arm')}>{run?<Square/>:<Power/>}{fault?'Clear fault':run?'Stop':'Arm motors'}</button>
-      <button id="eco" className={l.eco?'chosen':''} disabled={!run||l.warn||s.wires.includes('eco')} onClick={()=>act('eco')}><Leaf/>{l.eco?'Normal':'ECO'}</button>
+      <button className={run?'stop':'primary'} id="arm" disabled={s.wires.includes('arm')||(!run&&!s.ready)} onClick={()=>act('arm')}>{run?<Square/>:<Power/>}{fault?t.clearFault:run?t.stop:t.armMotors}</button>
+      <button id="eco" className={l.eco?'chosen':''} disabled={!run||l.warn||s.wires.includes('eco')} onClick={()=>act('eco')}><Leaf/>{l.eco?t.normal:t.eco}</button>
     </div>
-    <p className={'message '+(fault?'warntext':'')}>{fault&&<b>{l.reason}. </b>}{desc}{s.paused&&' Time is paused.'}</p>
-    <label className="between">Motor drag <b>{drag}%</b></label>
-    <input aria-label="Motor drag" type="range" min="0" max="100" step="5" value={drag} onChange={e=>dragTo(+e.target.value)} onPointerUp={e=>act('load',+e.currentTarget.value)} onKeyUp={e=>act('load',+e.currentTarget.value)}/>
-    <div className="between faultlabel"><h3><FlaskConical/>Fault tests</h3><button className="text" disabled={!problem} onClick={()=>act('restore')}>Restore inputs</button></div>
+    <p className={'message '+(fault?'warntext':'')}>{fault&&<b>{translateBackendText(l.reason,lang)}. </b>}{desc}{s.paused&&' '+t.timePaused}</p>
+    <label className="between">{t.motorDrag} <b>{drag}%</b></label>
+    <input aria-label={t.motorDrag} type="range" min="0" max="100" step="5" value={drag} onChange={e=>dragTo(+e.target.value)} onPointerUp={e=>act('load',+e.currentTarget.value)} onKeyUp={e=>act('load',+e.currentTarget.value)}/>
+    <div className="between faultlabel"><h3><FlaskConical/>{t.faultTests}</h3><button className="text" disabled={!problem} onClick={()=>act('restore')}>{t.restoreInputs}</button></div>
     <div className="cases">{['heat','over','sag','probe'].map(n=><button key={n} className={s.scenario===n?'chosen':''} disabled={n==='over'&&!run} onClick={()=>act('fault',n)}>{cases[n]}</button>)}</div>
-    <select className="full" aria-label="All fault tests" value={s.scenario} onChange={e=>act('fault',e.target.value)}>
-    {Object.entries(cases).map(([id,label])=><option key={id} value={id} disabled={(id==='over'||id==='stall')&&!run}>{id==='normal'?'All tests · Normal inputs':label}</option>)}</select>
-    <div className="between actions"><button className="text" onClick={()=>act('wire','usb')}>{s.link?<Unplug/>:<Plug/>}{s.link?'Unplug USB':'Restore USB'}</button>
-    <button className="text warntext" disabled={fault} onClick={()=>act('fault','stop')}><ShieldAlert/>Emergency stop</button></div>
+    <select className="full" aria-label={t.allFaultTests} value={s.scenario} onChange={e=>act('fault',e.target.value)}>
+    {Object.entries(cases).map(([id,label])=><option key={id} value={id} disabled={(id==='over'||id==='stall')&&!run}>{id==='normal'?t.allTestsNormal:label}</option>)}</select>
+    <div className="between actions"><button className="text" onClick={()=>act('wire','usb')}>{s.link?<Unplug/>:<Plug/>}{s.link?t.unplugUsb:t.restoreUsb}</button>
+    <button className="text warntext" disabled={fault} onClick={()=>act('fault','stop')}><ShieldAlert/>{t.emergencyStop}</button></div>
   </div></section>
 }
 
 function Hardware({s,act}:{s:Lab,act:Command}){
+ const lang=useLang(),t=APP_TEXT[lang]
  const [list,ports]=useState<any[]>([]),[port,pick]=useState('')
  const scan=()=>fetch('/api/ports').then(r=>r.json()).then(p=>{ports(p);pick(p.find((a:any)=>a.port===s.port)?.port||'')}).catch(()=>ports([]))
  useEffect(()=>{scan()},[s.port])
  return <section className="category-card static-card panel control">
- <div className="panelhead"><h2 className="cat-title"><Usb/>USB monitor</h2><span className={'status '+(!s.stale?'green':'')}><i/>{s.port?s.stale?'Waiting':'Live':'Offline'}</span></div>
+ <div className="panelhead"><h2 className="cat-title"><Usb/>{t.usbMonitor}</h2><span className={'status '+(!s.stale?'green':'')}><i/>{s.port?s.stale?t.waiting:t.live:t.offline}</span></div>
  <div className="inside">
- <label htmlFor="choose-port">Serial port · 115200 baud</label>
- <div className="row"><select className="port" id="choose-port" disabled={!!s.port} value={port} onChange={e=>pick(e.target.value)}><option value="">{list.length?'Select the ESP32 port':'No serial ports detected'}</option>{list.map(p=><option key={p.port} value={p.port}>{p.port} · {p.name}</option>)}</select>
- <button title="Refresh ports" aria-label="Refresh ports" onClick={scan}><RefreshCw/></button></div>
- <button className="primary full connect" disabled={!port&&!s.port} onClick={()=>act(s.port?'disconnect':'connect',port)}><PlugZap/>{s.port?'Disconnect '+s.port:'Connect board'}</button>
- <p>{s.note||(!s.port?'Connect the ESP32 with a data cable. Load the included BMS_Monitor firmware first.':s.stale?'No fresh BMS readings. Check the cable, firmware and serial port.':'Receiving real readings. No simulator values are used.')}</p>
- <div className="notice"><Info/>This is a read-only monitor. Controls and injected faults are disabled. The supplied firmware keeps both motor channels disabled by default.</div>
- <dl><dt>Controller</dt><dd>{s.current?.state||'—'}</dd><dt>Motor command</dt><dd>{s.current?.mode||'—'}</dd><dt>Accepted frames</dt><dd>{s.total}</dd><dt>Rejected lines</dt><dd>{s.bad}</dd></dl>
- <p>{s.current?.reason||'Charge and EV range need a verified initial state. AI advice is disabled for physical readings.'}</p>
+ <label htmlFor="choose-port">{t.serialPortLabel}</label>
+ <div className="row"><select className="port" id="choose-port" disabled={!!s.port} value={port} onChange={e=>pick(e.target.value)}><option value="">{list.length?t.selectPort:t.noPorts}</option>{list.map(p=><option key={p.port} value={p.port}>{p.port} · {p.name}</option>)}</select>
+ <button title={t.refreshPorts} aria-label={t.refreshPorts} onClick={scan}><RefreshCw/></button></div>
+ <button className="primary full connect" disabled={!port&&!s.port} onClick={()=>act(s.port?'disconnect':'connect',port)}><PlugZap/>{s.port?t.disconnectPort(s.port):t.connectBoard}</button>
+ <p>{translateBackendText(s.note,lang)||(!s.port?t.hwNoteConnect:s.stale?t.hwNoteStale:t.hwNoteLive)}</p>
+ <div className="notice"><Info/>{t.hwReadOnlyNotice}</div>
+ <dl><dt>{t.controller}</dt><dd>{s.current?.state?stateLabel(s.current.state,lang):'—'}</dd><dt>{t.motorCommand}</dt><dd>{s.current?.mode?stateLabel(s.current.mode,lang):'—'}</dd><dt>{t.acceptedFrames}</dt><dd>{s.total}</dd><dt>{t.rejectedLines}</dt><dd>{s.bad}</dd></dl>
+ <p>{s.current?.reason?translateBackendText(s.current.reason,lang):t.hwReasonFallback}</p>
  </div></section>
 }
 
 function Pins({s,act,id,setPart,net,setNet}:{s:Lab,act:Command,id:string,setPart:(id:string)=>void,net:string,setNet:(n:string)=>void}){
- const p=PARTS.find(p=>p.id===id)||PARTS[0],index=PARTS.indexOf(p)
+ const lang=useLang(),t=APP_TEXT[lang],wireNames=WIRE_NAMES[lang]
+ const rawPart=PARTS.find(p=>p.id===id)||PARTS[0],index=PARTS.indexOf(rawPart),p=getPartCopy(rawPart,lang)
  const [trial,tryPin]=useState(''),[mistake,tell]=useState('')
  useEffect(()=>{tryPin('');tell('')},[id,net])
  const isOpen=s.wires.includes(net),gpio=pinMap[net],interactive=sim(s)&&s.nets.includes(net)
  return <section className="category-card static-card panel pins">
- <div className="panelhead"><h2 className="cat-title"><Cable/>Pin guide</h2><div className="row tight">
- <button aria-label="Previous part" className="icon" disabled={!index} onClick={()=>setPart(PARTS[index-1].id)}><ChevronLeft/></button>{index+1} / {PARTS.length}
- <button aria-label="Next part" className="icon" disabled={index===PARTS.length-1} onClick={()=>setPart(PARTS[index+1].id)}><ChevronRight/></button></div></div>
- <div className="inside"><select className="full" aria-label="Component" value={p.id} onChange={e=>setPart(e.target.value)}>{PARTS.map(x=><option value={x.id} key={x.id}>{x.name}</option>)}</select>
+ <div className="panelhead"><h2 className="cat-title"><Cable/>{t.pinGuide}</h2><div className="row tight">
+ <button aria-label={t.prevPart} className="icon" disabled={!index} onClick={()=>setPart(PARTS[index-1].id)}><ChevronLeft/></button>{index+1} / {PARTS.length}
+ <button aria-label={t.nextPart} className="icon" disabled={index===PARTS.length-1} onClick={()=>setPart(PARTS[index+1].id)}><ChevronRight/></button></div></div>
+ <div className="inside"><select className="full" aria-label={t.component} value={rawPart.id} onChange={e=>setPart(e.target.value)}>{PARTS.map(x=><option value={x.id} key={x.id}>{getPartCopy(x,lang).name}</option>)}</select>
  <h3>{p.part}</h3><p>{p.intro}</p>
- {p.hold&&<div className="notice amber"><AlertTriangle/>Simulation only. Check the hardware before wiring.</div>}
+ {rawPart.hold&&<div className="notice amber"><AlertTriangle/>{t.simOnlyWarn}</div>}
  <div className="pinlist">{p.pins.map(([n,a,b,note],i)=><button key={i} className={(net===n&&n?'chosen ':'')+(s.wires.includes(n)?'cut':'')} onClick={()=>setNet(n===net?'':n)} title={note}>
  <span>{a}<MoveRight/>{b}</span><small>{note}</small></button>)}</div>
  {interactive?<div className="wireaction">
- {isOpen&&gpio&&<div className="row"><label htmlFor="test-pin">Reconnect to</label><select id="test-pin" value={trial} onChange={e=>{tryPin(e.target.value);tell('')}}><option value="">Choose GPIO</option>{[...Object.values(pinMap)].sort((a,b)=>a-b).map(k=><option key={k} value={k}>GPIO{k}</option>)}</select></div>}
+ {isOpen&&gpio&&<div className="row"><label htmlFor="test-pin">{t.reconnectTo}</label><select id="test-pin" value={trial} onChange={e=>{tryPin(e.target.value);tell('')}}><option value="">{t.chooseGpio}</option>{[...Object.values(pinMap)].sort((a,b)=>a-b).map(k=><option key={k} value={k}>GPIO{k}</option>)}</select></div>}
  {mistake&&<p className="warntext" role="alert">{mistake}</p>}
- <button className="full" onClick={()=>{if(isOpen&&gpio&&Number(trial)!==gpio){tell(`Wrong connection. ${wireNames[net]} belongs on GPIO${gpio}. The wire is still open.`);return}tell('');act('wire',net)}}>
- {isOpen?<Plug/>:<Unplug/>}{isOpen?'Reconnect':'Disconnect'} {wireNames[net]}</button></div>
- :<p className="hint">{sim(s)?'Select a signal or load wire to test a disconnection. Supply references are listed for review.':'Hardware mode shows the proposed map only.'}</p>}
+ <button className="full" onClick={()=>{if(isOpen&&gpio&&Number(trial)!==gpio){tell(t.wrongConnection(wireNames[net],gpio));return}tell('');act('wire',net)}}>
+ {isOpen?<Plug/>:<Unplug/>}{isOpen?t.reconnect:t.disconnect} {wireNames[net]}</button></div>
+ :<p className="hint">{sim(s)?t.pinHintSim:t.pinHintHw}</p>}
  </div></section>
 }
 
 function Events({s}:{s:Lab}){
- return <section className="category-card static-card panel events"><div className="panelhead"><h2 className="cat-title"><History/>Run events</h2><span className="subtle">#{s.id}</span></div>
- <div>{s.events.map((item,i)=><div key={i}><span className="mono">{clock(item.sec)}</span>{item.message}</div>)}</div>
+ const lang=useLang(),t=APP_TEXT[lang]
+ return <section className="category-card static-card panel events"><div className="panelhead"><h2 className="cat-title"><History/>{t.runEvents}</h2><span className="subtle">#{s.id}</span></div>
+ <div>{s.events.map((item,i)=><div key={i}><span className="mono">{clock(item.sec)}</span>{translateBackendText(item.message,lang)}</div>)}</div>
  </section>
 }
 function RunStatus({s}:{s:Lab}){
- const current=raw(s)
+ const lang=useLang(),t=APP_TEXT[lang],current=raw(s)
  const [pack,setPack]=useState(40),[use,setUse]=useState(160),[eco,setEco]=useState(130)
  const range=(consumption:number)=>current?.soc!=null&&pack>0&&consumption>0?fmt(pack*10*current.soc/consumption,1):'—'
  const x=s.totals.NORMAL,y=s.totals.ECO
  const estimate=x.seconds>0&&y.seconds>0&&x.wh>0?(1-(y.wh/y.seconds)/(x.wh/x.seconds))*100:null
  return <div className="analytics">
- <section className="category-card static-card panel"><div className="panelhead"><h2 className="cat-title"><Car/>Virtual EV range</h2><span className="status">Scenario</span></div>
- <div className="inside"><div className="pair result"><div><label>Normal</label><strong>{range(use)} <small>km</small></strong></div><div><label>ECO</label><strong>{range(eco)} <small>km</small></strong></div></div>
- <div className="triple">{([['Pack · kWh',pack,setPack],['Normal · Wh/km',use,setUse],['ECO · Wh/km',eco,setEco]] as const).map(([label,value,set])=><label key={label}>{label}<input type="number" min="1" max="9999" value={value||''} onChange={e=>set(asNum(e.target.value,0,9999))}/></label>)}</div>
- <p>Virtual pack energy × charge fraction ÷ energy per kilometre. Consumption is assumed. The BO motors do not measure vehicle distance.</p>
+ <section className="category-card static-card panel"><div className="panelhead"><h2 className="cat-title"><Car/>{t.virtualEvRange}</h2><span className="status">{t.scenario}</span></div>
+ <div className="inside"><div className="pair result"><div><label>{t.normal}</label><strong>{range(use)} <small>{t.km}</small></strong></div><div><label>{t.eco}</label><strong>{range(eco)} <small>{t.km}</small></strong></div></div>
+ <div className="triple">{([[t.packKwh,pack,setPack],[t.normalWhKm,use,setUse],[t.ecoWhKm,eco,setEco]] as const).map(([label,value,set])=><label key={label}>{label}<input type="number" min="1" max="9999" value={value||''} onChange={e=>set(asNum(e.target.value,0,9999))}/></label>)}</div>
+ <p>{t.evRangeNote}</p>
  </div></section>
- <section className="category-card static-card panel"><div className="panelhead"><h2 className="cat-title"><Zap/>Energy comparison</h2></div>
- <div className="inside"><table><thead><tr><th>Mode</th><th>Time</th><th>Energy</th><th>Mean</th></tr></thead><tbody>{Object.entries(s.totals).map(([mode,t])=><tr key={mode}><td>{names(mode)}</td><td>{fmt(t.seconds,0)} s</td><td>{fmt(t.wh*1000,2)} mWh</td><td>{t.seconds?fmt(t.wh*3600/t.seconds,3)+' W':'—'}</td></tr>)}</tbody></table>
- <p>{estimate==null?'Run NORMAL and ECO for at least a second each to compare mean power.':`ECO used ${fmt(Math.abs(estimate),1)}% ${estimate>=0?'less':'more'} mean power in this run. Motor B stops in ECO, so the work delivered changes.`} Disconnected and invalid intervals are excluded.</p></div></section>
- <Chart rows={s.history} kind="tc" label="Temperature" offline={s.stale}/>
- <Chart rows={s.history} label="Motor supply" offline={s.stale}/>
- <section className="category-card static-card panel"><div className="panelhead"><h2 className="cat-title"><BrainCircuit/>Thermal advisory</h2><span className="status">Synthetic only</span></div>
- <div className="inside"><h3>{sim(s)?risk(s.current):'Disabled on physical hardware'}</h3><p>{current?.ai?`${current.ai.votes} of 21 trees flag a rising pattern. Cell slope is ${fmt(current.ai.slope,3)} °C/s.`:'Two consecutive valid simulated samples are needed.'}</p>
- <p>The forest uses voltage, current, both temperatures, the temperature gap, cell temperature slope and power. Training uses 80 fictional runs. The table covers 20 separate fictional runs.</p>
- <table><thead><tr><th>Model</th><th>Detected</th><th>Missed</th><th>False alerts</th></tr></thead>
- <tbody>{['forest','rule'].map(k=><tr key={k}><td>{k==='forest'?'Random Forest':'Slope > 0.15 °C/s'}</td><td>{s.report[k].tp}</td><td>{s.report[k].fn}</td><td>{s.report[k].fp}</td></tr>)}</tbody></table>
- <p>These are synthetic sample counts. They cannot establish real thermal runaway prevention. AI cannot switch the motors.</p></div></section>
- <section className="category-card static-card panel"><div className="panelhead"><h2 className="cat-title"><BatteryMedium/>Battery estimates</h2></div>
+ <section className="category-card static-card panel"><div className="panelhead"><h2 className="cat-title"><Zap/>{t.energyComparison}</h2></div>
+ <div className="inside"><table><thead><tr><th>{t.thMode}</th><th>{t.thTime}</th><th>{t.thEnergy}</th><th>{t.thMean}</th></tr></thead><tbody>{Object.entries(s.totals).map(([mode,tot])=><tr key={mode}><td>{stateLabel(mode,lang)}</td><td>{fmt(tot.seconds,0)} {lang==='ta'?'வி':'s'}</td><td>{fmt(tot.wh*1000,2)} mWh</td><td>{tot.seconds?fmt(tot.wh*3600/tot.seconds,3)+' W':'—'}</td></tr>)}</tbody></table>
+ <p>{estimate==null?t.energyEmpty:t.energySummary(fmt(Math.abs(estimate),1),estimate>=0)} {t.energyExcluded}</p></div></section>
+ <Chart rows={s.history} kind="tc" label={t.temperatureChart} offline={s.stale}/>
+ <Chart rows={s.history} label={t.motorSupplyChart} offline={s.stale}/>
+ <section className="category-card static-card panel"><div className="panelhead"><h2 className="cat-title"><BrainCircuit/>{t.thermalAdvisory}</h2><span className="status">{t.syntheticOnly}</span></div>
+ <div className="inside"><h3>{sim(s)?risk(s.current,lang):t.disabledOnHw}</h3><p>{current?.ai?t.aiDetail(current.ai.votes,fmt(current.ai.slope,3)):t.aiNeedTwo}</p>
+ <p>{t.aiDesc}</p>
+ <table><thead><tr><th>{t.thModel}</th><th>{t.thDetected}</th><th>{t.thMissed}</th><th>{t.thFalseAlerts}</th></tr></thead>
+ <tbody>{['forest','rule'].map(k=><tr key={k}><td>{k==='forest'?t.randomForest:t.slopeRule}</td><td>{s.report[k].tp}</td><td>{s.report[k].fn}</td><td>{s.report[k].fp}</td></tr>)}</tbody></table>
+ <p>{t.aiCaveat}</p></div></section>
+ <section className="category-card static-card panel"><div className="panelhead"><h2 className="cat-title"><BatteryMedium/>{t.batteryEstimates}</h2></div>
  <div className="inside"><dl>
- <dt>Starting charge</dt><dd>{s.initial!=null?s.initial+'%':'Unknown'}</dd><dt>Discharged</dt><dd>{current?fmt(current.ah*1000,3)+' mAh':'—'}</dd>
- <dt>Energy used</dt><dd>{current?fmt(current.wh,5)+' Wh':'—'}</dd><dt>Runtime at present load</dt><dd>{current&&current.soc!=null&&current.i>.005&&current.state==='RUNNING'?fmt(2.5*current.soc/100/current.i,2)+' h':'—'}</dd>
- <dt>Load bus</dt><dd>{current?fmt(current.bus,3)+' V':'—'}</dd><dt>Shunt drop</dt><dd>{current?fmt(current.shunt_mV,2)+' mV':'—'}</dd><dt>State of health</dt><dd>Unmeasured</dd></dl>
- <p>Simulated charge starts at a declared level and assumes 2.5 Ah. Runtime assumes constant current. A short discharge cannot establish battery health.</p></div></section>
+ <dt>{t.startingCharge}</dt><dd>{s.initial!=null?s.initial+'%':t.unknown}</dd><dt>{t.discharged}</dt><dd>{current?fmt(current.ah*1000,3)+' mAh':'—'}</dd>
+ <dt>{t.energyUsed}</dt><dd>{current?fmt(current.wh,5)+' Wh':'—'}</dd><dt>{t.runtimePresentLoad}</dt><dd>{current&&current.soc!=null&&current.i>.005&&current.state==='RUNNING'?fmt(2.5*current.soc/100/current.i,2)+(lang==='ta'?' மணி':' h'):'—'}</dd>
+ <dt>{t.loadBus}</dt><dd>{current?fmt(current.bus,3)+' V':'—'}</dd><dt>{t.shuntDrop}</dt><dd>{current?fmt(current.shunt_mV,2)+' mV':'—'}</dd><dt>{t.stateOfHealth}</dt><dd>{t.unmeasured}</dd></dl>
+ <p>{t.batteryCaveat}</p></div></section>
  </div>
 }
 
 
 function Archive({s}:{s:Lab}){
+ const lang=useLang(),t=APP_TEXT[lang]
  const [runs,setRuns]=useState<any[]>([]),[id,pick]=useState<number|null>(null),[run,load]=useState<any>(null)
  const [error,setError]=useState('')
  async function refresh(){
    try{const all=await (await fetch('/api/runs')).json();setRuns(all);if(all.length&&!id)pick(all[0].id)}
-   catch{setError('Run history could not be opened.')}
+   catch{setError(t.errHistoryOpen)}
  }
  useEffect(()=>{refresh()},[s.id])
  useEffect(()=>{if(!id)return;let live=true;load(null)
-   fetch('/api/run/'+id+'.json').then(r=>r.json()).then(r=>{if(live)load(r)}).catch(()=>setError('The selected session is unavailable.'))
+   fetch('/api/run/'+id+'.json').then(r=>r.json()).then(r=>{if(live)load(r)}).catch(()=>setError(t.errSessionUnavail))
    return ()=>{live=false}
  },[id,runs])
  const valid=run?.samples.filter((r:Sample)=>r.valid)||[]
  const peak=(key:'tc'|'i',f=1)=>valid.length?fmt(valid.reduce((v:number,r:Sample)=>Math.max(r[key],v),-Infinity)*f):'—'
- return <div className="archive"><section className="category-card static-card panel runlist"><div className="panelhead"><h2 className="cat-title"><Database/>Saved runs</h2><button className="icon" title="Refresh runs" onClick={refresh}><RefreshCw/></button></div>
- <div className="runbuttons">{runs.map(r=><button key={r.id} className={r.id===id?'chosen':''} onClick={()=>pick(r.id)}><strong>#{r.id} · {r.source==='synthetic'?'Simulation':'Hardware'}</strong><span>{date(r.started)} · {r.n} frames</span></button>)}</div>
+ return <div className="archive"><section className="category-card static-card panel runlist"><div className="panelhead"><h2 className="cat-title"><Database/>{t.savedRuns}</h2><button className="icon" title={t.refreshRuns} aria-label={t.refreshRuns} onClick={refresh}><RefreshCw/></button></div>
+ <div className="runbuttons">{runs.map(r=><button key={r.id} className={r.id===id?'chosen':''} onClick={()=>pick(r.id)}><strong>#{r.id} · {r.source==='synthetic'?t.simulation:t.hardware}</strong><span>{date(r.started,lang)} · {t.framesCount(r.n)}</span></button>)}</div>
  </section>
  <div>{error&&<div className="notice amber">{error}</div>}{run&&<><div className="category-card static-card panel">
- <div className="panelhead"><h2 className="cat-title">Run #{id} · {run.source==='synthetic'?'Synthetic':'Hardware'}</h2>
+ <div className="panelhead"><h2 className="cat-title">{t.runNumber(id,run.source==='synthetic'?t.synthetic:t.hardware)}</h2>
  <div className="row noPrint"><a className="button" href={'/api/run/'+id+'.csv'} download><Download/>CSV</a><a className="button" href={'/api/run/'+id+'.json'} download>JSON</a>
- <button className="primary" onClick={()=>window.print()}><Printer/>Print / PDF</button></div></div>
+ <button className="primary" onClick={()=>window.print()}><Printer/>{t.printPdf}</button></div></div>
  <div className="inside">
- <p>{date(run.started)} · {run.samples.length} frames · {run.samples.length-valid.length} invalid · {run.initial!=null?'Start charge '+run.initial+'%':'Initial charge unknown'}</p>
- <div className="triple result"><div><label>Peak cell temperature</label><strong>{peak('tc')} <small>°C</small></strong></div><div><label>Peak current</label><strong>{peak('i',1000)} <small>mA</small></strong></div><div><label>Energy used</label><strong>{fmt(valid.at(-1)?.wh,5)} <small>Wh</small></strong></div></div>
- <p>{run.source==='synthetic'?'Generated by the virtual ESP32. Figures are illustrative.':'Captured by USB. Review sensor calibration before using these readings.'} Refresh to include new samples.</p>
+ <p>{date(run.started,lang)} · {t.framesCount(run.samples.length)} · {t.invalidCount(run.samples.length-valid.length)} · {run.initial!=null?t.startChargePct(run.initial):t.initialChargeUnknown}</p>
+ <div className="triple result"><div><label>{t.peakCellTemp}</label><strong>{peak('tc')} <small>°C</small></strong></div><div><label>{t.peakCurrent}</label><strong>{peak('i',1000)} <small>mA</small></strong></div><div><label>{t.energyUsed}</label><strong>{fmt(valid.at(-1)?.wh,5)} <small>Wh</small></strong></div></div>
+ <p>{run.source==='synthetic'?t.runSynthNote:t.runHwNote} {t.refreshInclude}</p>
  </div></div>
- <Chart rows={run.samples.slice(-125)} kind="tc" label="Final temperature window"/>
- <section className="category-card static-card panel events"><div className="panelhead"><h2 className="cat-title">Recorded events</h2></div><div>{run.events.map((e:any,i:number)=><div key={i}><b className="mono">{clock(e.sec)}</b>{e.message}</div>)}</div></section></>}</div></div>
+ <Chart rows={run.samples.slice(-125)} kind="tc" label={t.finalTempWindow}/>
+ <section className="category-card static-card panel events"><div className="panelhead"><h2 className="cat-title">{t.recordedEvents}</h2></div><div>{run.events.map((e:any,i:number)=><div key={i}><b className="mono">{clock(e.sec)}</b>{translateBackendText(e.message,lang)}</div>)}</div></section></>}</div></div>
 }
 function Help(){
- return <><h2 className="cat-title">Using the lab</h2><p>{title}</p>
- <ol><li>In <b>Simulation</b>, press <b>Arm motors</b>. Both wheels turn. Use <b>ECO</b> to stop motor B and check the current.</li>
- <li>Choose <b>Heat rise</b>. At 40 °C the simulated controller drops motor B. At 45 °C the fault latches. Click <b>Restore inputs</b>, then <b>Clear fault</b>. ARM is a separate press.</li>
- <li>Open <b>Pin guide</b> and select a part or wire. Test a disconnection, then choose the correct GPIO to reconnect it. Wires represent logical nets. Module headers are schematic.</li>
- <li>Use <b>Analysis</b> to compare power. Open <b>History</b> to save CSV, JSON or a printable PDF using your browser.</li>
- <li><b>Hardware</b> starts a separate session. Connect a board running the included USB monitor firmware. No commands are sent to the board. Opening the port may reset it.</li></ol>
- <div className="notice amber"><ShieldAlert/>This is an educational model. The orders lack a confirmed DC fuse and holder. The motor startup current, protection pads, LED interface, switch rating and buzzer level need review. Keep the cell disconnected. Use a supervised current-limited bench supply for later checks.</div>
- <p>The simulation uses the report’s example 3.20–4.25 V, 0.35 A and 40/45 °C thresholds. The software does not certify a cell or predict real thermal runaway.</p></>
+ const lang=useLang(),t=APP_TEXT[lang],s=SHELL_TEXT[lang]
+ return <><h2 className="cat-title">{t.usingLab}</h2><p>{s.appTitle}</p>
+ <ol>{t.helpSteps.map((step,i)=><li key={i}>{step}</li>)}</ol>
+ <div className="notice amber"><ShieldAlert/>{t.helpNotice}</div>
+ <p>{t.helpFooter}</p></>
 }
 function App(){
  const [s,set]=useState<Lab|null>(null)
  const {tab,go}=useLabPages()
+ const [language,setLanguage]=useState<Language>(()=>localStorage.getItem('lab-language')==='ta'?'ta':'en')
  const [part,choose]=useState('esp'),[net,trace]=useState(''),[dialog,show]=useState(''),[initial,setInitial]=useState(80)
  const [message,say]=useState(''),[lost,offline]=useState(false),[busy,wait]=useState(false)
  const generation=useRef(0),modal=useRef<HTMLDialogElement>(null)
+ const t=APP_TEXT[language],sh=SHELL_TEXT[language],wireNames=WIRE_NAMES[language]
  useEffect(()=>{let alive=true,reading=false
    async function poll(){
     if(reading)return
@@ -338,79 +358,74 @@ function App(){
    try{
     const res=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json','X-BMS':'local'},body:JSON.stringify({cmd,value,id:s.id}),signal:AbortSignal.timeout(5000)})
     const body=await res.json()
-    if(!res.ok){say(body.error||'Unable to apply action.');return false}
+    if(!res.ok){say(body.error?translateBackendText(body.error,language):t.unableAction);return false}
     set(body);say('');return true
-   }catch{say('Connection interrupted. Check the Python launcher.');return false}
+   }catch{say(t.connInterrupted);return false}
    finally{generation.current++;wait(false)}
  }
  const openPart=(id:string,n='')=>{choose(id);trace(n);go(1)}
  const openNet=(n:string)=>{const p=PARTS.find(x=>x.pins.some(pin=>pin[0]===n));if(p)openPart(p.id,n)}
  const virtual=!!s&&sim(s),current=s?raw(s):null
- const source=<div className="preference-pill source-switch" role="group" aria-label="Data source" style={{'--preference-count':2} as React.CSSProperties}>
-   <button aria-pressed={virtual} onClick={()=>{if(!virtual)show('switch')}}><Monitor/>Simulation</button>
-   <button aria-pressed={!virtual} onClick={()=>{if(virtual)show('switch')}}><Usb/>Hardware</button>
+ const source=<div className="preference-pill source-switch" role="group" aria-label={t.dataSource} style={{'--preference-count':2} as React.CSSProperties}>
+   <button aria-pressed={virtual} onClick={()=>{if(!virtual)show('switch')}}><Monitor/>{t.simulation}</button>
+   <button aria-pressed={!virtual} onClick={()=>{if(virtual)show('switch')}}><Usb/>{t.hardware}</button>
  </div>
- return <StudioShell tab={tab} go={go} description={title}
-   badge={lost?'Offline':!s?'':virtual?'Simulation':s.port?'USB':'Hardware'}
+ return <LangCtx.Provider value={language}><StudioShell tab={tab} go={go} language={language} onLanguageChange={setLanguage} description={sh.appTitle}
+   badge={lost?sh.badgeOffline:!s?'':virtual?sh.badgeSimulation:s.port?sh.badgeUsb:sh.badgeHardware}
    actions={s&&!lost?<div className="wide-source">{source}</div>:undefined}
-   session={s?'Local session #'+s.id+' · '+(virtual?'Educational simulation':'Read-only USB'):'ESP32 BMS Lab'}>
- {!s||lost?<div className="category-grid lab-grid"><section className="category-card static-card panel offline"><Plug/><h2>{lost?'Local server disconnected':'Starting the lab…'}</h2>
- {lost&&<p>Start the Python server with Start-BMS.bat. This page will reconnect automatically.</p>}</section></div>:<>
+   session={s?sh.localSession(s.id,virtual):sh.brand}>
+ {!s||lost?<div className="category-grid lab-grid"><section className="category-card static-card panel offline"><Plug/><h2>{lost?t.offlineTitle:t.startingTitle}</h2>
+ {lost&&<p>{t.offlineBody}</p>}</section></div>:<>
  {message&&<div className="toast" role="alert">{message}</div>}
  <div className="category-grid lab-grid">
  {tab>=3&&<div className="compact-source">{source}</div>}
  {tab<3&&<>
- {(s.stale||!s.current?.valid||s.note)&&<div className="notice amber linknote"><AlertTriangle/>{s.note||(!s.stale?s.current?.reason+' · Invalid readings are hidden.':virtual?'USB data interrupted. The virtual controller keeps running locally.':'Waiting for valid hardware data. No simulated readings are shown.')}</div>}
+ {(s.stale||!s.current?.valid||s.note)&&<div className="notice amber linknote"><AlertTriangle/>{translateBackendText(s.note,language)||(!s.stale?t.staleInvalidHidden(translateBackendText(s.current?.reason||'',language)):virtual?t.staleSimUsb:t.staleHardware)}</div>}
  <Stats s={s} source={source}/>
- {s.wires.length>0&&<div className="notice amber linknote"><Unplug/>Open wires{ s.wires.map(n=><button className="text" key={n} onClick={()=>openNet(n)}>{wireNames[n]}</button>)}<button className="text end" onClick={()=>act('restore')}>Restore all</button></div>}
+ {s.wires.length>0&&<div className="notice amber linknote"><Unplug/>{t.openWires}{ s.wires.map(n=><button className="text" key={n} onClick={()=>openNet(n)}>{wireNames[n]}</button>)}<button className="text end" onClick={()=>act('restore')}>{t.restoreAll}</button></div>}
  </>}
  {tab<2&&<><div className="workgrid"><Circuit s={s} act={act} select={id=>openPart(id)} selected={tab===1?part:''} net={tab===1?net:''} inspect={openNet}/>
  {tab===1?<Pins s={s} id={part} setPart={id=>openPart(id)} net={net} setNet={trace} act={act}/>:virtual?<Control s={s} act={act} reset={()=>{setInitial(s.initial);show('new')}}/>:<Hardware s={s} act={act}/>}</div>
  {tab===0&&<div className="workgrid lower"><Chart rows={s.history} offline={s.stale}/>
- <div className="stack"><section className="category-card static-card panel advisory"><div className="between"><h2 className="cat-title"><BrainCircuit/>Thermal advisory</h2><button className="text" onClick={()=>go(2)}>Analysis <ChevronRight/></button></div>
- <strong>{virtual?risk(s.current):'Hardware · AI off'}</strong><p>{virtual?(current?.ai?`${current.ai.votes} / 21 votes for rapid rise · Synthetic training`:'Waiting for consecutive valid samples.'):'Physical readings are excluded from the demo model.'}</p></section>
+ <div className="stack"><section className="category-card static-card panel advisory"><div className="between"><h2 className="cat-title"><BrainCircuit/>{t.thermalAdvisory}</h2><button className="text" onClick={()=>go(2)}>{t.analysis} <ChevronRight/></button></div>
+ <strong>{virtual?risk(s.current,language):t.hwAiOff}</strong><p>{virtual?(current?.ai?t.aiVotesShort(current.ai.votes):t.aiWaitSamples):t.aiExcluded}</p></section>
  <Events s={s}/></div></div>}
- {tab===1&&<section className="category-card static-card panel mapping"><div className="panelhead"><h2 className="cat-title"><Layers/>Proposed connection list</h2><button onClick={()=>window.print()}><Printer/>Print / PDF</button></div>
- <p>Match GPIO labels on the delivered board. The drawing groups supply and return connections here. Dashed signals need interface checks. No live battery wiring is approved.</p>
- <table><thead><tr><th>Component</th><th>From</th><th>To</th><th>Check</th></tr></thead><tbody>{PARTS.flatMap(p=>p.pins.map(([n,a,b,d],i)=><tr key={p.id+i}><td><button className="text" onClick={()=>{openPart(p.id,n);window.scrollTo(0,0)}}>{p.name}</button></td><td>{a}</td><td>{b}</td><td>{d}</td></tr>))}</tbody></table></section>}</>}
+ {tab===1&&<section className="category-card static-card panel mapping"><div className="panelhead"><h2 className="cat-title"><Layers/>{t.proposedList}</h2><button onClick={()=>window.print()}><Printer/>{t.printPdf}</button></div>
+ <p>{t.mappingLead}</p>
+ <table><thead><tr><th>{t.thComponent}</th><th>{t.thFrom}</th><th>{t.thTo}</th><th>{t.thCheck}</th></tr></thead><tbody>{PARTS.flatMap(rawP=>{const cp=getPartCopy(rawP,language);return cp.pins.map(([n,a,b,d],i)=><tr key={rawP.id+i}><td><button className="text" onClick={()=>{openPart(rawP.id,n);window.scrollTo(0,0)}}>{cp.name}</button></td><td>{a}</td><td>{b}</td><td>{d}</td></tr>)})}</tbody></table></section>}</>}
  {tab===2&&<RunStatus s={s}/>}
  {tab===3&&<Archive s={s}/>}
  {tab===4&&<section className="category-card static-card panel help"><Help/></section>}
  </div>
  {tab===1&&<PinBook/>}
- <dialog ref={modal} onCancel={()=>show('')}><button className="icon close" onClick={()=>show('')} aria-label="Close"><X/></button>
- {dialog==='new'?<><h2>Start a new run</h2><p>The existing data stays in History. Both motors will start off.</p>
- <label>Initial charge (%)<input type="number" min="1" max="100" value={initial||''} onChange={e=>setInitial(asNum(e.target.value,0,100))}/></label>
- <button className="primary full" disabled={!initial} onClick={async()=>{if(await act('reset',initial))show('')}}>Start new run</button></>:dialog==='switch'?<>
- <h2>Switch to {virtual?'hardware':'simulation'}?</h2><p>{virtual?'The simulation will stop and the run will stay in History. Choose a USB port to view real readings.':'The serial connection will close. A fresh virtual run will start with both motors off.'}</p>
- <button className="primary full" onClick={async()=>{if(await act('source',virtual?'hardware':'synthetic')){show('');go(0);trace('')}}}>Switch to {virtual?'hardware':'simulation'}</button></>:null}
+ <dialog ref={modal} onCancel={()=>show('')}><button className="icon close" onClick={()=>show('')} aria-label={t.close}><X/></button>
+ {dialog==='new'?<><h2>{t.dialogNewTitle}</h2><p>{t.dialogNewDesc}</p>
+ <label>{t.dialogInitialCharge}<input type="number" min="1" max="100" value={initial||''} onChange={e=>setInitial(asNum(e.target.value,0,100))}/></label>
+ <button className="primary full" disabled={!initial} onClick={async()=>{if(await act('reset',initial))show('')}}>{t.dialogNewBtn}</button></>:dialog==='switch'?<>
+ <h2>{t.dialogSwitchTitle(virtual)}</h2><p>{virtual?t.dialogSwitchToHw:t.dialogSwitchToSim}</p>
+ <button className="primary full" onClick={async()=>{if(await act('source',virtual?'hardware':'synthetic')){show('');go(0);trace('')}}}>{t.dialogSwitchBtn(virtual)}</button></>:null}
  </dialog>
  </>}
- </StudioShell>
+ </StudioShell></LangCtx.Provider>
 }
 createRoot(document.getElementById('root')!).render(<App/>)
 
 
 function PinBook(){
- const chapters=[
-  ['The virtual circuit','Follow the GPIO labels on the board. The module shapes and terminal locations are schematic.',[]],
-  ['Sensors and display','Both I²C modules use GPIO21 and GPIO22. Give each temperature probe its own data line and pull-up.',['ina','oled','cell','air']],
-  ['Controller and controls','Use the classic 30-pin ESP32 map. Hardware monitoring leaves the motor outputs off by default.',['esp','buttons','driver']],
-  ['Power and indicators','Keep the physical cell disconnected. Confirm the missing protection and interface details before any bench build.',['motors','power','strip','buzz']]
- ] as const
+ const lang=useLang(),t=APP_TEXT[lang],sh=SHELL_TEXT[lang],wireNames=WIRE_NAMES[lang]
+ const idsList=[[],['ina','oled','cell','air'],['esp','buttons','driver'],['motors','power','strip','buzz']] as const
  const staticSvg=diagram.__html.replaceAll(/id="screen(\d)"><\/text>/g,(_:string,j:string)=>'id="book'+j+'">'+['READY','3.95 V','0 mA','29.0 °C'][Number(j)]+'</text>').replaceAll('id="','id="print-').replaceAll('url(#','url(#print-').replaceAll('filter="url(#print-soft)"','')
- return <div className="pinbook">{chapters.map(([heading,intro,ids],i)=><section key={heading}>
- <div className="booktop"><b>BMS LAB  /  ESP32</b><span>PROPOSED PIN GUIDE　·　0{i+1} / 04</span></div>
+ return <div className="pinbook">{t.pinBookChapters.map(([heading,intro],i)=>{const ids=idsList[i];return <section key={heading}>
+ <div className="booktop"><b>BMS LAB  /  ESP32</b><span>{t.pinBookTop}　·　0{i+1} / 04</span></div>
  <h1>{heading}</h1><p>{intro}</p>
  {!i?<><div className="bookdrawing"><svg className="circuitSvg" viewBox="0 0 1080 594" dangerouslySetInnerHTML={{__html:staticSvg}}/></div>
- <h2>Signal reference</h2>
+ <h2>{t.signalReference}</h2>
  <div className="signalgrid">{Object.entries(pinMap).map(([k,n])=><div key={k}><b>GPIO{n}</b> {wireNames[k]}{['led','alarm'].includes(k)?' *':''}</div>)}</div>
- <p>* Reserved signals only. Dashed lines require an interface review. Supply and return details are listed on the following pages. Crossing lines connect only at a marked junction.</p>
- <div className="bookwarn"><b>Simulation only</b> • The source path is incomplete for physical use. A DC fuse and holder are absent from the two orders. Do not connect a loose lithium cell using this illustration.</div>
- <p>{title}</p></>:ids.map(id=>{const p=PARTS.find(a=>a.id===id)!;return <article key={id}><h2>{p.name}<small>{p.part}</small></h2>
- <table><thead><tr><th>From</th><th>To</th><th>Review</th></tr></thead>
- <tbody>{p.pins.map(([,a,b,d],n)=><tr key={n}><td>{a}</td><td>{b}</td><td>{d}</td></tr>)}</tbody></table></article>})}
- {i===3&&<div className="bookwarn">Use a supervised current-limited supply for initial testing. Never induce faults by overheating, overloading or shorting a real cell. See START-HERE.md for technical references.</div>}
- </section>)}</div>
+ <p>{t.pinBookReservedNote}</p>
+ <div className="bookwarn"><b>{t.pinBookSimOnlyLabel}</b> • {t.pinBookSimOnlyBody}</div>
+ <p>{sh.appTitle}</p></>:ids.map(id=>{const cp=getPartCopy(PARTS.find(a=>a.id===id)!,lang);return <article key={id}><h2>{cp.name}<small>{cp.part}</small></h2>
+ <table><thead><tr><th>{t.thFrom}</th><th>{t.thTo}</th><th>{t.thReview}</th></tr></thead>
+ <tbody>{cp.pins.map(([,a,b,d],n)=><tr key={n}><td>{a}</td><td>{b}</td><td>{d}</td></tr>)}</tbody></table></article>})}
+ {i===3&&<div className="bookwarn">{t.pinBookFinalWarn}</div>}
+ </section>})}</div>
 }
-

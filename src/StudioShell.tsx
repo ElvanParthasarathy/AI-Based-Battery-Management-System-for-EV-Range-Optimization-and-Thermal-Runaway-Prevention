@@ -2,6 +2,7 @@ import React, {useEffect, useLayoutEffect, useRef, useState, type CSSProperties,
 import {Activity, Cpu, ChartNoAxesCombined, History, Info, type LucideIcon} from 'lucide-react'
 import {glyphs} from './studio/glyphs'
 import {initializeNavilShell} from './studio/shell-runtime.js'
+import {PAGE_COPY, SHELL_TEXT, type Language} from './i18n'
 import './studio/pages.css'
 import './studio/base.css'
 import './studio/mobile.css'
@@ -11,20 +12,20 @@ import './studio/shell.css'
 import './studio/preferences.css'
 import SiteFooter from './studio/SiteFooter'
 
-const pages = [
-  {path:'/',         key:'home',     icon:Activity,            title:'Workbench', compact:'Bench'},
-  {path:'/pins',     key:'pins',     icon:Cpu,                 title:'Pin guide', compact:'Pins'},
-  {path:'/analysis', key:'analysis', icon:ChartNoAxesCombined, title:'Analysis',  compact:'Analysis'},
-  {path:'/history',  key:'history',  icon:History,             title:'History',   compact:'History'},
-  {path:'/about',    key:'about',    icon:Info,                title:'About',     compact:'About'}
-] as const
-const paths = JSON.stringify(pages.map(page => page.path))
-const currentIndex = () => Math.max(0, pages.findIndex(page => page.path === location.pathname))
+const pageIcons: Record<(typeof PAGE_COPY)[number]['key'], LucideIcon> = {
+  home: Activity,
+  pins: Cpu,
+  analysis: ChartNoAxesCombined,
+  history: History,
+  about: Info
+}
+const paths = JSON.stringify(PAGE_COPY.map(page => page.path))
+const currentIndex = () => Math.max(0, PAGE_COPY.findIndex(page => page.path === location.pathname))
 
 export function useLabPages() {
   const [tab,setTab] = useState(currentIndex)
   const go = (i:number) => {
-    const path = pages[i].path
+    const path = PAGE_COPY[i].path
     if (location.pathname === path) return
     history.pushState(null, '', path)
     setTab(i)
@@ -56,18 +57,33 @@ function Icon({name,size=18,weight='regular',className=''}:IconProps) {
   </svg>
 }
 
+type LanguageProps = {language:Language, change:(value:Language)=>void}
+function LanguageMenu({language,change}:LanguageProps) {
+  const t = SHELL_TEXT[language]
+  return <div className="language-preferences">
+    <div className="preference-group" role="group" aria-label={t.language}>
+      <span className="preference-label" aria-hidden="true">{t.language}</span>
+      <div className="preference-pill" data-preference-segment="" style={{'--preference-count':2} as CSSProperties}>
+        {(['ta','en'] as const).map(value =>
+          <button key={value} type="button" data-language-order={value} lang={value}
+            aria-pressed={language===value} onClick={()=>change(value)}>{value==='ta'?'தமிழ்':'English'}</button>)}
+      </div>
+    </div>
+  </div>
+}
 const themes = [
-  ['light','Sun','Light'],
-  ['auto','CircleHalf','System'],
-  ['dark','Moon','Dark']
+  ['light','Sun','light'],
+  ['auto','CircleHalf','system'],
+  ['dark','Moon','dark']
 ] as const
-function Appearance() {
-  return <div className="appearance-preferences" role="group" aria-label="Appearance">
-    <span aria-hidden="true">Appearance</span>
+function Appearance({language}:{language:Language}) {
+  const t = SHELL_TEXT[language]
+  return <div className="appearance-preferences" role="group" aria-label={t.appearance}>
+    <span aria-hidden="true">{t.appearance}</span>
     <div className="preference-pill" data-preference-segment="" style={{'--preference-count':3} as CSSProperties}>
-      {themes.map(([value,icon,label]) =>
+      {themes.map(([value,icon,labelKey]) =>
         <button key={value} type="button" data-theme-choice={value} aria-pressed={value==='auto'}
-          aria-label={label} title={label}><Icon name={icon}/></button>)}
+          aria-label={t[labelKey]} title={t[labelKey]}><Icon name={icon}/></button>)}
     </div>
   </div>
 }
@@ -76,20 +92,28 @@ function ThemeIndicator({size}:{size:number}) {
   return <>{themes.map(([value,icon])=><Icon key={value} name={icon} size={size} className={'theme-ind theme-ind-'+value}/>)}</>
 }
 
-function SidebarPreferences() {
+function SidebarPreferences(props:LanguageProps) {
+  const t = SHELL_TEXT[props.language]
   return <div className="sidebar-bottom">
     <div className="settings-profile-container" data-sidebar-popup="">
-      <button type="button" id="settings-trigger-btn" className="settings-trigger rail-util-trigger" aria-label="Appearance and settings" aria-controls="settings-popup" aria-expanded="false">
+      <button type="button" id="language-trigger-btn" className="settings-trigger rail-util-trigger language-trigger" aria-controls="language-popup" aria-expanded="false">
+        <span className="rail-util-icon" aria-hidden="true"><Icon name="Translate" size={20}/></span>
+        <span className="rail-util-label">{t.language}</span>
+      </button>
+      <div id="language-popup" className="settings-popup side-popup" hidden><LanguageMenu {...props}/></div>
+    </div>
+    <div className="settings-profile-container" data-sidebar-popup="">
+      <button type="button" id="settings-trigger-btn" className="settings-trigger rail-util-trigger" aria-label={t.appearanceAndSettings} aria-controls="settings-popup" aria-expanded="false">
         <span className="rail-util-icon" aria-hidden="true"><ThemeIndicator size={20}/></span>
-        <span className="rail-util-label">Theme</span>
-        <div className="settings-text"><span className="settings-name">ESP32 BMS Lab</span><span className="settings-brand-tag">Elvan Navil</span></div>
+        <span className="rail-util-label">{t.theme}</span>
+        <div className="settings-text"><span className="settings-name">{t.brand}</span><span className="settings-brand-tag">Elvan Navil</span></div>
       </button>
       <div id="settings-popup" className="settings-popup side-popup" hidden>
         <div className="popup-theme-section">
-          <Appearance/>
+          <Appearance language={props.language}/>
           <div className="settings-popup-links">
-            <a href="/about" className="settings-popup-link">About</a>
-            <a href="/pins" className="settings-popup-link">Pin guide</a>
+            <a href="/about" className="settings-popup-link">{t.about}</a>
+            <a href="/pins" className="settings-popup-link">{t.pinGuide}</a>
           </div>
         </div>
       </div>
@@ -97,16 +121,20 @@ function SidebarPreferences() {
   </div>
 }
 
-function MobilePreferences() {
+function MobilePreferences(props:LanguageProps) {
+  const t = SHELL_TEXT[props.language]
   return <>
     <div className="mobile-controls-glass" aria-hidden="true"/>
     <div className="mobile-header-controls">
+      <button type="button" id="mobile-language-btn" className="top-dot-btn" data-mobile-menu-trigger=""
+        aria-label={t.language} aria-controls="mobile-language-panel" aria-expanded="false"><Icon name="Translate" size={16}/></button>
       <button type="button" id="mobile-appearance-btn" className="top-dot-btn" data-mobile-menu-trigger=""
-        aria-label="Appearance" aria-controls="mobile-appearance-panel" aria-expanded="false"><ThemeIndicator size={18}/></button>
+        aria-label={t.appearance} aria-controls="mobile-appearance-panel" aria-expanded="false"><ThemeIndicator size={18}/></button>
     </div>
     <div id="mobile-menu-backdrop" className="menu-backdrop" style={{display:'none'}}/>
     <div id="mobile-menu-dropdown" className="top-menu-dropdown" tabIndex={-1} style={{display:'none'}}>
-      <div id="mobile-appearance-panel" data-mobile-menu-panel="" hidden><Appearance/></div>
+      <div id="mobile-language-panel" data-mobile-menu-panel="" hidden><LanguageMenu {...props}/></div>
+      <div id="mobile-appearance-panel" data-mobile-menu-panel="" hidden><Appearance language={props.language}/></div>
     </div>
   </>
 }
@@ -114,6 +142,8 @@ function MobilePreferences() {
 interface ShellProps {
   tab:number
   go:(index:number)=>void
+  language:Language
+  onLanguageChange:(value:Language)=>void
   badge:string
   actions?:ReactNode
   description:string
@@ -121,10 +151,13 @@ interface ShellProps {
   children:ReactNode
 }
 
-export function StudioShell({tab,go,badge,actions,description,session,children}: ShellProps) {
+export function StudioShell({tab,go,language,onLanguageChange,badge,actions,description,session,children}: ShellProps) {
   const shell = useRef<HTMLDivElement>(null)
   const previous = useRef(tab)
-  const page = pages[tab]
+  const t = SHELL_TEXT[language]
+  const page = PAGE_COPY[tab]
+  const pageTitle = page[language]
+  const preferences = {language, change:onLanguageChange}
   useLayoutEffect(()=>{
     // Initialize only after React has mounted the rail, menus and pill.
     const previousTheme = localStorage.getItem('bms-theme')
@@ -134,7 +167,10 @@ export function StudioShell({tab,go,badge,actions,description,session,children}:
     initializeNavilShell()
   },[])
   useLayoutEffect(()=>{
-    document.title = page.title+' · ESP32 BMS Lab'
+    localStorage.setItem('lab-language',language)
+    document.documentElement.lang = language
+    document.documentElement.setAttribute('data-language-order',language)
+    document.title = t.pageDocTitle(pageTitle)
     if (previous.current!==tab) {
       previous.current=tab
       const root=shell.current!
@@ -145,30 +181,32 @@ export function StudioShell({tab,go,badge,actions,description,session,children}:
       root.querySelectorAll<HTMLButtonElement>('[data-sidebar-popup] > button[aria-expanded="true"], [data-mobile-menu-trigger][aria-expanded="true"]').forEach(button=>button.click())
     }
     window.dispatchEvent(new Event('navil:refresh'))
-  },[tab])
+  },[tab,language,pageTitle,t])
   function follow(event:React.MouseEvent<HTMLDivElement>) {
     if (event.defaultPrevented || event.button!==0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
     const link = (event.target as Element).closest('a')
     if (!link || link.hasAttribute('download') || link.origin!==location.origin) return
-    const index = pages.findIndex(p=>p.path===link.pathname)
+    const index = PAGE_COPY.findIndex(p=>p.path===link.pathname)
     if (index<0) return
     event.preventDefault()
     if(index===tab) window.scrollTo({top:0,behavior:'smooth'})
     else go(index)
   }
-  function navigationItem(item:typeof pages[number], index:number) {
-    return <a key={item.key} href={item.path} data-nav-key={item.key} data-tip={item.title}
-        aria-label={item.title} aria-current={index===tab?'page':undefined}
+  function navigationItem(item:typeof PAGE_COPY[number], index:number) {
+    const title = item[language]
+    const compact = language==='ta' ? item.compactTa : item.compactEn
+    return <a key={item.key} href={item.path} data-nav-key={item.key} data-tip={title}
+        aria-label={title} aria-current={index===tab?'page':undefined}
         className={'nav-item'+(index===tab?' active':'')}>
       <span className="nav-icon" aria-hidden="true">
-        <NavIcon IconComponent={item.icon}/>
+        <NavIcon IconComponent={pageIcons[item.key]}/>
       </span>
       <div className="nav-text-container">
-        <span className="label">{item.compact}</span>
+        <span className="label">{compact}</span>
       </div>
     </a>
   }
-  const links = pages.map(p=>({href:p.path,label:p.title}))
+  const links = PAGE_COPY.map(p=>({href:p.path,label:p[language]}))
   return <div id="app-shell" ref={shell} className="app-shell nav-initial" onClick={follow}
       data-root-paths={paths} style={{display:'flex'}}>
     <header className="desktop-topbar" aria-label="Desktop Top Bar">
@@ -177,7 +215,7 @@ export function StudioShell({tab,go,badge,actions,description,session,children}:
           <a href={page.path} className="desktop-topbar-brand">
             <div className="desktop-topbar-title-row">
               <div className="desktop-topbar-titles">
-                <h1 className="desktop-topbar-title">{page.title}</h1>
+                <h1 className="desktop-topbar-title">{pageTitle}</h1>
               </div>
               {badge && <span className="desktop-topbar-badge">{badge}</span>}
             </div>
@@ -186,15 +224,15 @@ export function StudioShell({tab,go,badge,actions,description,session,children}:
         <div className="desktop-topbar-right" id="desktop-topbar-actions">{actions}</div>
       </div>
     </header>
-    <nav id="app-sidebar" className="sidebar" aria-label="Lab navigation">
+    <nav id="app-sidebar" className="sidebar" aria-label={t.navLabel}>
       <div className="sidebar-backdrop"/>
       <div className="sidebar-top">
         <div className="sidebar-nav">
           <span className="mobile-nav-pill" aria-hidden="true"/>
-          {pages.map((item,i)=>navigationItem(item,i))}
+          {PAGE_COPY.map((item,i)=>navigationItem(item,i))}
         </div>
       </div>
-      <SidebarPreferences/>
+      <SidebarPreferences {...preferences}/>
     </nav>
     <div className="mobile-edge-fade mobile-edge-fade--top" aria-hidden="true"/>
     <div className="mobile-edge-fade mobile-edge-fade--bottom" aria-hidden="true"/>
@@ -202,21 +240,20 @@ export function StudioShell({tab,go,badge,actions,description,session,children}:
       <div className="mobile-topbar-left"/>
       <div className="brand">
         <div className="mobile-brand-labels">
-          <span>{page.title}</span>
+          <span>{pageTitle}</span>
         </div>
       </div>
     </header>
-    <MobilePreferences/>
+    <MobilePreferences {...preferences}/>
     <main id="app-main-content" className="main-content" style={{flexGrow:1,minHeight:'100vh'}}>
       <div className="main-content-body">
         <div className="writings-page page-view fadeIn bms">
           {children}
         </div>
-        <SiteFooter brand="ESP32 BMS Lab" description={description}
-          groups={[{heading:'Lab',links:links.slice(0,2)},{heading:'Data',links:links.slice(2,4)},{heading:'Project',links:links.slice(4)}]}
+        <SiteFooter brand={t.brand} description={description} navigationLabel={t.footerNav}
+          groups={[{heading:t.groupLab,links:links.slice(0,2)},{heading:t.groupData,links:links.slice(2,4)},{heading:t.groupProject,links:links.slice(4)}]}
           copyright={'Elvan Navil · '+session}/>
       </div>
     </main>
   </div>
 }
-
