@@ -1,0 +1,219 @@
+"""Own one simulated or physical source at a time. Persist each run independently."""
+import csv,io,json,sqlite3,time,threading
+from datetime import datetime,timezone
+from simulator import Simulator,NETS
+from advisory import Forest
+import hardware
+
+def now(): return datetime.now(timezone.utc).isoformat(timespec='seconds')
+def clean_cell(x):
+    return "'"+x if isinstance(x,str) and x.lstrip().startswith(('=','+','-','@')) else x
+
+class Lab:
+    def __init__(self,path):
+        self.lock=threading.RLock()
+        self.db=sqlite3.connect(path,check_same_thread=False)
+        self.db.executescript('''
+          PRAGMA journal_mode=WAL;
+          CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY, started TEXT, source TEXT, initial REAL, n INTEGER DEFAULT 0);
+          CREATE TABLE IF NOT EXISTS frames(run INTEGER, seq INTEGER, received TEXT, json TEXT, PRIMARY KEY(run,seq));
+          CREATE TABLE IF NOT EXISTS events(run INTEGER, sec INTEGER, message TEXT);
+          CREATE INDEX IF NOT EXISTS by_run ON events(run);
+        ''')
+        self.forest=Forest()
+        self.device=None
+        self.port=''
+        self.speed=1
+        self.new_run(True)
+    def new_run(self,sim,initial=80):
+        self.sim=Simulator(initial) if sim else None
+        self.source='synthetic' if sim else 'hardware'
+        self.paused=False
+        self.buf=b''
+        self.total=0
+        self.bad=0
+        self.seen=0.
+        self.note=''
+        self.history=[]
+        self.events=[]
+        self.totals={m:dict(seconds=0,wh=0.) for m in ('NORMAL','ECO','LIMITED')}
+        self.next=time.monotonic()+1/self.speed
+        self.id=self.db.execute('INSERT INTO runs(started,source,initial) VALUES (?,?,?)',
+                                (now(),self.source,initial if sim else None)).lastrowid
+        if sim: self.sync()
+        else: self.event(0,'Hardware mode. Waiting for verified serial frames.')
+        self.db.commit()
+
+    def event(self,sec,msg):
+        self.events.append({'sec':sec,'message':msg})
+        self.events=self.events[-100:]
+        self.db.execute('INSERT INTO events VALUES (?,?,?)',(self.id,sec,msg))
+
+    def sync(self):
+        s=self.sim
+        for sec,msg in s.events: self.event(sec,msg)
+        s.events.clear()
+        if 'usb' in s.open: return
+        if not self.history or self.history[-1]['seq']!=s.latest['seq']:
+            self.record(dict(s.latest))
+
+    def record(self,row):
+        last=self.history[-1] if self.history else None
+        row['ai']=self.forest.advise(last,row) if self.sim else None
+        if last and last['valid'] and row['valid'] and last['mode'] in self.totals:
+            dt=(row['ms']-last['ms'])/1000
+            if 0<dt<=1.6 and row['seq']==last['seq']+1 and not last['disconnected']:
+                tot=self.totals[last['mode']]
+                tot['seconds']+=dt
+                tot['wh']+=max(0,row['wh']-last['wh'])
+        self.seen=time.monotonic()
+        self.history.append(row)
+        self.history=self.history[-180:]
+        self.total+=1
+        self.db.execute('INSERT INTO frames VALUES (?,?,?,?)',(self.id,row['seq'],now(),json.dumps(row,allow_nan=False)))
+        self.db.execute('UPDATE runs SET n=n+1 WHERE id=?',(self.id,))
+
+    def receive(self,data):
+        if self.sim: raise ValueError('Cannot mix data sources.')
+        self.buf+=data
+        while b'\n' in self.buf:
+            line,self.buf=self.buf.split(b'\n',1)
+            try: row=hardware.decode(line)
+            except (ValueError,TypeError,OverflowError,RecursionError):
+                self.bad+=1
+                continue
+            last=self.history[-1] if self.history else None
+            if last and row['seq']<=last['seq']:
+                if row['ms']<last['ms'] or (row['seq']==0 and last['seq']>0):
+                    rest=self.buf
+                    self.new_run(False)
+                    self.buf=rest
+                    self.event(0,'Controller restarted. New run opened.')
+                    last=None
+                else:
+                    self.bad+=1
+                    continue
+            if last and row['ms']<=last['ms']:
+                self.bad+=1
+                continue
+            if not last or (row['state'],row['reason'],row['mode'])!=(last['state'],last['reason'],last['mode']):
+                self.event(row['ms']//1000,' '.join([row['state'],row['mode'],row['reason']]))
+            self.record(row)
+        if len(self.buf)>1500:
+            self.bad+=1
+            self.buf=b''
+
+    def disconnect(self):
+        if self.device:
+            try:self.device.close()
+            except OSError:pass
+        self.device=None
+        self.port=''
+        self.buf=b''
+        self.seen=0
+
+    def step(self):
+        with self.lock:
+            if self.sim:
+                t=time.monotonic()
+                if self.paused or t<self.next: return
+                count=min(self.speed,max(1,int((t-self.next)*self.speed)+1))
+                for _ in range(count):
+                    self.sim.tick()
+                    self.sync()
+                self.next=max(t,self.next+count/self.speed)
+            elif self.device:
+                try:
+                    data=self.device.read(4096)
+                    if not data:return
+                    self.receive(data)
+                except OSError as e:
+                    self.disconnect()
+                    self.note='USB lost. '+str(e)
+                    self.event(self.elapsed(),self.note)
+            self.db.commit()
+
+    def action(self,cmd,value=None,session=None):
+        with self.lock:
+            if session!=self.id: raise ValueError('Run changed. Refresh and try again.')
+            if cmd=='source':
+                if value not in ('synthetic','hardware'):raise ValueError('Unknown source.')
+                if value!=self.source:
+                    self.disconnect()
+                    self.speed=1
+                    self.new_run(value=='synthetic')
+            elif cmd=='connect' and not self.sim:
+                self.disconnect()
+                self.device=hardware.connect(value)
+                self.port=value
+                self.new_run(False)
+                self.event(0,f'Listening to {value} at 115200 baud.')
+            elif cmd=='disconnect' and not self.sim:
+                self.disconnect()
+                self.event(self.elapsed(),'Serial port closed.')
+            elif not self.sim: raise ValueError('Hardware monitoring is read-only.')
+            elif cmd=='reset':
+                if type(value) not in (int,float) or not 1<=value<=100: raise ValueError('Invalid initial charge.')
+                self.new_run(True,value)
+            elif cmd=='speed':
+                if value not in (1,5,20,60):raise ValueError('Unknown speed.')
+                self.speed=value
+                self.next=time.monotonic()+1/self.speed
+            elif cmd=='pause':
+                self.paused=not self.paused
+                self.next=time.monotonic()+1/self.speed
+            elif cmd=='step' and self.paused:
+                self.sim.tick()
+                self.sync()
+            else:
+                self.sim.action(cmd,value)
+                self.sync()
+            self.db.commit()
+            return self.state()
+
+    def elapsed(self):
+        return self.sim.sec if self.sim else (self.history[-1]['ms']//1000 if self.history else 0)
+
+    def state(self):
+        with self.lock:
+            s=self.sim
+            last=self.history[-1] if self.history else None
+            link=bool('usb' not in s.open) if s else bool(self.device)
+            stale=not link or not last or (s.sec-last['ms']/1000>=3 if s else time.monotonic()-self.seen>=3)
+            local=s.latest if s else (None if stale else last)
+            return dict(id=self.id,source=self.source,port=self.port,note=self.note,bad=self.bad,link=link,stale=stale,
+                current=None if stale else last,local=local,sec=self.elapsed(),total=self.total,
+                speed=self.speed,paused=self.paused,load=s.load if s else None,
+                initial=s.initial if s else None,scenario=s.fault if s else 'hardware',
+                wires=sorted(s.open) if s else [],nets=sorted(NETS),
+                ready=s.ready() if s else False,report=self.forest.report,totals=self.totals,
+                events=self.events[-30:][::-1],history=[{k:r[k] for k in ('v','i','w','tc','ta','ms','seq','valid','state','mode','soc')} for r in self.history[-125:]])
+
+    def runs(self):
+        with self.lock:
+            return [dict(id=a,started=b,source=c,initial=d,n=e) for a,b,c,d,e in self.db.execute(
+                'SELECT id,started,source,initial,n FROM runs WHERE n>0 ORDER BY id DESC')]
+    def export(self,run,kind):
+        with self.lock:
+            header=self.db.execute('SELECT started,source,initial FROM runs WHERE id=?',(run,)).fetchone()
+            if not header: raise ValueError('Unknown run')
+            rows=self.db.execute('SELECT received,json FROM frames WHERE run=? ORDER BY seq',(run,)).fetchall()
+            events=self.db.execute('SELECT sec,message FROM events WHERE run=? ORDER BY rowid',(run,)).fetchall()
+        if kind=='json':
+            return json.dumps(dict(run=run,started=header[0],source=header[1],initial=header[2],
+                events=[dict(sec=a,message=b) for a,b in events],
+                samples=[dict(received=t,**json.loads(r)) for t,r in rows]),indent=2).encode()
+        buf=io.StringIO(newline='')
+        out=csv.writer(buf)
+        keys='source seq ms valid state reason mode warn motor_a motor_b scenario disconnected load v i tc ta w soc ah wh bus shunt_mV'.split()
+        out.writerow(['run','received_utc','initial_pct',*keys,'heat_votes_of_21','slope_C_s'])
+        for t,raw in rows:
+            d=json.loads(raw)
+            ai=d['ai'] or {}
+            out.writerow([run,t,header[2],*[clean_cell(d[k]) for k in keys],ai.get('votes'),ai.get('slope')])
+        return buf.getvalue().encode('utf-8-sig')
+    def close(self):
+        with self.lock:
+            self.disconnect()
+            self.db.close()
+

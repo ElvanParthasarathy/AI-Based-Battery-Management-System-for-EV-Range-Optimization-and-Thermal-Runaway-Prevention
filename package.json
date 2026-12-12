@@ -1,0 +1,22 @@
+{
+  "name": "esp32-bms-lab",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "python server.py --open",
+    "test": "python -m unittest discover -s tests -v"
+  },
+  "dependencies": {
+    "lucide-react": "0.576.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "vite": "6.4.6",
+    "typescript": "6.0.3",
+    "@types/react": "18.3.28",
+    "@types/react-dom": "18.3.7"
+  }
+}
