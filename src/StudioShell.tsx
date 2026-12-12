@@ -96,16 +96,17 @@ function SidebarPreferences(props:LanguageProps) {
   const ta = props.language==='ta'
   return <div className="sidebar-bottom">
     <div className="settings-profile-container" data-sidebar-popup="">
-      <button type="button" id="language-trigger-btn" className="settings-trigger language-trigger" aria-controls="language-popup" aria-expanded="false">
-        <Icon name="Translate"/><span>{ta?'மொழி':'Language'}</span>
+      <button type="button" id="language-trigger-btn" className="settings-trigger rail-util-trigger language-trigger" aria-controls="language-popup" aria-expanded="false">
+        <span className="rail-util-icon" aria-hidden="true"><Icon name="Translate" size={20}/></span>
+        <span className="rail-util-label" lang={props.language}>{ta?'மொழி':'Language'}</span>
       </button>
       <div id="language-popup" className="settings-popup side-popup" hidden><LanguageMenu {...props}/></div>
     </div>
     <div className="settings-profile-container" data-sidebar-popup="">
-      <button type="button" id="settings-trigger-btn" className="settings-trigger" aria-label={ta?'தோற்றம்':'Appearance and settings'} aria-controls="settings-popup" aria-expanded="false">
-        <div className="settings-avatar settings-avatar-badge" aria-hidden="true"><ThemeIndicator size={21}/></div>
+      <button type="button" id="settings-trigger-btn" className="settings-trigger rail-util-trigger" aria-label={ta?'தோற்றம்':'Appearance and settings'} aria-controls="settings-popup" aria-expanded="false">
+        <span className="rail-util-icon" aria-hidden="true"><ThemeIndicator size={20}/></span>
+        <span className="rail-util-label" lang={props.language}>{ta?'தோற்றம்':'Theme'}</span>
         <div className="settings-text"><span className="settings-name">ESP32 BMS Lab</span><span className="settings-brand-tag">Elvan Navil</span></div>
-        <span className="settings-theme-icon" aria-hidden="true"><ThemeIndicator size={16}/></span>
       </button>
       <div id="settings-popup" className="settings-popup side-popup" hidden>
         <div className="popup-theme-section">
