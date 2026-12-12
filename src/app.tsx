@@ -58,7 +58,7 @@ function Stats({s,source}:{s:Lab,source:React.ReactNode}){
  return <div className="category-card static-card readings"><div className="compact-source">{source}</div><div className="stats">{stats.map(([Icon,key,num,unit,tone],i)=><div className="metric" key={key}>
    <span><Icon size={16} className={tone}/>{key}</span>
    <strong>{num} <small>{unit}</small></strong>
-   {!i&&r?.soc!=null&&<div className="chargebar"><i style={{width:r.soc+'%',background:r.soc<=10?'#d9382e':r.soc<=25?'#d98218':undefined}}/></div>}
+   {!i&&r?.soc!=null&&<div className="chargebar"><i style={{width:r.soc+'%'}}/></div>}
  </div>)}</div></div>
 }
 
