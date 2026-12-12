@@ -379,14 +379,13 @@ function App(){
  {lost&&<p>{t.offlineBody}</p>}</section></div>:<>
  {message&&<div className="toast" role="alert">{message}</div>}
  <div className="category-grid lab-grid">
- {tab>=2&&<div className={tab>=3?'tab-source-row':'wide-source tab-source-row'}>{source}</div>}
  {tab<3&&<>
  {(s.stale||!s.current?.valid||s.note)&&<div className="notice amber linknote"><AlertTriangle/>{translateBackendText(s.note,language)||(!s.stale?t.staleInvalidHidden(translateBackendText(s.current?.reason||'',language)):virtual?t.staleSimUsb:t.staleHardware)}</div>}
  <Stats s={s} source={source}/>
  {s.wires.length>0&&<div className="notice amber linknote"><Unplug/>{t.openWires}{ s.wires.map(n=><button className="text" key={n} onClick={()=>openNet(n)}>{wireNames[n]}</button>)}<button className="text end" onClick={()=>act('restore')}>{t.restoreAll}</button></div>}
  </>}
  {tab<2&&<><div className="workgrid"><Circuit s={s} act={act} select={id=>openPart(id)} selected={tab===1?part:''} net={tab===1?net:''} inspect={openNet}/>
- {tab===1?<div className="control-col"><div className="wide-source">{source}</div><Pins s={s} id={part} setPart={id=>openPart(id)} net={net} setNet={trace} act={act}/></div>:<div className="control-col"><div className="wide-source">{source}</div>{virtual?<Control s={s} act={act} reset={()=>{setInitial(s.initial);show('new')}}/>:<Hardware s={s} act={act}/>}</div>}</div>
+ {tab===1?<Pins s={s} id={part} setPart={id=>openPart(id)} net={net} setNet={trace} act={act}/>:<div className="control-col"><div className="wide-source">{source}</div>{virtual?<Control s={s} act={act} reset={()=>{setInitial(s.initial);show('new')}}/>:<Hardware s={s} act={act}/>}</div>}</div>
  {tab===0&&<div className="workgrid lower"><Chart rows={s.history} offline={s.stale}/>
  <div className="stack"><section className="category-card static-card panel advisory"><div className="between"><h2 className="cat-title"><BrainCircuit/>{t.thermalAdvisory}</h2><button className="text" onClick={()=>go(2)}>{t.analysis} <ChevronRight/></button></div>
  <strong>{virtual?risk(s.current,language):t.hwAiOff}</strong><p>{virtual?(current?.ai?t.aiVotesShort(current.ai.votes):t.aiWaitSamples):t.aiExcluded}</p></section>

@@ -172,10 +172,7 @@ export function StudioShell({tab,go,language,onLanguageChange,description,sessio
     if (previous.current!==tab) {
       previous.current=tab
       const root=shell.current!
-      root.classList.remove('nav-initial','nav-tab')
       window.scrollTo({top:0,left:0,behavior:'instant'})
-      void root.offsetWidth
-      root.classList.add('nav-tab')
       root.querySelectorAll<HTMLButtonElement>('[data-sidebar-popup] > button[aria-expanded="true"], [data-mobile-menu-trigger][aria-expanded="true"]').forEach(button=>button.click())
     }
     window.dispatchEvent(new Event('navil:refresh'))
@@ -205,7 +202,7 @@ export function StudioShell({tab,go,language,onLanguageChange,description,sessio
     </a>
   }
   const links = PAGE_COPY.map(p=>({href:p.path,label:p[language]}))
-  return <div id="app-shell" ref={shell} className="app-shell nav-initial" onClick={follow}
+  return <div id="app-shell" ref={shell} className="app-shell" onClick={follow}
       data-root-paths={paths} style={{display:'flex'}}>
     <nav id="app-sidebar" className="sidebar" aria-label={t.navLabel}>
       <div className="sidebar-backdrop"/>
@@ -230,7 +227,7 @@ export function StudioShell({tab,go,language,onLanguageChange,description,sessio
     <MobilePreferences {...preferences}/>
     <main id="app-main-content" className="main-content" style={{flexGrow:1,minHeight:'100vh'}}>
       <div className="main-content-body">
-        <div className="writings-page page-view fadeIn bms">
+        <div className="writings-page page-view bms">
           {children}
         </div>
         <SiteFooter brand={t.brand} description={description} navigationLabel={t.footerNav}

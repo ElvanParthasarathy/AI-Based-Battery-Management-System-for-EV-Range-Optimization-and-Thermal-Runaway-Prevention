@@ -42,8 +42,10 @@ html[data-theme=dark] .bms .category-card {background:var(--bg-card) !important;
   .bms.writings-page {padding-top:0 !important;padding-bottom:32px}
   .bms .lab-grid {margin-top:0 !important;gap:20px}
   .bms .readings {padding:22px 28px !important}
-  .bms .workgrid {gap:20px}
-  .bms .workgrid > .category-card,.bms .control-col > .category-card {padding:22px 24px !important;gap:14px}
+  .bms .workgrid,.bms .analytics,.bms .archive {gap:20px}
+  .bms .archive>div,.bms .stack {gap:20px}
+  .bms .category-card:not(.readings) {padding:22px 24px !important;gap:14px}
+  .bms .help {padding:26px 30px !important;gap:16px}
   .bms .board {padding:14px;border-radius:18px}
   .bms .board .fit .circuitSvg {max-height:clamp(320px,52vh,460px);width:auto;max-width:100%;margin-inline:auto}
 }
@@ -77,7 +79,7 @@ html[data-theme=dark] .bms .category-card {background:var(--bg-card) !important;
 .bms button.primary {background:#1c1e22;color:#ffffff}
 html[data-theme=dark] .bms button.primary {background:#149471;color:#ffffff}
 .bms button.stop {background:#bc3b32;color:white}
-.bms button.chosen {background:var(--soft);box-shadow:inset 0 0 0 1.5px var(--text-main)}
+.bms button.chosen {background:var(--soft);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--text-main) 28%,transparent)}
 .bms .warntext,.bms button.warntext {color:var(--bad)}
 .bms :is(button,.button,a,select,input,.part):focus-visible {outline:2px solid var(--accent);outline-offset:2px}
 .bms .full {width:100%}
@@ -104,7 +106,9 @@ html[data-theme=dark] .bms button.primary {background:#149471;color:#ffffff}
 .bms .archive>div,.bms .stack {grid-template-columns:minmax(0,1fr)}
 .bms .inside>p {margin:12px 0}
 .bms .inside>p:last-child {margin-bottom:0}
-.bms .circuit,.bms .control {align-self:stretch}
+.bms .circuit,.bms .control,.bms .pins {align-self:stretch}
+.bms .pins .inside {display:flex;flex:1;flex-direction:column;gap:12px;min-height:0}
+.bms .pinlist {flex:1;min-height:0;max-height:360px}
 .bms .board {flex:1;display:grid;grid-template-columns:100%;align-items:center;overflow:auto;min-height:0;
   max-height:740px;padding:10px;border-radius:16px;background-color:var(--board);
   background-image:radial-gradient(var(--dots) 1px,transparent 1px);background-size:17px 17px}
@@ -263,7 +267,7 @@ html[data-theme=dark] .bms button.primary {background:#149471;color:#ffffff}
 [data-theme=dark] .circuitSvg text.labname,[data-theme=dark] #motorA,[data-theme=dark] #motorB{fill:#cfe3d9}
 [data-theme=dark] .trace .halo{stroke:var(--board)}[data-theme=dark] .trace .conductor{filter:brightness(1.55)}
 .trace path{fill:none;stroke-width:3.4px;stroke-linecap:round;stroke-linejoin:round;cursor:pointer}.trace .halo{stroke:var(--board);stroke-width:9px}
-.trace.hold .conductor{stroke-dasharray:7 7}.dim.trace{opacity:.16}.dim.mark{opacity:.3}.highlight .conductor{stroke-width:5.2px}
+.trace.hold .conductor{stroke-dasharray:7 7}.dim.trace{opacity:.28}.dim.mark{opacity:.4}.highlight .conductor{stroke-width:5.2px}
 .trace:hover .conductor{stroke-width:6px}.trace.broken{opacity:1}.broken .conductor,.broken circle{stroke:#e23c35!important;stroke-dasharray:4 9!important;stroke-width:4}
 .trace .flow{display:none;stroke:#f7fffa;stroke-width:1.6;stroke-dasharray:4 14;pointer-events:none}.trace.flowing .flow{display:block;animation:wirePulse .9s linear infinite}
 @keyframes wirePulse{to{stroke-dashoffset:-36}}.wheel{transform-origin:0 0}.wheel.spin{animation:turnWheel 1.5s linear infinite}@keyframes turnWheel{to{transform:rotate(360deg)}}
