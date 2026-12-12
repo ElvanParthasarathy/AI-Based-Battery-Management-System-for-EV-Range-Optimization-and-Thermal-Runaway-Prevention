@@ -51,10 +51,10 @@ function drawCircuit(){
     [270,293,316].map((y,i)=>pad(332,y)+t(305,y+4,['AIN1','BIN1','STBY'][i],11,'white')).join('')+
     pad(221,355)+t(222,346,'VM',11,'white')+pad(301,355)+t(301,346,'GND',11,'white')+
     repeat(4,i=>rect(209+i*10,268,6,14,'#d1c09d',1))+bolt(325,216));
-  const button=(x,name,c)=>`<g data-press="${name.toLowerCase()}"><title>${name} button</title>`+pcb(x-23,95,46,47,'#c7cdd0',5)+rect(x-19,99,38,39,'#273a43',5)+dot(x,118,15,c,'#0004')+dot(x-4,113,5,'#fff3')+label(x,164,name)+'</g>';
-  out+=part('buttons',button(227,'ARM','#51c8a7')+button(322,'ECO','#ffc14c'));
+  const button=(x,name,c)=>`<g data-press="${name.toLowerCase()}"><title>${name} button</title>`+rect(x-34,88,68,81,'transparent')+pcb(x-23,95,46,47,'#c7cdd0',5)+rect(x-19,99,38,39,'#273a43',5)+dot(x,118,15,c,'#0004')+dot(x-4,113,5,'#fff3')+label(x,164,name)+'</g>';
+  out+=part('buttons',rect(198,89,154,81,'transparent')+button(227,'ARM','#51c8a7')+button(322,'ECO','#ffc14c'));
   function probe(y,id,name){
-    return part(id,rect(201,y-11,109,22,'url(#tube)',10,'#879699')+rect(293,y-12,28,24,'#293741',3)+rect(319,y-7,15,14,'#475963',2)+label(259,y-21,name)+t(362,y-9,'4.7k↑',12,'#8d5703'));
+    return part(id,rect(196,y-36,139,50,'transparent')+rect(201,y-11,109,22,'url(#tube)',10,'#879699')+rect(293,y-12,28,24,'#293741',3)+rect(319,y-7,15,14,'#475963',2)+label(259,y-21,name)+t(362,y-9,'4.7k↑',12,'#8d5703'));
   }
   out+=probe(455,'cell','Cell probe')+probe(508,'air','Air probe');
 

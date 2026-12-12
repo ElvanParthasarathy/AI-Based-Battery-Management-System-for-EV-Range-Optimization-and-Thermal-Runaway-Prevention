@@ -116,10 +116,14 @@ class Simulator:
             else:
                 self.state='RUNNING'
                 self.event('Armed in NORMAL mode.')
-        elif kind=='eco':
+        elif kind in ('eco','mode'):
             if self.state!='RUNNING' or self.warn or 'eco' in self.open:
                 raise ValueError('ECO needs an active run, connected button and no heat warning.')
-            self.eco=not self.eco
+            if kind=='mode' and value not in ('NORMAL','ECO'):
+                raise ValueError('Unknown motor mode.')
+            target=not self.eco if kind=='eco' else value=='ECO'
+            if target==self.eco: return
+            self.eco=target
             self.event('ECO selected. Only motor A requested.' if self.eco else 'NORMAL selected. Both motors requested.')
         elif kind=='fault':
             if value not in FAULTS: raise ValueError('Unknown test.')

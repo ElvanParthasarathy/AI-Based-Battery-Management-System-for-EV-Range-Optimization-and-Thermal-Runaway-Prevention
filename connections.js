@@ -2,7 +2,7 @@
 // Logical nets, independent of physical header or terminal positions.
 // Row = [name of trace, from, to, note].
 const PARTS=[
-  {id:'esp',name:'ESP32 controller',part:'30 pins · CP2102 · USB-C',intro:'USB supplies the controller and carries data to the laptop. Select a module in the drawing to trace its GPIOs. Read the printed GPIO labels on your board.',pins:[
+  {id:'esp',name:'ESP32 controller',part:'30 pins · CP2102 · USB-C',intro:'USB powers the board and carries data. Select a part to trace its GPIO pins.',pins:[
     ['usb','Laptop USB','ESP32 USB-C','Power and serial data. The simulation uses no serial port.'],
     ['logic','ESP32 3V3','Logic supply','INA219, both DS18B20s, compatible OLED and driver VCC. Check total current.'],
     ['gnd','ESP32 GND','Common logic ground','Reference for sensors, display, driver and controls. Use the protected return, never a raw cell bypass.'],

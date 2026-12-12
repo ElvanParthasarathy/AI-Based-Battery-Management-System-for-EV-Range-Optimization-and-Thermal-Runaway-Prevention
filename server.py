@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 import hardware
 from lab import Lab
+from project_check import project_check
 ROOT=Path(__file__).resolve().parent
 STATIC=ROOT/'dist'
 
@@ -33,6 +34,7 @@ class Handler(BaseHTTPRequestHandler):
         path=urlsplit(self.path).path
         if path=='/api/health':return self.reply({'app':'ESP32-BMS-Lab'})
         if path=='/api/state':return self.reply(lab.state())
+        if path=='/api/project-check':return self.reply(project_check(lab.forest))
         if path=='/api/runs':return self.reply(lab.runs())
         if path=='/api/ports':return self.reply(hardware.ports())
         m=re.fullmatch(r'/api/run/(\d{1,10})\.(csv|json)',path)

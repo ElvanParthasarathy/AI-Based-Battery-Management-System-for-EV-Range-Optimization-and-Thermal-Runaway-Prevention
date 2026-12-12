@@ -9,13 +9,23 @@
 
 The lab runs locally. One source is active at a time and every open tab shows the same session. Starting a new run or switching source preserves the previous run in History. The simulator does not connect to a physical board.
 
+## Quick project check
+
+Open **About → Run simulation check**. The app starts a separate simulated run at 80% charge and 50% motor load. It compares ten seconds of Normal with ten seconds of ECO, then simulates a rising cell temperature. The results show when the AI first flagged the rise, when motor B stopped and when the controller stopped both motors. The check also verifies that restoring inputs leaves both motors off until you clear the fault and restart. It does not use a serial port, change the current session or add a run to History.
+
+Open **Analysis → Change range settings** to set your virtual pack size, trip length and energy use in each mode. The example uses a 220 km trip. Valid settings stay in this browser until you choose **Reset values**. The two estimates use the same remaining charge. The trip result only compares those assumptions.
+
 ## First demonstration
 
-- Select **Arm motors**. Watch both wheels, the blue display and the current reading. In Simulation you can also press ARM, ECO or the rocker on the drawing. Use the pin guide to inspect these components.
+[Bench](docs/Bench.png) · [Pin guide](docs/Pins.png) · [Mobile bench](docs/Mobile.png) · [Mobile pin guide](docs/MobilePins.png)
+
+- Select **Start motors**. Watch both wheels, the blue display and the current reading. In Simulation you can also press ARM, ECO or the rocker on the drawing. Use the pin guide to inspect these components.
 - Run for about 10 seconds. Select **ECO** to turn motor B off. After another 10 seconds, open **Analysis** to compare mean power. Reducing the load changes the work delivered. This does not prove increased vehicle efficiency.
-- Return to NORMAL. Choose **Heat rise**. At 40 °C the example controller drops motor B. At 45 °C it latches a fault. Use **Restore inputs**, **Clear fault**, then **Arm motors**. Clearing alone never restarts a load.
-- For a wiring exercise, select the cell probe, choose the GPIO14 row and disconnect the data wire. Choose a different pin to see the warning. Reconnect GPIO14. Go back to the workbench to clear the latch. In Pin guide a group of wires may represent one shared bus or a pair of motor terminals. Only the named logical nets can be disconnected.
-- Unplug virtual USB to hide laptop readings. Local operation continues. Restore USB to see the next samples. The simulated USB action represents loss of serial data while the board remains powered. Unplugging a real USB-powered ESP32 can also remove its power.
+- Return to **Normal**. Open **Fault tests** and choose **Heat rise**. At 40 °C the example controller drops motor B. At 45 °C it latches a fault. Use **Restore inputs**, **Clear fault**, then **Start motors**. Clearing alone never restarts a load.
+- For a wiring exercise, open **Pins**, select the cell probe and open the GPIO14 row. Disconnect the data wire. Choose a different pin to see the warning. Reconnect GPIO14. Go back to the workbench to clear the latch. In the pin guide a group of wires may represent one shared bus or a pair of motor terminals. Only the named logical nets can be disconnected.
+- In **Fault tests**, select **Unplug USB** to hide laptop readings. Local operation continues. Restore USB to see the next samples. The simulated USB action represents loss of serial data while the board remains powered. Unplugging a real USB-powered ESP32 can also remove its power.
+- Use **+** and **−** to zoom. Drag the enlarged diagram or press the arrow keys while it has focus. Select the percentage to reset. The diagonal arrows open a larger view. Press **Esc** to close it.
+- Click a menu to choose an option. With a keyboard, use the arrow keys, **Enter** to choose and **Esc** to cancel.
 - Change time speed or pause and step. Use the round arrow to start a fresh run at a different declared charge. Select **History** for CSV, full JSON, or **Print / PDF**. Refresh History for the latest samples. The pin guide also has its own Print / PDF button below the circuit.
 
 ## What is simulated

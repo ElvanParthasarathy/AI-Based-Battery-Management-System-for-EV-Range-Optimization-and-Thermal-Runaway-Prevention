@@ -15,13 +15,13 @@ An interactive **ESP32 BMS Lab** workbench for exploring battery telemetry, load
 - **Interactive BMS Simulator (`simulator.py`)**
   - Models a 1S 2.5 Ah cell (starting at 80% SoC, piecewise voltage approximation with 0.11 Ω source resistance, 0.100 Ω INA219 shunt model) with 1-second simulated ticks.
   - Supports **Normal**, **ECO** (disables Motor B to demonstrate load reduction), **Heat rise** (warns / drops Motor B at 40 °C and latches a fault at 45 °C), **Wiring faults** (interactive pin disconnect/re-route), and **Virtual USB unplug/restore**.
-  - Includes a separate illustrative EV range estimator (configurable 40 kWh pack, 160 vs. 130 Wh/km consumption).
+  - **Analysis** compares estimated range against an editable trip distance. The default example uses a 40 kWh pack, 160 vs. 130 Wh/km and a 220 km trip. The browser remembers your settings.
 - **AI Thermal Advisory (`advisory.py`)**
   - Pure-Python **21-tree Random Forest** trained with a fixed seed (`1977`) on 80 fictional temperature trajectories and evaluated on 20 holdout runs.
   - Uses 7 inputs (`[V, I, T_cell, T_ambient, T_cell - T_ambient, dT_cell, V * I]`) to surface rising thermal pattern votes without controlling loads.
 - **Interactive Circuit & Pin Guide (`circuit.js`, `connections.js`)**
   - Interactive SVG schematic for a 30-pin classic ESP32 CP2102, two DS18B20 probes, INA219, 128×64 OLED, TB6612FNG driver, dual 300 RPM BO motors, rocker/push buttons, 8-pixel WS2812 strip, and visual alarm.
-  - Supports disconnecting/testing logical nets in simulation and exporting/printing the pin guide.
+  - Select a connection to inspect it or test a simulated disconnection. Bench and Pins share the same circuit viewport. Use the zoom controls, drag to pan, select the percentage to reset or expand the view. The pin guide also supports printing.
 - **Session Recording & Analysis (`lab.py`, `server.py`)**
   - Loopback-only Python HTTP server (`127.0.0.1:8765`) serving the prebuilt React/TypeScript UI (`dist/`).
   - Persists runs and telemetry in SQLite (`data/bms.sqlite3`) with **Analysis**, **History**, **CSV**, **JSON**, and **Print / PDF** export.
@@ -83,6 +83,8 @@ ESP32-BMS-Lab/
 ├── src/                                 # React + TypeScript UI source (app.tsx, style.css)
 ├── circuit.js & connections.js          # SVG circuit graphics & proposed net definitions
 ├── dist/                                # Prebuilt production frontend bundle
+├── project_check.py                     # Independent power and thermal demonstration
+├── tests/test_project.py                # Mode, advisory, fault and wire regression checks
 ├── tests/test_lab.py                    # Unit tests for simulator, persistence & serial parser
 ├── package.json & build.mjs             # Frontend build configuration (Vite + TypeScript)
 └── THIRD-PARTY-NOTICES.txt              # Bundled frontend dependency licenses
@@ -91,6 +93,8 @@ ESP32-BMS-Lab/
 ---
 
 ## Testing & Development
+
+Open **About → Run simulation check** for a repeatable test of Normal and ECO power, the thermal advisory, motor cutoff and recovery. It runs on its own simulator without affecting stored runs or hardware.
 
 ### Run Unit Tests
 ```bash

@@ -60,6 +60,12 @@ class Lab:
     def record(self,row):
         last=self.history[-1] if self.history else None
         row['ai']=self.forest.advise(last,row) if self.sim else None
+        # A control action is logged in the same second. It is not a new
+        # temperature interval and should not erase the last valid trend.
+        if (self.sim and last and last['valid'] and row['valid'] and
+                row['ms']==last['ms'] and row['seq']==last['seq']+1 and
+                row['tc']==last['tc'] and row['ta']==last['ta']):
+            row['ai']=last['ai']
         if last and last['valid'] and row['valid'] and last['mode'] in self.totals:
             dt=(row['ms']-last['ms'])/1000
             if 0<dt<=1.6 and row['seq']==last['seq']+1 and not last['disconnected']:

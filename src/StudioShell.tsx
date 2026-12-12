@@ -190,7 +190,7 @@ export function StudioShell({tab,go,language,onLanguageChange,description,sessio
   function navigationItem(item:typeof PAGE_COPY[number], index:number) {
     const title = item[language]
     const compact = language==='ta' ? item.compactTa : item.compactEn
-    return <a key={item.key} href={item.path} data-nav-key={item.key} data-tip={title}
+    return <a key={item.key} href={item.path} data-nav-key={item.key}
         aria-label={title} aria-current={index===tab?'page':undefined}
         className={'nav-item'+(index===tab?' active':'')}>
       <span className="nav-icon" aria-hidden="true">
