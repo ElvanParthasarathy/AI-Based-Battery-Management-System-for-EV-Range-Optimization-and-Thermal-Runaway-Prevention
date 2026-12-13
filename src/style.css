@@ -683,14 +683,29 @@ html:has(.circuit-dialog[open]) {overflow:hidden}
   align-items: center;
   justify-content: space-between;
   padding: 0 148px 0 14px;
-  background: #F6F5F4;
-  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-app);
   -webkit-app-region: drag;
   user-select: none;
   box-sizing: border-box;
 }
-html[data-theme='dark'] .electron-topbar {
-  background: #1d1f1f;
+html:has(#app-shell.is-electron),
+body:has(#app-shell.is-electron) {
+  overflow: hidden !important;
+  height: 100vh !important;
+  scrollbar-gutter: auto !important;
+}
+#app-shell.is-electron {
+  height: 100vh;
+  overflow: hidden;
+}
+#app-shell.is-electron > #app-main-content {
+  margin-top: 48px;
+  height: calc(100vh - 48px);
+  min-height: 0 !important;
+  overflow-y: auto;
+  overflow-x: clip;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
 }
 .electron-topbar-left {
   display: flex;
@@ -769,7 +784,7 @@ html[data-theme='dark'] .electron-update-pill.ready {
 
 @media (min-width: 769px) {
   #app-shell.is-electron > #app-main-content {
-    padding-top: 68px;
+    padding-top: 16px;
   }
   #app-shell.is-electron > #app-sidebar {
     top: max(72px, calc(50vh - 220px));
@@ -785,7 +800,7 @@ html[data-theme='dark'] .electron-update-pill.ready {
     top: calc(48px + var(--mobile-controls-top));
   }
   #app-shell.is-electron > #app-main-content {
-    padding-top: calc(48px + 64px);
+    padding-top: 64px;
   }
 }
 @media print {

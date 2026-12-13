@@ -187,6 +187,7 @@ export function StudioShell({tab,go,language,onLanguageChange,description,sessio
       previous.current=tab
       const root=shell.current!
       window.scrollTo({top:0,left:0,behavior:'instant'})
+      document.getElementById('app-main-content')?.scrollTo({top:0,left:0,behavior:'instant'})
       root.querySelectorAll<HTMLButtonElement>('[data-sidebar-popup] > button[aria-expanded="true"], [data-mobile-menu-trigger][aria-expanded="true"]').forEach(button=>button.click())
     }
     window.dispatchEvent(new Event('navil:refresh'))
@@ -198,8 +199,10 @@ export function StudioShell({tab,go,language,onLanguageChange,description,sessio
     const index = PAGE_COPY.findIndex(p=>p.path===link.pathname)
     if (index<0) return
     event.preventDefault()
-    if(index===tab) window.scrollTo({top:0,behavior:'smooth'})
-    else go(index)
+    if(index===tab){
+      window.scrollTo({top:0,behavior:'smooth'})
+      document.getElementById('app-main-content')?.scrollTo({top:0,behavior:'smooth'})
+    } else go(index)
   }
   function navigationItem(item:typeof PAGE_COPY[number], index:number) {
     const title = item[language]

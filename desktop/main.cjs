@@ -44,7 +44,7 @@ function applyTitleBarTheme(effective) {
   if (!view || view.isDestroyed()) return
   const dark = resolveIsDark(effective)
   try {
-    view.setBackgroundColor(dark ? '#0A0A0A' : '#FAFAFA')
+    view.setBackgroundColor(dark ? '#000000' : '#F5F5F7')
     view.setTitleBarOverlay({
       color: '#00000000',
       symbolColor: dark ? '#e9edef' : '#111b21',
@@ -75,7 +75,7 @@ async function start() {
     minHeight: 540,
     center: true,
     autoHideMenuBar: true,
-    backgroundColor: initialDark ? '#0A0A0A' : '#FAFAFA',
+    backgroundColor: initialDark ? '#000000' : '#F5F5F7',
     titleBarStyle: 'hidden',
     titleBarOverlay: {
       color: '#00000000',

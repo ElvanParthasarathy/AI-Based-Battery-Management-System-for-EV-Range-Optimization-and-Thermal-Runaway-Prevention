@@ -846,7 +846,7 @@ function App(){
  const browserLabRef=useRef<BrowserLab|null>(null)
  const {tab,go}=useLabPages()
  const [insights,showInsights]=useState(false)
- const openAI=()=>{showInsights(true);go(2);window.scrollTo({top:0})}
+ const openAI=()=>{showInsights(true);go(2);window.scrollTo({top:0});document.getElementById('app-main-content')?.scrollTo({top:0})}
  useEffect(()=>{if(tab!==2)showInsights(false)},[tab])
  const [language,setLanguage]=useState<Language>(()=>localStorage.getItem('lab-language')==='ta'?'ta':'en')
  const [part,choose]=useState('esp'),[{net,row},selectPin]=useState({net:'',row:-1}),[dialog,show]=useState(''),[initial,setInitial]=useState(80)
