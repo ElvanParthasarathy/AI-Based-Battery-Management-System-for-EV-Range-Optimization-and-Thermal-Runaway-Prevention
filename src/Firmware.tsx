@@ -95,7 +95,7 @@ export function Firmware({s,go,act,download}:{s:{port:string,source:string,link:
       <button className="icon" disabled={busy} onClick={scan} aria-label="Refresh USB ports"><RefreshCw/></button></div>
       {s.port?<button disabled={busy} onClick={()=>act('disconnect',s.port)}>Disconnect {s.port}</button>:
       <button disabled={!uploadReady} onClick={()=>run('upload')}><Upload/>Upload{selected?' to '+selected.port:''}</button>}
-      {status?.uploaded&&<button className="primary" disabled={busy} onClick={()=>go(0)}>Monitor on Bench <ArrowRight/></button>}
+      {status?.uploaded&&<button className="primary" disabled={busy} onClick={async()=>{if(s.source==='hardware'||await act('source','hardware'))go(0)}}>Open Hardware on Bench <ArrowRight/></button>}
     </>}
     <p>{message}</p>
    </section>

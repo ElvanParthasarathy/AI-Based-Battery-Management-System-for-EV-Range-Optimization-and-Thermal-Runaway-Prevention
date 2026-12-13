@@ -119,3 +119,30 @@ test('tool installation rejects an unexpected archive before extracting or execu
  await assert.rejects(tools.install(()=>{}),/verification/)
  assert.equal(calls.length,1)
 })
+
+test('desktop restores the circuit, check result and sketch across ports and excludes other origins',async t=>{
+ const folder=await mkdtemp(path(tmpdir(),'bms-workspace-'))
+ t.after(()=>rm(folder,{recursive:true,force:true}))
+ async function launch(port){
+   const home='http://127.0.0.1:'+port+'/'
+   const mainFrame={url:home+'lab'}
+   const webContents={mainFrame,send:()=>assert.fail('storage failed')}
+   const events={}
+   const ipcMain={on:(key,fn)=>events[key]=fn,handle:()=>{}}
+   await boardTools.bindBoardTools({ipcMain,view:{webContents,on:()=>{}},home,uiUrl:home,folder})
+   const event={sender:webContents,senderFrame:mainFrame}
+   return {load:()=>{events['board:load'](event);return event.returnValue},
+    save:(k,v)=>events['board:save'](event,k,v),mainFrame}
+ }
+ const first=await launch(11111)
+ const saved={'bms-assembly-v1':JSON.stringify(complete()),'bms-sketch-1':sketch+' // draft','bms-check':'passed'}
+ for(const [key,value] of Object.entries(saved))first.save(key,value)
+ first.save('unrelated','ignored')
+ first.mainFrame.url='https://example.invalid/'
+ first.save('bms-check',null)
+ assert.deepEqual(first.load(),{})
+ const second=await launch(22222)
+ assert.deepEqual(second.load(),saved)
+ second.save('bms-sketch-1',null)
+ assert.equal((await launch(33333)).load()['bms-sketch-1'],undefined)
+})

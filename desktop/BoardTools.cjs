@@ -6,7 +6,7 @@ const {spawn}=require('node:child_process')
 const target='esp32:esp32:esp32'
 const core='esp32:esp32@2.0.17'
 const index='https://espressif.github.io/arduino-esp32/package_esp32_index.json'
-const libs=['OneWire@2.3.8','DallasTemperature@3.11.0','Adafruit BusIO@1.17.2','Adafruit GFX Library@1.12.1','Adafruit SSD1306@2.5.15']
+const libs=['OneWire@2.3.8','DallasTemperature@3.9.0','Adafruit BusIO@1.17.2','Adafruit GFX Library@1.12.1','Adafruit SSD1306@2.5.15']
 const cliURL='https://github.com/arduino/arduino-cli/releases/download/v1.5.1/arduino-cli_1.5.1_Windows_64bit.zip'
 const sha='fabe42e0eb04d00e776a66178299ff95a46c623dbc260f997e58fd514853dd40'
 const hash=data=>createHash('sha256').update(data).digest('hex')
