@@ -144,9 +144,14 @@ async function start() {
     })
   }
 
+  let savedTarget = 'qemu'
+  try {
+    const snap = JSON.parse(fs.readFileSync(join(folder, 'studio.json'), 'utf8'))
+    if (snap && snap['bms-hw-target'] === 'usb') savedTarget = 'hardware'
+  } catch {}
   const token = randomBytes(32).toString('hex')
   const args = ['-E', '-s', '-B', '-u', join(backend, 'server.py'), '--port', '0',
-    '--desktop-data', app.getPath('userData')]
+    '--desktop-data', app.getPath('userData'), '--default-source', savedTarget]
   if (smoke) args.push('--demo')
   child = spawn(python, args, {
     cwd: backend,
@@ -257,7 +262,7 @@ async function start() {
     const status = await view.webContents.executeJavaScript("fetch('/api/project-check').then(r=>r.json())")
     const page = await view.webContents.executeJavaScript(`(async()=>{
       for(let n=0;n<80;n++){
-        if(document.querySelector('.source-switch')&&document.querySelector('#arm')&&document.querySelector('.electron-topbar')&&window.bmsDesktop&&(isDev||window.bmsUpdates))return true
+        if(document.querySelector('.hw-target-switch')&&document.querySelector('.electron-topbar')&&window.bmsDesktop&&(isDev||window.bmsUpdates))return true
         await new Promise(r=>setTimeout(r,100))
       }
       return false

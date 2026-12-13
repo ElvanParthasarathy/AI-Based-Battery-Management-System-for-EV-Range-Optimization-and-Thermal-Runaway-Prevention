@@ -4,12 +4,11 @@
 
 **AI-Based Battery Management System for EV Range Optimization and Thermal Runaway Prevention**
 
-[![Live Simulation](https://img.shields.io/badge/Live_Web_Sim-Vercel-0fa47d?style=for-the-badge)](https://finalyearproject-alpha-three.vercel.app/)
-[![Windows App](https://img.shields.io/badge/Windows_x64-Installer-1f6feb?style=for-the-badge)](https://github.com/ElvanParthasarathy/AI-Based-Battery-Management-System-for-EV-Range-Optimization-and-Thermal-Runaway-Prevention/releases/latest)
+[![Windows App](https://img.shields.io/badge/Windows_x64-Electron_App-1f6feb?style=for-the-badge)](https://github.com/ElvanParthasarathy/AI-Based-Battery-Management-System-for-EV-Range-Optimization-and-Thermal-Runaway-Prevention/releases/latest)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10+-3776ab?style=for-the-badge&logo=python&logoColor=white)](server.py)
 [![ESP32 30-Pin](https://img.shields.io/badge/Hardware-ESP32_30--Pin-e7352c?style=for-the-badge&logo=espressif&logoColor=white)](firmware/BMS_Monitor/BMS_Monitor.ino)
 
-*Interactive battery telemetry simulator, ECO load-reduction range planner, 30-pin wiring diagnostics, synthesized bench audio, 100-tree Thermal AI advisory, and read-only USB ESP32 hardware monitor.*
+*Windows Electron BMS workbench combining Virtual ESP32 firmware emulation (Espressif QEMU 9.2.2), ECO load-reduction range planning, 30-pin wiring diagnostics, synthesized bench audio, 100-tree Thermal AI advisory, and read-only USB ESP32 hardware monitoring.*
 
 <br/>
 
@@ -106,7 +105,7 @@ flowchart LR
 
 ## Core Capabilities
 
-- **1S Physics & Fault Simulator ([`simulator.py`](simulator.py) & [`src/browserLab.ts`](src/browserLab.ts)):** Simulates a 1S 2.5 Ah cell at 1 s steps (default `80%` SoC, `0.11 Ω` cell impedance, `0.100 Ω` shunt drop) across **Normal**, **ECO**, **Heat rise**, **Overcurrent**, **Low voltage**, **High voltage**, **Motor overload**, **Probe loss**, and **Virtual USB disconnect**.
+- **Virtual Sensor Physics & AI Training Engine ([`simulator.py`](simulator.py) & [`src/forest.ts`](src/forest.ts)):** Simulates a 1S 2.5 Ah cell at 1 s steps (default `80%` SoC, `0.11 Ω` cell impedance, `0.100 Ω` shunt drop) to feed virtual sensors attached to QEMU's UART1 HAL bridge (`qemu_bridge.py`) and generate labeled runaway trajectories for the Thermal AI model.
 - **Shared 100-Tree Random Forest ([`advisory.py`](advisory.py) & [`src/forestData.json`](src/forestData.json)):** Uses `[V, A, cell_C, ambient_C, delta_C, slope_C_s, W]`. Trained on 80 synthetic runs (`1,120` samples) and evaluated on 20 separate holdout runs (`280` samples: **138/140** detections, **98.6% Recall**, **99.3% Precision**, **98.9% F1**, **1** false alert vs **127/140** for `Slope > 0.15 °C/s`). Identical ensemble logic runs in Python and browser TypeScript.
 - **Synthesized Bench Audio ([`src/sound.ts`](src/sound.ts)):** Web Audio DC geared-motor hum (pitch/gain scaled by active motors, load %, and speed), ~2 Hz fault piezo buzzer pulse (when the `alarm` net is connected), tactile switch clicks, and mute toggle.
 - **EV Range & Energy Comparison:** Compares measured Normal vs ECO wattage and projects remaining pack SoC onto editable EV pack/trip settings (`40 kWh`, `160 Wh/km` vs `130 Wh/km`, `220 km` trip).
@@ -117,29 +116,23 @@ flowchart LR
 
 ## Ways to Run & Install
 
-### 1. Online Web Simulation (Zero Install)
-Open the **[Hosted Simulation](https://finalyearproject-alpha-three.vercel.app/)** to run the physics engine, Thermal AI, EV range planner, and Pin Guide directly in your browser. Selecting **Hardware** online offers the Windows installer download without interrupting your active simulation.
-
-### 2. Windows Desktop App (Recommended for Hardware Mode)
+### 1. Windows Desktop App (Primary Distribution)
 1. Download **`BMS-Lab-Setup-x64.exe`** from [GitHub Releases](https://github.com/ElvanParthasarathy/AI-Based-Battery-Management-System-for-EV-Range-Optimization-and-Thermal-Runaway-Prevention/releases/latest).
 2. Run the Inno Setup installer—it bundles Electron and a private Python 3.11 runtime (zero Python or Node setup required).
 3. Launch **ESP32 BMS Lab**; built-in release checks keep your desktop install updated automatically.
 
-### 3. Local Python Server (From Source)
+### 2. Local Python Server (From Source)
 Requires **Python 3.10+** (Node is optional because [`dist/`](dist/) is prebuilt):
 
 ```bash
-# Windows one-click launcher
-Start-BMS.bat
-
-# Or launch directly
-python server.py --open
+# Launch directly in Virtual ESP32 mode
+python server.py --default-source qemu --open
 
 # Temporary in-memory demo (leaves data/bms.sqlite3 untouched)
-python server.py --demo --port 8766
+python server.py --default-source qemu --demo --port 8766
 ```
 
-### 4. Dev Electron Workspace (Live Vite HMR + Local Python)
+### 3. Dev Electron Workspace (Live Vite HMR + Local Python)
 Run an isolated Dev window (**ESP32 BMS Lab Dev**) wired to your workspace source without touching the main installed app:
 
 ```bash
@@ -157,20 +150,19 @@ python desktop/package.py ..\electron-clean --out release\dev-build --iscc "<pat
 
 ## Build and test before the board arrives
 
-[![Virtual ESP32 running in ECO with all six simulated checks passing](docs/VirtualLab.png)](https://finalyearproject-alpha-three.vercel.app/lab)
+<img src="docs/VirtualLab.png" alt="Virtual ESP32 running in ECO with all six simulated checks passing" width="96%" />
 
-- [Build](https://finalyearproject-alpha-three.vercel.app/lab) opens a completed example. Choose **Build from scratch** for eight guided stages, 14 draggable parts and 41 connections. Tap a part and select terminals to wire it yourself. The breadboard models logical signals, not the electrical properties of every hole.
-- **Run six checks** runs the supplied sketch against virtual peripherals. **Preview USB monitor** keeps the outputs disabled. **Try virtual motors** exercises the load logic in a separate virtual configuration. The interactive bench and EV planner remain independent reference simulations.
-- [Studio](https://finalyearproject-alpha-three.vercel.app/studio) lets you inspect, edit and save the sketch. The virtual runtime uses a WebAssembly build of the bundled sketch, with emulated Arduino timing, GPIO, INA219 registers and temperature probes. It does not execute arbitrary editor changes or emulate the ESP32 CPU, RF stack or analog component failures.
-- In **Analysis → Thermal AI**, generate and export 100 fictional runs, train a practice model and compare confusion counts with the slope rule. Practice models never replace the model used for monitoring.
-- [Guide](https://finalyearproject-alpha-three.vercel.app/guide) walks through the process. Keep physical cells disconnected. No device validation is claimed.
+- **Build** opens a completed example. Choose **Build from scratch** for eight guided stages, 14 draggable parts and 41 connections. Tap a part and select terminals to wire it yourself. Disconnecting virtual wires updates active `Virtual ESP32` sensor telemetry.
+- **Run six checks** tests the bundled sketch against virtual peripherals. **Preview USB monitor** keeps the outputs disabled. **Try virtual motors** exercises the load logic cleanly.
+- **Studio** lets you inspect, edit, import/export `.ino` files, compile with Arduino CLI, and flash either **Virtual ESP32 (QEMU)** or **USB ESP32** with real flashing percentage progress and live terminal output.
+- In **Analysis → Thermal AI**, generate and export 100 labeled runs from `simulator.py`, train a practice Random Forest model, and compare confusion counts with the slope rule. Practice models never replace the monitor model.
+- **Guide** walks beginners step-by-step through both **Virtual ESP32** (12 steps) and **Physical ESP32** (10 steps). Keep physical lithium cells disconnected.
 
-## Three Operating Modes
+## Two Operating Modes
 
 | Mode | Where It Runs | Firmware & Telemetry | Purpose |
 | :--- | :--- | :--- | :--- |
-| **Simulation** | Browser, Vercel, Mobile, Windows App | Lightweight 1S physics + WASM virtual checks | Fast classroom exploration, ECO comparison, fault injection |
-| **Virtual ESP32 (QEMU)** | Windows Desktop App | Real `esp32:esp32:esp32` binaries compiled by Arduino CLI, flashed to 4 MB virtual SPI flash via `esptool 5.7.0`, executed in Espressif QEMU 9.2.2 | Compile, flash, verify byte-for-byte, boot, and monitor real Xtensa firmware with either **Virtual circuit** (UART1 sensor bridge synced with Build/Pins) or **Production bare** (unmodified `BMS_Monitor.ino`) |
+| **Virtual ESP32 (QEMU)** | Windows Desktop App | Real `esp32:esp32:esp32` binaries compiled by Arduino CLI, flashed to 4 MB virtual SPI flash via `esptool 5.7.0`, executed in Espressif QEMU 9.2.2 | Default mode: compile, flash, verify byte-for-byte, boot, and monitor real Xtensa firmware with either **Virtual circuit** (UART1 sensor bridge synced with Build/Pins) or **Production bare** (unmodified `BMS_Monitor.ino`) |
 | **USB ESP32** | Windows Desktop App & Local Python Server | Real classic 30-pin CP2102 ESP32 over USB (`115200` baud) | Read-only monitoring (`BENCH_OUTPUTS 0`), chip verification, explicit upload confirmation, independent SQLite runs |
 
 ### Virtual ESP32 (QEMU) Provisioning & Limitations
@@ -228,7 +220,7 @@ ESP32-BMS-Lab/
 # Run Python backend, simulator, serial parser, lifecycle, advisory & QEMU bridge tests (32 tests)
 python -B -m unittest discover -s tests -v
 
-# Test the virtual sketch, wiring, practice model, desktop storage, upload checks, QemuManager & updates (19 tests)
+# Test the virtual sketch, wiring, practice model, desktop storage, upload checks, QemuManager, progress parser & updates (20 tests)
 node --test tests/updater.test.cjs tests/studio.test.mjs tests/qemu_manager.test.mjs
 
 # Strict TypeScript check & production frontend bundle

@@ -43,10 +43,16 @@ export type QemuDeviceInfo = {
   flashedAt?: string
   running?: boolean
 }
+export type BoardProgress = {
+  percent: number | null
+  phase?: string
+  label?: string
+} | null
 export type BoardStatus = {
   busy: boolean
   tools: boolean
   stage: string
+  progress?: BoardProgress
   compiled: string
   compiledVirtual?: string
   compiledProfile?: string
@@ -64,11 +70,99 @@ declare global {
   interface Window {
     bmsBoard?: {
       status(): Promise<BoardStatus>
+      onStatus?: (callback: (status: BoardStatus) => void) => () => void
       run: (action: string, s?: string, port?: string, options?: Record<string, any>) => Promise<BoardStatus>
       importIno?: () => Promise<{ name: string; content: string } | null>
       exportIno?: (source: string, name?: string) => Promise<boolean>
     }
   }
+}
+
+export function FlashTerminal({
+  status,
+  busy,
+  error,
+  compact = false,
+  showTerminal = true
+}: {
+  status?: BoardStatus | null
+  busy: boolean
+  error?: string
+  compact?: boolean
+  showTerminal?: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const termRef = useRef<HTMLPreElement>(null)
+  const logText = status?.log || ''
+  const lines = useMemo(
+    () =>
+      logText
+        .split('\n')
+        .map(l => l.trimEnd())
+        .filter(Boolean),
+    [logText]
+  )
+  const latestLine = lines.length ? lines[lines.length - 1] : ''
+  const pct = typeof status?.progress?.percent === 'number' ? Math.max(0, Math.min(100, status.progress.percent)) : null
+  const errMsg = error || status?.error || ''
+  const show = busy || Boolean(errMsg) || (showTerminal && Boolean(logText))
+
+  useEffect(() => {
+    if (busy || errMsg) setOpen(true)
+  }, [busy, errMsg])
+
+  useEffect(() => {
+    const el = termRef.current
+    if (!el || !open) return
+    el.scrollTop = el.scrollHeight
+  }, [logText, open])
+
+  if (!show) return null
+
+  const headline = status?.progress?.label || status?.stage || (busy ? 'Working…' : 'Ready')
+
+  return (
+    <div className={'flash-terminal-panel' + (compact ? ' compact' : '')}>
+      <div className="flash-progress-head">
+        <strong role="status" className="flash-stage-label">
+          {headline}
+        </strong>
+        {busy && (
+          <span className="flash-pct-pill">
+            {pct !== null ? `${pct}%` : 'Working…'}
+          </span>
+        )}
+      </div>
+      {busy &&
+        (pct !== null ? (
+          <progress value={pct} max={100} aria-label={`${headline} (${pct}%)`} />
+        ) : (
+          <progress aria-label={headline} />
+        ))}
+      {busy && latestLine && latestLine !== headline && (
+        <div className="flash-live-line" title={latestLine}>
+          <code>{latestLine}</code>
+        </div>
+      )}
+      {showTerminal && logText && (
+        <div className="bms-terminal-box">
+          <div className="bms-terminal-bar">
+            <span>
+              <Terminal /> Terminal output
+            </span>
+            <button type="button" className="bms-terminal-toggle" onClick={() => setOpen(v => !v)}>
+              {open ? 'Hide' : 'Show'}
+            </button>
+          </div>
+          {open && (
+            <pre ref={termRef} className="lab-log bms-terminal">
+              {logText.slice(-8000)}
+            </pre>
+          )}
+        </div>
+      )}
+    </div>
+  )
 }
 
 const readDraft = () => {
@@ -196,8 +290,7 @@ function Segmented({
 export function Firmware({
   s,
   go,
-  act,
-  download
+  act
 }: {
   s: {
     port: string
@@ -214,7 +307,6 @@ export function Firmware({
   }
   go: (i: number) => void
   act: (cmd: string, value?: any) => Promise<boolean>
-  download: () => void
 }) {
   const tool = window.bmsBoard
   const [status, set] = useState<BoardStatus>()
@@ -289,10 +381,14 @@ export function Firmware({
         })
     read()
     scan()
-    const tick = setInterval(read, 800)
+    const offStatus = tool.onStatus?.(q => {
+      if (live && q) set(q)
+    })
+    const tick = setInterval(read, 900)
     const usb = setInterval(scan, 2000)
     return () => {
       live = false
+      offStatus?.()
       clearInterval(tick)
       clearInterval(usb)
     }
@@ -875,10 +971,7 @@ export function Firmware({
                 : 'Prepare compiler & compile'}
             </button>
           ) : (
-            <button className="primary full" onClick={download}>
-              <Download />
-              Get Windows app
-            </button>
+            <p className="subtle">Compile and flash tools run inside the Windows ESP32 BMS Lab desktop app.</p>
           )}
 
           {tool && (
@@ -943,6 +1036,7 @@ export function Firmware({
               )}
             </>
           )}
+          {busy && <FlashTerminal status={status} busy={busy} compact showTerminal={false} />}
           <p>{compileHint}</p>
         </section>
 
@@ -955,8 +1049,7 @@ export function Firmware({
                 Tools & status
               </h2>
             </div>
-            <strong role="status">{status?.stage || 'Starting Studio…'}</strong>
-            {status?.busy && <progress aria-label="Studio task in progress" />}
+            <FlashTerminal status={status} busy={Boolean(status?.busy || waiting)} error={status?.error} />
             {status?.error && (
               <div className="notice amber" role="alert">
                 <AlertTriangle />
@@ -971,12 +1064,6 @@ export function Firmware({
                   )}
                 </div>
               </div>
-            )}
-            {status?.log && (
-              <details open={!!status.busy}>
-                <summary>Build & flash output</summary>
-                <pre className="lab-log">{status.log.slice(-4000)}</pre>
-              </details>
             )}
             <details>
               <summary>Toolchain & repair</summary>

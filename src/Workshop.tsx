@@ -34,7 +34,7 @@ import {
   VirtualBoard,
   wires
 } from './virtual.js'
-import { adviseForest } from './browserLab'
+import { adviseForest } from './forest'
 import drawCircuit from '../circuit.js'
 import { Picker } from './Picker'
 import { bindChoiceMotion } from './studio/choice-motion.js'

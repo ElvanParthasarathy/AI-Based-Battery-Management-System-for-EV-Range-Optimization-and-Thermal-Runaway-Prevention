@@ -4,7 +4,7 @@ const fs = require('node:fs/promises')
 const fsSync = require('node:fs')
 const { createHash } = require('node:crypto')
 const { spawn } = require('node:child_process')
-const { QemuManager } = require('./QemuManager.cjs')
+const { QemuManager, createEsptoolProgressTracker } = require('./QemuManager.cjs')
 
 const target = 'esp32:esp32:esp32'
 const core = 'esp32:esp32@2.0.17'
@@ -28,7 +28,7 @@ function processRun(exe, args, log, timeout = 1200000) {
     let tail = ''
     for (const stream of [child.stdout, child.stderr]) {
       stream.on('data', chunk => {
-        const text = chunk.toString().replace(/\x1b\[[0-9;]*m/g, '')
+        const text = chunk.toString().replace(/\x1b\[[0-9;]*m/g, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n')
         tail = (tail + text).slice(-12000)
         log(text)
       })
@@ -230,7 +230,7 @@ class Tools {
     return build
   }
 
-  async upload(source, port, inspect, confirm) {
+  async upload(source, port, inspect, confirm, progress = () => {}) {
     if (!this.build || this.build.source !== source) throw Error('The sketch changed. Compile this version first.')
     if (!/^#define\s+BENCH_OUTPUTS\s+0\s*$/m.test(source)) throw Error('Restore the monitor-only sketch before uploading.')
     const verify = async () => {
@@ -249,7 +249,23 @@ class Tools {
       throw Error('Expected a classic ESP32. No firmware was written.')
     }
     await verify()
-    await this.cli(['upload', '-p', port, '--fqbn', target, '--input-dir', this.output, this.sketch])
+    const regions = []
+    for (const [offset, file] of Object.entries(this.regionPaths(this.output))) {
+      try {
+        const st = await fs.stat(file)
+        regions.push({ offset: Number(offset), name: file.split(/[\\/]/).pop(), size: st.size })
+      } catch {}
+    }
+    const trackUpload = createEsptoolProgressTracker(regions, progress)
+    progress({ percent: 0, phase: 'flashing', label: 'Uploading via USB serial (' + port + ')' })
+    await this.run(
+      this.exe,
+      ['upload', '-p', port, '--fqbn', target, '--input-dir', this.output, this.sketch, '--config-file', this.config, '--no-color'],
+      chunk => {
+        this.log(chunk)
+        trackUpload(chunk)
+      }
+    )
     return true
   }
 }
@@ -286,6 +302,7 @@ async function bindBoardTools({
   let state = {
     busy: false,
     stage: 'Ready to prepare',
+    progress: null,
     tools: false,
     compiled: '',
     compiledVirtual: '',
@@ -296,8 +313,32 @@ async function bindBoardTools({
     target: 'virtual',
     qemu: { runtime: { available: false }, device: { flashed: false, running: false } }
   }
+  let pushTimer = null
+  const pushNow = () => {
+    if (pushTimer) {
+      clearTimeout(pushTimer)
+      pushTimer = null
+    }
+    try {
+      if (view && !view.isDestroyed?.() && view.webContents?.send) {
+        view.webContents.send('board:status-changed', { ...state })
+      }
+    } catch {}
+  }
+  const emitState = (immediate = false) => {
+    if (immediate) return pushNow()
+    if (pushTimer) return
+    pushTimer = setTimeout(pushNow, 65)
+    pushTimer.unref?.()
+  }
   const appendLog = s => {
-    state.log = (state.log + s).slice(-16000)
+    const clean = String(s).replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+    state.log = (state.log + clean).slice(-16000)
+    emitState(false)
+  }
+  const setProgress = next => {
+    state.progress = next
+    emitState(true)
   }
   const tools = new Tools(join(folder, 'tools'), { request, log: appendLog })
   const qemu = new QemuManager({
@@ -359,6 +400,7 @@ async function bindBoardTools({
   const stage = text => {
     state.stage = text
     appendLog('\n' + text + '\n')
+    emitState(true)
   }
   const ask = async (message, detail, accept) => {
     if (!dialog) return false
@@ -450,7 +492,7 @@ async function bindBoardTools({
       'Install Virtual ESP32'
     )
     if (!ok) return null
-    return qemu.installRuntime(stage)
+    return qemu.installRuntime(stage, setProgress)
   }
 
   const stopQemuAndDisconnect = async () => {
@@ -558,7 +600,8 @@ async function bindBoardTools({
       return state
     }
     if (state.busy) return null
-    state = { ...state, busy: true, log: '', error: '', uploaded: '' }
+    state = { ...state, busy: true, progress: null, log: '', error: '', uploaded: '' }
+    emitState(true)
     try {
       state.tools = await tools.available()
       const profile = options?.profile === 'production' ? 'production' : 'virtual'
@@ -567,15 +610,21 @@ async function bindBoardTools({
         if (!state.tools) throw Error('Prepare the tools and compile first.')
         await stopQemuAndDisconnect()
         stage('Check the selected USB board')
-        const ok = await tools.upload(source, port, inspect, async p => {
-          const yes = await ask(
-            'Replace the firmware on ' + p + '?',
-            'This resets the physical board and overwrites its current program. Use only your bare classic ESP32, USB only. Disconnect the cell, motor driver and all modules. Keep the cable connected until verification finishes. Upload only code you trust.',
-            'Upload to ' + p
-          )
-          if (yes) stage('Identifying the chip and uploading')
-          return yes
-        })
+        const ok = await tools.upload(
+          source,
+          port,
+          inspect,
+          async p => {
+            const yes = await ask(
+              'Replace the firmware on ' + p + '?',
+              'This resets the physical board and overwrites its current program. Use only your bare classic ESP32, USB only. Disconnect the cell, motor driver and all modules. Keep the cable connected until verification finishes. Upload only code you trust.',
+              'Upload to ' + p
+            )
+            if (yes) stage('Identifying the chip and uploading')
+            return yes
+          },
+          setProgress
+        )
         state.uploaded = ok ? port : ''
         stage(ok ? 'Upload verified on ' + port : 'Upload cancelled')
       } else if (action === 'compile' || action === 'repair') {
@@ -655,7 +704,8 @@ async function bindBoardTools({
           profile,
           sketchHash: build.sketchHash,
           label: profile === 'virtual' ? 'Virtual sensor circuit' : 'Production firmware (bare)',
-          stage
+          stage,
+          progress: setProgress
         })
         if (options?.autoStart !== false && dev.flashed) {
           const info = await qemu.start({ stage })
@@ -690,7 +740,8 @@ async function bindBoardTools({
           profile,
           sketchHash: build.sketchHash,
           label: profile === 'virtual' ? 'Bundled virtual sensor circuit' : 'Bundled monitor (bare)',
-          stage
+          stage,
+          progress: setProgress
         })
         const info = await qemu.start({ stage })
         await connectQemuToBackend(info, options)
@@ -749,7 +800,9 @@ async function bindBoardTools({
       stage('Needs attention')
     } finally {
       state.busy = false
+      state.progress = null
       await refreshQemuState().catch(() => {})
+      emitState(true)
     }
     return state
   })

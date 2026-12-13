@@ -9,7 +9,7 @@ import qemuMod from '../desktop/QemuManager.cjs'
 import updaterMod from '../desktop/UpdateManager.cjs'
 
 const { Tools, validateSketchSource, transformForVirtualQemu } = boardTools
-const { QemuManager, QEMU_EXE_SHA, ESPTOOL_EXE_SHA, FLASH_SIZE, freeLoopbackPort } = qemuMod
+const { QemuManager, QEMU_EXE_SHA, ESPTOOL_EXE_SHA, FLASH_SIZE, freeLoopbackPort, createEsptoolProgressTracker } = qemuMod
 const { createUpdater } = updaterMod
 
 const sketchPromise = readFile('firmware/BMS_Monitor/BMS_Monitor.ino', 'utf8')
@@ -125,4 +125,23 @@ test('UpdateManager never checks or installs while firmware upload is busy', asy
   busy = false
   await mgr.check(true)
   assert.equal(calls, 1)
+})
+
+test('createEsptoolProgressTracker parses esptool percentages accurately across flash regions', () => {
+  const events = []
+  const track = createEsptoolProgressTracker(
+    [
+      { offset: 0x1000, name: 'BMS_Monitor.ino.bootloader.bin', size: 20000 },
+      { offset: 0x10000, name: 'BMS_Monitor.ino.bin', size: 300000 }
+    ],
+    p => events.push(p)
+  )
+  track('Writing at 0x00001000... (100 %)\r')
+  track('Writing at 0x00010000... (50 %)\nWriting at 0x00034000... (100 %)\n')
+  assert.equal(events.length, 3)
+  assert.equal(events[0].percent, 6)
+  assert.match(events[0].label, /bootloader\.bin · 100%/)
+  assert.equal(events[1].percent, 53)
+  assert.match(events[1].label, /BMS_Monitor\.ino\.bin · 50%/)
+  assert.equal(events[2].percent, 99)
 })

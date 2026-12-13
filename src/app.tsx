@@ -1,7 +1,7 @@
 import React,{useState,useEffect,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Zap,Activity,Cpu,History,Play,Pause,RotateCcw,Power,Plug,PlugZap,
-  BatteryMedium,Thermometer,Wind,Monitor,Usb,ChevronDown,ChevronRight,ChevronLeft,Plus,Minus,Maximize2,
+  BatteryMedium,Thermometer,Wind,Usb,ChevronDown,ChevronRight,ChevronLeft,Plus,Minus,Maximize2,
   SlidersHorizontal,ShieldAlert,AlertTriangle,Info,Download,X,RefreshCw,MoveRight,Square,Leaf,
   FlaskConical,ChartSpline,Printer,Unplug,Cable,BrainCircuit,Car,Layers,MousePointer2,SkipForward,
   Database,CheckCircle,Mail,Briefcase,Code2,MapPin,Bug,Lock,ShieldCheck,ExternalLink,Volume2,VolumeX} from 'lucide-react'
@@ -11,12 +11,11 @@ import PARTS from '../connections.js'
 import drawCircuit from '../circuit.js'
 import {bindChoiceMotion} from './studio/choice-motion.js'
 import {StudioShell,useLabPages} from './StudioShell'
-import {BrowserLab} from './browserLab'
 import {BenchSound} from './sound'
 import {ABOUT_SUITE_TEXT,APP_TEXT,CASES_TEXT,SHELL_TEXT,SIGNAL_LABELS,WIRE_NAMES,translateBackendText} from './i18n'
 import './style.css'
 import {LabTabs,Workshop,Guide} from './Workshop'
-import {Firmware} from './Firmware'
+import {Firmware,FlashTerminal} from './Firmware'
 import {Training} from './Training'
 const developerAvatar = new URL('./studio/profile.png', import.meta.url).href
 const REPO_URL = 'https://github.com/ElvanParthasarathy/AI-Based-Battery-Management-System-for-EV-Range-Optimization-and-Thermal-Runaway-Prevention'
@@ -367,8 +366,9 @@ function VirtualHardware({s,act,go,reset,soundOn,onToggleSound}:{s:Lab,act:Comma
    let live=true
    const read=()=>tool.status().then((q:any)=>{if(live&&q)setStatus(q)}).catch(()=>{})
    read()
+   const offStatus=tool.onStatus?.((q:any)=>{if(live&&q)setStatus(q)})
    const timer=window.setInterval(read,900)
-   return ()=>{live=false;clearInterval(timer)}
+   return ()=>{live=false;offStatus?.();clearInterval(timer)}
  },[s.port,s.source])
 
  const rt=status?.qemu?.runtime
@@ -408,7 +408,7 @@ function VirtualHardware({s,act,go,reset,soundOn,onToggleSound}:{s:Lab,act:Comma
         <button disabled={busy} onClick={()=>runQemu('qemu:restart')}><RefreshCw/>Restart</button>
         <button disabled={busy} onClick={()=>runQemu('qemu:stop')}><Square/>Stop</button>
       </div>}
-     {status?.busy&&<progress aria-label={status.stage||'Virtual ESP32 busy'}/>}
+     <FlashTerminal status={status} busy={busy} error={err} compact />
      {(err||status?.error)&&<p className="warntext" role="alert">{err||status?.error}</p>}
      <button className="full" onClick={()=>go(6)}><Code2/>Open Firmware Studio<ChevronRight/></button>
      {running&&s.qemuProfile==='production'&&<>
@@ -590,20 +590,19 @@ const projectCopy={
   band:'Simulation limits',warn:'Limit B',stop:'Stop',weak:'Start a new run with more charge.'
  }
 }
-function ProjectCheck({browserLab}:{browserLab:BrowserLab|null}){
+function ProjectCheck(){
  const lang=useLang(),p=projectCopy[lang],t=APP_TEXT[lang]
  const [result,setResult]=useState<Check|null>(null),[pending,setPending]=useState(false),[failed,fail]=useState(false)
  async function run(){
    setPending(true);fail(false);setResult(null)
    try{
-     if(browserLab){setResult(browserLab.projectCheck());return}
      const response=await fetch('/api/project-check',{signal:AbortSignal.timeout(5000)})
      if(!response.ok)throw Error()
      setResult(await response.json())
    } catch{fail(true)} finally{setPending(false)}
  }
  return <section className="category-card static-card panel check-panel">
-   <div className="panelhead"><h2 className="cat-title"><FlaskConical/>{p.check}</h2><span className="status">{t.simulation}</span></div>
+   <div className="panelhead"><h2 className="cat-title"><FlaskConical/>{p.check}</h2><span className="status">Physics check</span></div>
    <p>{p.intro}</p>
    <button className="primary" disabled={pending} onClick={run}>{result?<RotateCcw/>:<Play/>}{pending?p.busy:result?p.again:p.run}</button>
    <div aria-live="polite">
@@ -737,19 +736,13 @@ function RunStatus({s,open}:{s:Lab,open:()=>void}){
 }
 
 
-function Archive({s,browserLab}:{s:Lab,browserLab:BrowserLab|null}){
+function Archive({s}:{s:Lab}){
  const lang=useLang(),t=APP_TEXT[lang]
  const [runs,setRuns]=useState<any[]>([]),[id,pick]=useState<number|null>(null),[run,load]=useState<any>(null)
- const [filter,setFilter]=useState<'all'|'synthetic'|'qemu'|'hardware'>('all')
+ const [filter,setFilter]=useState<'all'|'qemu'|'hardware'>('all')
  const [error,setError]=useState('')
  async function refresh(){
    try{
-     if(browserLab){
-       const all=browserLab.runs()
-       setError('');setRuns(all)
-       if(all.length&&!id)pick(all[0].id)
-       return
-     }
      const response=await fetch('/api/runs')
      if(!response.ok)throw Error()
      const all=await response.json()
@@ -758,45 +751,28 @@ function Archive({s,browserLab}:{s:Lab,browserLab:BrowserLab|null}){
    }
    catch{setError(t.errHistoryOpen)}
  }
- useEffect(()=>{refresh()},[s.id,browserLab])
+ useEffect(()=>{refresh()},[s.id])
  useEffect(()=>{if(!id)return;let live=true;load(null)
-   if(browserLab){
-     try{if(live){load(browserLab.runDetail(id));setError('')}}
-     catch{if(live)setError(t.errSessionUnavail)}
-     return ()=>{live=false}
-   }
    fetch('/api/run/'+id+'.json').then(r=>{if(!r.ok)throw Error();return r.json()})
      .then(r=>{if(live){load(r);setError('')}}).catch(()=>{if(live)setError(t.errSessionUnavail)})
    return ()=>{live=false}
- },[id,runs,browserLab])
- function downloadBlob(kind:'csv'|'json'){
-   if(!browserLab||!id)return
-   const url=URL.createObjectURL(browserLab.exportBlob(id,kind))
-   const link=document.createElement('a')
-   link.href=url
-   link.download=`BMS-run-${id}.${kind}`
-   document.body.appendChild(link)
-   link.click()
-   link.remove()
-   setTimeout(()=>URL.revokeObjectURL(url),1000)
- }
+ },[id,runs])
  const valid=run?.samples.filter((r:Sample)=>r.valid)||[]
  const peak=(key:'tc'|'i',f=1)=>valid.length?fmt(valid.reduce((v:number,r:Sample)=>Math.max(r[key],v),-Infinity)*f):'—'
  const shownRuns=filter==='all'?runs:runs.filter(r=>r.source===filter)
  return <div className="archive"><section className="category-card static-card panel runlist"><div className="panelhead"><h2 className="cat-title"><Database/>{t.savedRuns}</h2><button className="icon" title={t.refreshRuns} aria-label={t.refreshRuns} onClick={refresh}><RefreshCw/></button></div>
  <Choices label="Filter history by source" kind="archive-filter">
    <button aria-pressed={filter==='all'} onClick={()=>setFilter('all')}>All</button>
-   <button aria-pressed={filter==='synthetic'} onClick={()=>setFilter('synthetic')}>Sim</button>
-   <button aria-pressed={filter==='qemu'} onClick={()=>setFilter('qemu')}>QEMU</button>
-   <button aria-pressed={filter==='hardware'} onClick={()=>setFilter('hardware')}>USB</button>
+   <button aria-pressed={filter==='qemu'} onClick={()=>setFilter('qemu')}>Virtual ESP32</button>
+   <button aria-pressed={filter==='hardware'} onClick={()=>setFilter('hardware')}>USB ESP32</button>
  </Choices>
  <div className="runbuttons">{shownRuns.map(r=><button key={r.id} className={r.id===id?'chosen':''} onClick={()=>pick(r.id)}><strong>#{r.id} · {sourceLabel(r.source,t)}</strong><span>{date(r.started,lang)} · {t.framesCount(r.n)}</span></button>)}</div>
  </section>
  <div>{error&&<div className="notice amber">{error}</div>}{run&&<><div className="category-card static-card panel">
  <div className="panelhead"><h2 className="cat-title">{t.runNumber(id,sourceLabel(run.source,t))}</h2>
  <div className="row exports noPrint">
- <a className="button" href={browserLab?'#':'/api/run/'+id+'.csv'} download={browserLab?`BMS-run-${id}.csv`:true} onClick={e=>{if(browserLab){e.preventDefault();downloadBlob('csv')}}}><Download/>CSV</a>
- <a className="button" href={browserLab?'#':'/api/run/'+id+'.json'} download={browserLab?`BMS-run-${id}.json`:true} onClick={e=>{if(browserLab){e.preventDefault();downloadBlob('json')}}}>JSON</a>
+ <a className="button" href={'/api/run/'+id+'.csv'} download={true}><Download/>CSV</a>
+ <a className="button" href={'/api/run/'+id+'.json'} download={true}>JSON</a>
  <button className="primary" onClick={()=>window.print()}><Printer/>{t.printPdf}</button></div></div>
  <div className="inside">
  <p>{date(run.started,lang)} · {t.framesCount(run.samples.length)} · {t.invalidCount(run.samples.length-valid.length)} · {run.initial!=null?t.startChargePct(run.initial):t.initialChargeUnknown}</p>
@@ -852,10 +828,9 @@ function AppUpdates(){
     <RefreshCw/>{info.status==='ready'?'Restart & install':'Check for updates'}</button></div>
  </section>
 }
-function AboutSuite({supportsHardware,browserLab}:{supportsHardware:boolean,browserLab:BrowserLab|null}){
- const lang=useLang(),a=ABOUT_SUITE_TEXT[lang],sh=SHELL_TEXT[lang],t=APP_TEXT[lang]
+function AboutSuite({supportsHardware}:{supportsHardware:boolean}){
+ const lang=useLang(),a=ABOUT_SUITE_TEXT[lang],sh=SHELL_TEXT[lang]
  const [sub,setSub]=useState<'app'|'dev'|'brand'>('app')
- const isElectron=typeof window!=='undefined'&&Boolean(window.bmsDesktop?.isElectron)
  const [ver,setVer]=useState('')
  useEffect(()=>{
    window.bmsUpdates?.status().then(v=>{if(v?.installed)setVer('v'+v.installed)}).catch(()=>{})
@@ -888,12 +863,7 @@ function AboutSuite({supportsHardware,browserLab}:{supportsHardware:boolean,brow
     </div>
     <div className="stack">
      <AppUpdates/>
-     {!isElectron&&<section className="category-card static-card panel">
-      <div className="panelhead"><h2 className="cat-title"><Download/>{a.winAppTitle}</h2><span className="status">{supportsHardware?t.simulation:sh.badgeSimulation}</span></div>
-      <p>{a.winAppDesc}</p>
-      <a className="button primary full" href={REPO_URL+'/releases/latest'} target="_blank" rel="noopener noreferrer"><Download/>{a.winAppBtn}</a>
-     </section>}
-     <ProjectCheck browserLab={browserLab}/>
+     <ProjectCheck/>
     </div>
    </div>
   </div>}
@@ -942,15 +912,14 @@ function AboutSuite({supportsHardware,browserLab}:{supportsHardware:boolean,brow
 }
 function App(){
  const [s,set]=useState<Lab|null>(null)
- const [backend,setBackend]=useState<'probing'|'python'|'browser'>('probing')
- const browserLabRef=useRef<BrowserLab|null>(null)
+ const [backend,setBackend]=useState<'probing'|'python'|'unavailable'>('probing')
  const {tab,go}=useLabPages()
  const [insights,showInsights]=useState(false)
  const openAI=()=>{showInsights(true);go(2);window.scrollTo({top:0});document.getElementById('app-main-content')?.scrollTo({top:0})}
  useEffect(()=>{if(tab!==2)showInsights(false)},[tab])
  const language='en' as const
  const [part,choose]=useState('esp'),[{net,row},selectPin]=useState({net:'',row:-1}),[dialog,show]=useState(''),[initial,setInitial]=useState(80)
- const [hwTarget,setHwTarget]=useState<'virtual'|'usb'>(()=>localStorage.getItem('bms-hw-target')==='usb'||!(typeof window!=='undefined'&&(window as any).bmsBoard)?'usb':'virtual')
+ const [hwTarget,setHwTarget]=useState<'virtual'|'usb'>(()=>localStorage.getItem('bms-hw-target')==='usb'?'usb':'virtual')
  const [message,say]=useState(''),[lost,offline]=useState(false),[busy,wait]=useState(false)
  const soundRef=useRef<BenchSound|null>(null)
  if(!soundRef.current)soundRef.current=new BenchSound()
@@ -990,14 +959,8 @@ function App(){
        poll()
        timer=window.setInterval(poll,650)
      }else{
-       const lab=browserLabRef.current??(browserLabRef.current=new BrowserLab())
-       setBackend('browser')
-       set(lab.state())
-       offline(false)
-       timer=window.setInterval(()=>{
-         if(!alive)return
-         if(lab.step())set(lab.state())
-       },250)
+       setBackend('unavailable')
+       offline(true)
      }
    }
    init()
@@ -1068,16 +1031,12 @@ function App(){
    generation.current++
    wait(true)
    try{
-    if(browserLabRef.current){
-      const body=browserLabRef.current.action(cmd,value,s.id)
-      set(body);say('');return true
-    }
     const res=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json','X-BMS':'local'},body:JSON.stringify({cmd,value,id:s.id}),signal:AbortSignal.timeout(5000)})
     const body=await res.json()
     if(!res.ok){say(body.error?translateBackendText(body.error,language):t.unableAction);return false}
     set(body);say('');return true
-   }catch(err:any){
-    say(browserLabRef.current?(err?.message?translateBackendText(String(err.message),language):t.unableAction):t.connInterrupted)
+   }catch{
+    say(t.connInterrupted)
     return false
    }finally{generation.current++;wait(false)}
    })
@@ -1114,37 +1073,31 @@ function App(){
      void boardTool.run('target:set','','',{target:next}).catch(()=>{})
    }
  }
- const virtual=!!s&&sim(s),current=s?raw(s):null
+ const current=s?raw(s):null
  const notices=s&&<>
-   {(s.stale||!s.current?.valid||s.note)&&<div className="notice amber linknote" role="status"><AlertTriangle/>{translateBackendText(s.note,language)||(!s.stale?t.staleInvalidHidden(translateBackendText(s.current?.reason||'',language)):virtual?t.staleSimUsb:isQemu(s)?'Virtual ESP32 waiting for telemetry. No simulated fallback is shown.':t.staleHardware)}</div>}
+   {(s.stale||!s.current?.valid||s.note)&&<div className="notice amber linknote" role="status"><AlertTriangle/>{translateBackendText(s.note,language)||(!s.stale?t.staleInvalidHidden(translateBackendText(s.current?.reason||'',language)):isQemu(s)?'Virtual ESP32 waiting for telemetry. No simulated fallback is shown.':t.staleHardware)}</div>}
    {s.wires.length>0&&<div className="notice amber linknote"><Unplug/>{t.openWires}{s.wires.map(n=><button className="text" key={n} onClick={()=>openNet(n)}>{wireNames[n]}</button>)}<button className="text end" onClick={()=>act('restore')}>{t.restoreAll}</button></div>}
  </>
  const supportsHardware=backend==='python'
- const browserLab=backend==='browser'?browserLabRef.current:null
- const pendingVirtual=dialog==='hardware'?false:dialog==='synthetic'?true:virtual
- const source=<Choices label={t.dataSource} kind="source-switch">
-   <button aria-pressed={pendingVirtual} onClick={()=>{if(!virtual)show('synthetic')}}><Monitor/>{t.simulation}</button>
-   <button aria-pressed={!pendingVirtual} onClick={()=>{if(virtual)show(supportsHardware?'hardware':'download')}}><Usb/>{t.hardware}</button>
- </Choices>
  const hwTargetPicker=<Choices label={t.hardwareTarget} kind="hw-target-switch">
    <button aria-pressed={hwTarget==='virtual'} onClick={()=>void switchHwTarget('virtual')}><Cpu/>{t.virtualEsp32}</button>
    <button aria-pressed={hwTarget==='usb'} onClick={()=>void switchHwTarget('usb')}><Usb/>{t.usbEsp32}</button>
  </Choices>
 
  return <StudioShell tab={tab} go={go} description={sh.appTitle}
-   session={s?(supportsHardware?sh.localSession(s.id,s.source):sh.onlineSession(s.id)):sh.brand}>
+   session={s?sh.localSession(s.id,s.source):sh.brand}>
  {!s||lost?<div className="category-grid lab-grid"><section className="category-card static-card panel offline"><Plug/><h2>{lost?t.offlineTitle:t.startingTitle}</h2>
- {lost&&<p>{t.offlineBody}</p>}</section></div>:<>
+ {lost&&<><p>{t.offlineBody}</p><a className="button primary" href={REPO_URL+'/releases/latest'} target="_blank" rel="noopener noreferrer"><Download/>Download Windows app</a></>}</section></div>:<>
  {message&&<div className="toast" role="alert">{message}</div>}
  <div className="category-grid lab-grid">
  {(tab<2||tab>=5)&&<LabTabs go={go} tab={tab}/>}
   {tab<3&&<Stats s={s}/>}
   {tab===5&&<Workshop go={go} s={s} act={act}/>}
-  {tab===6&&<Firmware s={s} go={go} act={act} download={()=>show('download')}/>}
+  {tab===6&&<Firmware s={s} go={go} act={act}/>}
   {tab===7&&<Guide go={go} s={s}/>}
  {tab===2&&notices}
  {tab<2&&<><div className={tab===1?"workgrid pin-grid":"workgrid bench-grid"}><Circuit s={s} act={act} select={id=>openPart(id)} selected={tab===1?part:''} net={tab===1?net:''} inspect={openNet}/>
- <div className="side-panel">{tab===1?<Pins s={s} id={part} setPart={id=>openPart(id,'',false)} net={net} row={row} onSelect={trace} act={act}/>:<div className="control-col">{source}{!supportsHardware||virtual?<Control s={s} act={act} reset={()=>{setInitial(s.initial??80);show('new')}} soundOn={soundOn} onToggleSound={toggleSound}/>:<>{hwTargetPicker}{hwTarget==='virtual'?<VirtualHardware s={s} act={act} go={go} reset={()=>{setInitial(s.initial??80);show('new')}} soundOn={soundOn} onToggleSound={toggleSound}/>:<><button className="full" onClick={()=>go(6)}><Code2/>Set up or flash ESP32<ChevronRight/></button><Hardware s={s} act={act}/></>}</>}</div>}{notices}</div></div>
+ <div className="side-panel">{tab===1?<Pins s={s} id={part} setPart={id=>openPart(id,'',false)} net={net} row={row} onSelect={trace} act={act}/>:<div className="control-col">{hwTargetPicker}{hwTarget==='virtual'?<VirtualHardware s={s} act={act} go={go} reset={()=>{setInitial(s.initial??80);show('new')}} soundOn={soundOn} onToggleSound={toggleSound}/>:<><button className="full" onClick={()=>go(6)}><Code2/>Set up or flash ESP32<ChevronRight/></button><Hardware s={s} act={act}/></>}</div>}{notices}</div></div>
  {tab===0&&<div className="workgrid lower"><Chart rows={s.history} offline={s.stale}/>
  <div className="stack"><section className="category-card static-card panel advisory"><div className="between"><h2 className="cat-title"><BrainCircuit/>{t.thermalAdvisory}</h2><button className="text" onClick={openAI}>{aiText[language].title} <ChevronRight/></button></div>
  <strong>{previewOn(s)?risk(s.current,language):t.hwAiOff}</strong><p>{previewOn(s)?(current?.ai?t.aiVotesShort(current.ai.votes,s.report.origin==='research'):t.aiWaitSamples):t.aiExcluded}</p></section>
@@ -1156,24 +1109,14 @@ function App(){
     <button aria-pressed={!insights} onClick={()=>showInsights(false)}>{aiText[language].overview}</button>
     <button aria-pressed={insights} onClick={()=>showInsights(true)}>{aiText[language].title}</button>
    </Choices>{insights?<><Insights s={s} act={act}/><Training/></>:<RunStatus s={s} open={openAI}/>}</>}
- {tab===3&&<Archive s={s} browserLab={browserLab}/>}
- {tab===4&&<AboutSuite supportsHardware={supportsHardware} browserLab={browserLab}/>}
+ {tab===3&&<Archive s={s}/>}
+ {tab===4&&<AboutSuite supportsHardware={supportsHardware}/>}
  </div>
  {tab===1&&<PinBook/>}
  <dialog aria-labelledby="dialog-title" ref={modal} onCancel={()=>show('')}><button className="icon close" onClick={()=>show('')} aria-label={t.close}><X/></button>
- {dialog==='download'?<><h2 id="dialog-title">{aiText[language].download}</h2>
-  <p>{aiText[language].install}</p><p>{aiText[language].release}</p>
-  <a className="button full get-app" href="https://github.com/ElvanParthasarathy/AI-Based-Battery-Management-System-for-EV-Range-Optimization-and-Thermal-Runaway-Prevention/releases/latest" target="_blank" rel="noopener noreferrer"><Download/>{aiText[language].win}</a>
-  <button className="full" onClick={()=>show('')}>{aiText[language].back}</button></>:dialog==='new'?<><h2 id="dialog-title">{t.dialogNewTitle}</h2><p>{t.dialogNewDesc}</p>
+ {dialog==='new'?<><h2 id="dialog-title">{t.dialogNewTitle}</h2><p>{t.dialogNewDesc}</p>
  <label>{t.dialogInitialCharge}<input type="number" min="1" max="100" value={initial||''} onChange={e=>setInitial(asNum(e.target.value,0,100))}/></label>
- <button className="primary full" disabled={!initial||busy} onClick={async()=>{if(await act('reset',initial))show('')}}>{t.dialogNewBtn}</button></>:supportsHardware&&(dialog==='hardware'||dialog==='synthetic')?<>
- <h2 id="dialog-title">{t.dialogSwitchTitle(virtual)}</h2><p>{virtual?t.dialogSwitchToHw:t.dialogSwitchToSim}</p>
- <button className="primary full" disabled={busy} onClick={async()=>{
-   const boardTool=(window as any).bmsBoard
-   if(dialog==='synthetic'&&boardTool?.run) await boardTool.run('qemu:stop').catch(()=>{})
-   const nextSource=dialog==='hardware'?(hwTarget==='virtual'&&boardTool?'qemu':'hardware'):'synthetic'
-   if(await act('source',nextSource)){show('');go(0);trace('')}
- }}>{t.dialogSwitchBtn(virtual)}</button></>:null}
+ <button className="primary full" disabled={!initial||busy} onClick={async()=>{if(await act('reset',initial))show('')}}>{t.dialogNewBtn}</button></>:null}
  </dialog>
  </>}
  </StudioShell>

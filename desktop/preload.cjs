@@ -20,6 +20,11 @@ contextBridge.exposeInMainWorld('bmsDesktop', {
 
 contextBridge.exposeInMainWorld('bmsBoard', {
   status: () => ipcRenderer.invoke('board:status'),
+  onStatus: callback => {
+    const handler = (_event, status) => callback(status)
+    ipcRenderer.on('board:status-changed', handler)
+    return () => ipcRenderer.removeListener('board:status-changed', handler)
+  },
   run: (action, source = '', port = '', options = {}) => ipcRenderer.invoke('board:run', action, source, port, options),
   importIno: () => ipcRenderer.invoke('board:import-ino'),
   exportIno: (source, name = 'BMS_Monitor.ino') => ipcRenderer.invoke('board:export-ino', source, name)

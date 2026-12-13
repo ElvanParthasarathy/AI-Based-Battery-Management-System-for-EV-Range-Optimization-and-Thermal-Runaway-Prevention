@@ -74,6 +74,20 @@ html[data-theme=dark] .bms .tok-kw {color:#79c0ff}
 .bms .serial-tabs {width:min(100%,240px)}
 .bms .archive-filter {width:100%}
 .bms .workshop progress {width:100%;accent-color:var(--ink)}
+.bms progress {width:100%;height:7px;border-radius:99px;overflow:hidden;accent-color:var(--ink)}
+.bms .flash-terminal-panel {display:grid;gap:8px;min-width:0}
+.bms .flash-progress-head {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;min-width:0}
+.bms .flash-stage-label {font-size:.86rem;line-height:1.35;color:var(--ink);word-break:break-word;min-width:0;flex:1}
+.bms .flash-pct-pill {display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font:600 .78rem/1.3 'Elvan Sans',sans-serif;color:var(--ink);background:var(--board);border:1px solid var(--line);white-space:nowrap}
+.bms .flash-live-line {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.78rem;color:var(--muted)}
+.bms .flash-live-line code {font-family:Consolas,monospace;font-size:.76rem}
+.bms .bms-terminal-box {display:grid;gap:6px;min-width:0}
+.bms .bms-terminal-bar {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.bms .bms-terminal-bar>span {display:inline-flex;align-items:center;gap:6px;font-size:.82rem;font-weight:600;color:var(--muted)}
+.bms .bms-terminal-bar svg {width:14px;height:14px}
+.bms .bms-terminal-toggle {min-height:28px;padding:4px 12px;border-radius:999px;font-size:.78rem}
+.bms .lab-log.bms-terminal {padding:12px 14px;font-size:12px;line-height:1.5;max-height:240px}
+.bms .flash-terminal-panel.compact .lab-log.bms-terminal {max-height:180px}
 .bms .workshop .port {flex:1}
 .bms .workshop .pin-bank button {font-size:.85rem;padding-inline:12px}
 .bms .workshop .terminals button.between {justify-content:space-between}

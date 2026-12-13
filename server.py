@@ -72,6 +72,7 @@ def main():
     args.add_argument('--desktop-data',type=Path,help='Electron private data directory')
     args.add_argument('--port',type=int,default=8765)
     args.add_argument('--demo',action='store_true',help='Use an in-memory database.')
+    args.add_argument('--default-source',choices=['synthetic','qemu','hardware'],default='synthetic')
     opt=args.parse_args()
     if not (STATIC/'index.html').exists():raise SystemExit('Missing dist/index.html. Extract the entire package before starting.')
     url='http://127.0.0.1:'+str(opt.port)+'/'
@@ -98,6 +99,7 @@ def main():
         except (OSError,ValueError,TypeError,KeyError,OverflowError,RecursionError):
             print('Research model rejected. Synthetic model only.',file=sys.stderr)
     server.lab=Lab(':memory:' if opt.demo else folder/'bms.sqlite3',research)
+    if opt.default_source!='synthetic':server.lab.new_run(opt.default_source)
     if opt.desktop_data:
         def watch_parent():
             # EOF on exit or crash, including an interrupted installer upgrade.

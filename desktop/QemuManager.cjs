@@ -69,6 +69,43 @@ function waitForPort(port, proc, timeoutMs = 6000) {
   })
 }
 
+function createEsptoolProgressTracker(regions, progress = () => {}) {
+  const ordered = [...regions].sort((a, b) => a.offset - b.offset)
+  const totalBytes = ordered.reduce((sum, item) => sum + (item.size || item.buf?.length || 0), 0)
+  if (!ordered.length || totalBytes <= 0) return () => {}
+  let lineBuf = ''
+  let highestOverall = 0
+  return chunk => {
+    lineBuf += String(chunk).replace(/\r/g, '\n')
+    const parts = lineBuf.split('\n')
+    lineBuf = parts.pop() || ''
+    for (const line of parts) {
+      const m = /Writing at 0x([0-9a-fA-F]+)\.\.\.\s*\((\d+)\s*%\)/.exec(line)
+      if (!m) continue
+      const addr = Number.parseInt(m[1], 16)
+      const regionPct = Math.max(0, Math.min(100, Number.parseInt(m[2], 10)))
+      let idx = ordered.findIndex(item => {
+        const len = item.size || item.buf?.length || 0
+        return addr >= item.offset && addr < item.offset + len
+      })
+      if (idx < 0) idx = ordered.findIndex(item => item.offset === addr)
+      if (idx < 0) continue
+      let before = 0
+      for (let i = 0; i < idx; i++) {
+        before += ordered[i].size || ordered[i].buf?.length || 0
+      }
+      const curSize = ordered[idx].size || ordered[idx].buf?.length || 0
+      const overall = Math.min(99, Math.round(((before + (curSize * regionPct) / 100) / totalBytes) * 100))
+      if (overall >= highestOverall) highestOverall = overall
+      progress({
+        percent: highestOverall,
+        phase: 'flashing',
+        label: `Writing ${ordered[idx].name} · ${regionPct}% (${idx + 1}/${ordered.length})`
+      })
+    }
+  }
+}
+
 function runSubprocess(exe, args, cwd, log = () => {}, timeout = 140000) {
   return new Promise((resolveRun, reject) => {
     const child = spawn(exe, args, {
@@ -81,7 +118,7 @@ function runSubprocess(exe, args, cwd, log = () => {}, timeout = 140000) {
     let tail = ''
     for (const stream of [child.stdout, child.stderr]) {
       stream.on('data', chunk => {
-        const text = chunk.toString().replace(/\x1b\[[0-9;]*m/g, '')
+        const text = chunk.toString().replace(/\x1b\[[0-9;]*m/g, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n')
         tail = (tail + text).slice(-128000)
         log(text)
       })
@@ -221,18 +258,45 @@ class QemuManager {
     }
   }
 
-  async downloadVerified(url, expectedSha, destFile, stageLabel, stage) {
+  async downloadVerified(url, expectedSha, destFile, stageLabel, stage, progress = () => {}) {
     stage(stageLabel)
     const res = await this.request(url, { signal: AbortSignal.timeout(300000) })
     if (!res.ok) throw new Error(`Download failed (${res.status}) for ${url}`)
-    const buf = Buffer.from(await res.arrayBuffer())
+    const total = Number(res.headers?.get?.('content-length') || 0)
+    let buf
+    if (total > 0 && res.body && typeof res.body.getReader === 'function') {
+      const reader = res.body.getReader()
+      const chunks = []
+      let received = 0
+      let lastPct = -1
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (value && value.byteLength) {
+          chunks.push(Buffer.from(value))
+          received += value.byteLength
+          const pct = Math.min(100, Math.round((received / total) * 100))
+          if (pct !== lastPct) {
+            lastPct = pct
+            progress({
+              percent: pct,
+              phase: 'downloading',
+              label: `${stageLabel} · ${(received / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB`
+            })
+          }
+        }
+      }
+      buf = Buffer.concat(chunks)
+    } else {
+      buf = Buffer.from(await res.arrayBuffer())
+    }
     if (bufferSha256(buf) !== expectedSha) {
       throw new Error(`SHA256 verification failed for ${stageLabel}. Retry the download.`)
     }
     await fs.writeFile(destFile, buf)
   }
 
-  async installRuntime(stage = () => {}) {
+  async installRuntime(stage = () => {}, progress = () => {}) {
     await fs.mkdir(this.userDataDir, { recursive: true })
     const work = await fs.mkdtemp(join(this.userDataDir, 'qemu-setup-'))
     const tarExe = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe')
@@ -245,14 +309,16 @@ class QemuManager {
         QEMU_ARCHIVE_SHA,
         qemuArchive,
         'Downloading Espressif QEMU 9.2.2 for classic ESP32',
-        stage
+        stage,
+        progress
       )
       await this.downloadVerified(
         ESPTOOL_URL,
         ESPTOOL_ARCHIVE_SHA,
         esptoolArchive,
         'Downloading esptool 5.7.0 for QEMU socket flashing',
-        stage
+        stage,
+        progress
       )
 
       const qExtract = join(work, 'q-extract')
@@ -396,7 +462,7 @@ class QemuManager {
     return this.inspectDevice()
   }
 
-  async flashFirmware({ regions, profile, sketchHash, label, stage = () => {} }) {
+  async flashFirmware({ regions, profile, sketchHash, label, stage = () => {}, progress = () => {} }) {
     if (!['production', 'virtual'].includes(profile)) {
       throw new Error('Unknown virtual firmware profile.')
     }
@@ -452,6 +518,7 @@ class QemuManager {
       await waitForPort(port, dlProc, 6000)
 
       stage('Flashing 4 MB virtual SPI flash via esptool 5.7.0')
+      progress({ percent: 0, phase: 'flashing', label: `Connecting esptool 5.7.0 to 127.0.0.1:${port}` })
       const esptoolArgs = [
         '--chip', 'esp32',
         '--port', `socket://127.0.0.1:${port}`,
@@ -464,7 +531,17 @@ class QemuManager {
       for (const item of regionBuffers) {
         esptoolArgs.push('0x' + item.offset.toString(16), item.file)
       }
-      const uploadOut = await this.run(runtime.esptoolExe, esptoolArgs, this.deviceDir, this.log, 150000)
+      const trackFlash = createEsptoolProgressTracker(regionBuffers, progress)
+      const uploadOut = await this.run(
+        runtime.esptoolExe,
+        esptoolArgs,
+        this.deviceDir,
+        chunk => {
+          this.log(chunk)
+          trackFlash(chunk)
+        },
+        150000
+      )
       if (!uploadOut.includes('Connected to ESP32 on socket://')) {
         throw new Error('Virtual ESP32 upload did not confirm ESP32 socket connection.')
       }
@@ -480,7 +557,8 @@ class QemuManager {
         throw new Error('Candidate virtual flash size check failed.')
       }
       const verified = []
-      for (const item of regionBuffers) {
+      for (let idx = 0; idx < regionBuffers.length; idx++) {
+        const item = regionBuffers[idx]
         const slice = memory.subarray(item.offset, item.offset + item.buf.length)
         if (!slice.equals(item.buf)) {
           throw new Error(`Byte-for-byte verification failed at 0x${item.offset.toString(16)}.`)
@@ -493,6 +571,11 @@ class QemuManager {
           sha256
         })
         this.log(`\nVerified 0x${item.offset.toString(16)} ${item.name} (${item.buf.length} bytes)`)
+        progress({
+          percent: Math.round(((idx + 1) / regionBuffers.length) * 100),
+          phase: 'verifying',
+          label: `Verified ${idx + 1}/${regionBuffers.length} · ${item.name}`
+        })
       }
 
       await fs.rename(this.candidatePath, this.flashPath)
@@ -593,5 +676,6 @@ module.exports = {
   ESPTOOL_EXE_SHA,
   FLASH_SIZE,
   freeLoopbackPort,
-  fileSha256
+  fileSha256,
+  createEsptoolProgressTracker
 }
