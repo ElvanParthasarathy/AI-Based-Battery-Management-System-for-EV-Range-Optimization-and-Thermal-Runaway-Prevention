@@ -683,33 +683,14 @@ html:has(.circuit-dialog[open]) {overflow:hidden}
   align-items: center;
   justify-content: space-between;
   padding: 0 148px 0 14px;
-  background: transparent;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
   -webkit-app-region: drag;
   user-select: none;
   pointer-events: none;
   box-sizing: border-box;
-}
-.electron-topbar::before {
-  content: "";
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 84px;
-  pointer-events: none;
-  z-index: -1;
-  opacity: 0;
-  transition: opacity 200ms ease;
-  background: linear-gradient(
-    to bottom,
-    var(--bg-app) 0%,
-    color-mix(in srgb, var(--bg-app) 84%, transparent) 48%,
-    color-mix(in srgb, var(--bg-app) 34%, transparent) 78%,
-    transparent 100%
-  );
-}
-#app-shell.is-electron:is([data-desktop-scrolled],[data-mobile-scrolled]) > .electron-topbar::before {
-  opacity: 1;
 }
 html:has(#app-shell.is-electron),
 body:has(#app-shell.is-electron) {
@@ -718,20 +699,25 @@ body:has(#app-shell.is-electron) {
   scrollbar-gutter: auto !important;
 }
 #app-shell.is-electron {
-  height: 100vh;
-  overflow: hidden;
+  height: 100vh !important;
+  overflow: hidden !important;
 }
 #app-shell.is-electron > #app-main-content {
-  margin-top: 48px;
-  height: calc(100vh - 48px);
+  margin-top: 0 !important;
+  height: 100vh !important;
   min-height: 0 !important;
-  overflow-y: auto;
-  overflow-x: clip;
+  overflow-y: auto !important;
+  overflow-x: clip !important;
   overscroll-behavior-y: contain;
+  touch-action: pan-y pinch-zoom;
 }
-#app-shell.is-electron:is([data-desktop-scrolled],[data-mobile-scrolled]) > #app-main-content {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, #000 22px, #000 100%);
-  mask-image: linear-gradient(to bottom, transparent 0px, #000 22px, #000 100%);
+#app-shell.is-electron > #app-main-content::-webkit-scrollbar-track {
+  margin-top: 50px;
+  margin-bottom: 10px;
+}
+#app-shell.is-electron[data-desktop-scrolled] > #app-main-content {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, rgba(0, 0, 0, 0.25) 26px, rgba(0, 0, 0, 0.72) 52px, #000 74px, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0px, rgba(0, 0, 0, 0.25) 26px, rgba(0, 0, 0, 0.72) 52px, #000 74px, #000 100%);
 }
 .electron-topbar-left {
   display: flex;
@@ -816,24 +802,20 @@ html[data-theme='dark'] .electron-update-pill.ready {
 
 @media (min-width: 769px) {
   #app-shell.is-electron > #app-main-content {
-    padding-top: 16px;
+    padding-top: 64px !important;
   }
   #app-shell.is-electron > #app-sidebar {
     top: max(72px, calc(50vh - 220px));
   }
 }
 @media (max-width: 768px) {
-  #app-shell.is-electron > .mobile-topbar {
+  #app-shell.is-electron > .mobile-topbar,
+  #app-shell.is-electron > .mobile-edge-fade--top {
     display: none !important;
   }
   #app-shell.is-electron > .electron-topbar {
     height: 54px;
     padding-inline: 18px 148px;
-  }
-  #app-shell.is-electron > .electron-topbar::before,
-  #app-shell.is-electron > .mobile-edge-fade--top {
-    top: 0;
-    height: 112px;
   }
   #app-shell.is-electron .electron-topbar-labels {
     flex-direction: column;
@@ -856,9 +838,14 @@ html[data-theme='dark'] .electron-update-pill.ready {
     top: 56px;
   }
   #app-shell.is-electron > #app-main-content {
-    margin-top: 54px !important;
-    height: calc(100vh - 54px) !important;
-    padding-top: 58px !important;
+    margin-top: 0 !important;
+    height: 100vh !important;
+    padding-top: 112px !important;
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  #app-shell.is-electron[data-mobile-scrolled] > #app-main-content {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0px, rgba(0, 0, 0, 0.22) 34px, rgba(0, 0, 0, 0.72) 72px, #000 106px, #000 100%);
+    mask-image: linear-gradient(to bottom, transparent 0px, rgba(0, 0, 0, 0.22) 34px, rgba(0, 0, 0, 0.72) 72px, #000 106px, #000 100%);
   }
 }
 @media print {

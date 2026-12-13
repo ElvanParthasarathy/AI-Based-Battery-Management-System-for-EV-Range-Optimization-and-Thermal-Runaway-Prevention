@@ -417,7 +417,8 @@ export function initializeNavilShell() {
   function hasContentUnderTopHeader(shell) {
     var scrollY = getScrollY();
     if (scrollY <= 4) return false;
-    var header = shell.querySelector(':scope > .electron-topbar') || shell.querySelector(':scope > .mobile-topbar');
+    if (shell.classList.contains('is-electron')) return true;
+    var header = shell.querySelector(':scope > .mobile-topbar');
     var cutoff = (header ? header.getBoundingClientRect().bottom : 64) - 2;
     var body = document.querySelector('#app-main-content .main-content-body');
     if (!body) return false;
