@@ -161,12 +161,13 @@ html[data-theme=dark] .bms {
   .bms :is(.primary,.stop):hover:not(:disabled) {opacity:.88}
 }
 /* Translate just the highlight. Scaling the outer bar on press shifts every hit target. */
-#app-sidebar .sidebar-nav[data-motion-bound] .mobile-nav-pill,
+#app-sidebar .sidebar-nav:is([data-motion-bound],[data-floating-nav-bound]) .mobile-nav-pill,
 .preference-pill[data-motion-bound]::before {
   transition:opacity .14s ease,background-color .14s ease!important;
   scale:none!important;--pill-scale-x:1!important;--pill-scale-y:1!important
 }
 @media(min-width:769px) {
+  #app-sidebar .sidebar-nav {overflow:hidden!important;border-radius:29px}
   #app-sidebar .sidebar-nav .nav-item,
   #app-sidebar .sidebar-nav .nav-item:active,
   #app-sidebar .sidebar-nav .nav-item:active .nav-icon {transform:none!important}
@@ -727,7 +728,7 @@ body:has(#app-shell.is-electron) {
 }
 .electron-topbar-labels {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   min-width: 0;
 }
 .electron-topbar-logo {
@@ -736,25 +737,14 @@ body:has(#app-shell.is-electron) {
   flex-shrink: 0;
   color: var(--text-main);
 }
-.electron-topbar-title {
-  font-size: 14px;
-  font-weight: 550;
-  letter-spacing: 0.25px;
-  color: var(--text-main);
-  white-space: nowrap;
-}
 .electron-topbar-page {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.1px;
+  color: var(--text-main);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.electron-topbar-page::before {
-  content: "·";
-  margin-inline: 8px;
-  opacity: 0.55;
 }
 .electron-topbar-right {
   display: flex;
@@ -818,21 +808,14 @@ html[data-theme='dark'] .electron-update-pill.ready {
     padding-inline: 18px 148px;
   }
   #app-shell.is-electron .electron-topbar-labels {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 1px;
-  }
-  #app-shell.is-electron .electron-topbar-title {
-    font-size: 14.5px;
-    font-weight: 700;
-    line-height: 1.15;
+    flex-direction: row;
+    align-items: center;
   }
   #app-shell.is-electron .electron-topbar-page {
-    font-size: 11.5px;
+    font-size: 16px;
+    font-weight: 750;
     line-height: 1.2;
-  }
-  #app-shell.is-electron .electron-topbar-page::before {
-    display: none;
+    color: var(--text-main);
   }
   #app-shell.is-electron > :is(.mobile-controls-glass, .mobile-header-controls) {
     top: 56px;

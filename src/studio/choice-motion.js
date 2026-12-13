@@ -13,19 +13,28 @@ export function bindChoiceMotion(track, navigation = false) {
   let items = [], stops = [], vertical = false, gesture = null, ignoreClick = false
   let current, goal, velocity = 0, frame = 0, previous = 0
 
+  function boxOf(el) {
+    if (el.offsetParent === track) {
+      return { left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight }
+    }
+    const anchor = track.getBoundingClientRect()
+    const r = el.getBoundingClientRect()
+    return { left: r.left - anchor.left, top: r.top - anchor.top, width: r.width, height: r.height }
+  }
+
   function layout() {
     items = [...track.querySelectorAll(item)].filter(el=>el.offsetWidth)
     if (!items.length) return
     vertical = navigation && matchMedia('(min-width:769px)').matches
-    const anchor=track.getBoundingClientRect()
-    const boxes=items.map(item=>item.getBoundingClientRect())
-    const first=boxes[0]
-    // Preserve fractional track widths on narrow screens.
+    const boxes = items.map(boxOf)
+    const first = boxes[0]
+    // Preserve exact layout dimensions even during parent scale transitions.
     if(navigation){
-      stops=boxes.map(r=>vertical?r.top-anchor.top:r.left-anchor.left)
-      indicator.style.setProperty('--pill-width',first.width+'px')
+      stops=boxes.map(r=>vertical?r.top:r.left)
+      const pillWidth = vertical ? Math.min(first.width, track.clientWidth || first.width) : first.width
+      indicator.style.setProperty('--pill-width',pillWidth+'px')
       indicator.style.setProperty('--pill-height',first.height+'px')
-      indicator.style.setProperty(vertical?'--pill-x':'--pill-y',vertical?(first.left-anchor.left)+'px':'0px')
+      indicator.style.setProperty(vertical?'--pill-x':'--pill-y',vertical?Math.max(0, first.left)+'px':'0px')
       indicator.dataset.ready='true'
     }else{
       stops=boxes.map(r=>r.left-first.left)
@@ -194,5 +203,17 @@ export function bindChoiceMotion(track, navigation = false) {
     updated.disconnect()
     resized.disconnect()
     delete track.dataset.motionBound
+    delete track.dataset.pressing
+    delete track.dataset.dragging
+    delete track.dataset.traveling
+    if (navigation) {
+      delete indicator.dataset.ready
+      indicator.style.removeProperty('--pill-width')
+      indicator.style.removeProperty('--pill-height')
+      indicator.style.removeProperty('--pill-x')
+      indicator.style.removeProperty('--pill-y')
+    } else {
+      indicator.style.removeProperty('--segment-offset')
+    }
   }
 }

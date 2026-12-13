@@ -234,7 +234,6 @@ export function StudioShell({tab,go,language,onLanguageChange,description,sessio
           <path d="M26 41H32L35.5 34L40.5 48L44 41H50" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>
         </svg>
         <div className="electron-topbar-labels">
-          <span className="electron-topbar-title">{t.brand}</span>
           <span className="electron-topbar-page">{pageTitle}</span>
         </div>
       </div>

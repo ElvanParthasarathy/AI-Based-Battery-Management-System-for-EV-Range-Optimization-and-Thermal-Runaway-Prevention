@@ -242,4 +242,19 @@ export function bindStudioMobile(normPath) {
   resizeObserver.observe(track);
   lastSelected = visibleLinks().find(function (link) { return link.classList.contains('active'); });
   syncPill();
+  return function releaseStudioMobile() {
+    cancelPendingNav();
+    gesture = null;
+    listeners.abort();
+    resizeObserver.disconnect();
+    delete track.dataset.floatingNavBound;
+    delete track.dataset.pressing;
+    delete track.dataset.dragging;
+    delete track.dataset.traveling;
+    delete pill.dataset.ready;
+    pill.style.removeProperty('--pill-width');
+    pill.style.removeProperty('--pill-height');
+    pill.style.removeProperty('--pill-x');
+    pill.style.removeProperty('--pill-y');
+  };
 }
