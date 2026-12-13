@@ -1,0 +1,175 @@
+import React, { useEffect, useRef } from 'react'
+import * as monaco from 'monaco-editor'
+import editorWorker from 'monaco-editor/editor/editor.worker.js?worker'
+import jsonWorker from 'monaco-editor/language/json/json.worker.js?worker'
+import cssWorker from 'monaco-editor/language/css/css.worker.js?worker'
+import htmlWorker from 'monaco-editor/language/html/html.worker.js?worker'
+import tsWorker from 'monaco-editor/language/typescript/ts.worker.js?worker'
+
+let monacoConfigured = false
+function ensureMonacoEnvironment() {
+  if (monacoConfigured || typeof window === 'undefined') return
+  monacoConfigured = true
+  ;(window as any).MonacoEnvironment = {
+    getWorker(_moduleId: string, label: string) {
+      if (label === 'json') return new jsonWorker()
+      if (label === 'css' || label === 'scss' || label === 'less') return new cssWorker()
+      if (label === 'html' || label === 'handlebars' || label === 'razor') return new htmlWorker()
+      if (label === 'typescript' || label === 'javascript') return new tsWorker()
+      return new editorWorker()
+    }
+  }
+
+  monaco.editor.defineTheme('elvan-dark', {
+    base: 'vs-dark',
+    inherit: true,
+    rules: [],
+    colors: {
+      'editor.background': '#141416',
+      'editorGutter.background': '#141416',
+      'editorLineNumber.foreground': '#5f6368',
+      'editorLineNumber.activeForeground': '#e4e4e7',
+      'editor.lineHighlightBackground': '#1e1e24'
+    }
+  })
+  monaco.editor.defineTheme('elvan-light', {
+    base: 'vs',
+    inherit: true,
+    rules: [],
+    colors: {
+      'editor.background': '#f8f8fa',
+      'editorGutter.background': '#f8f8fa',
+      'editor.lineHighlightBackground': '#efeff3'
+    }
+  })
+}
+
+export const EDITOR_LANGUAGES = [
+  { value: 'cpp', label: 'C++ / Arduino (.ino)', ext: '.ino' },
+  { value: 'python', label: 'Python (.py)', ext: '.py' },
+  { value: 'json', label: 'JSON (.json)', ext: '.json' },
+  { value: 'typescript', label: 'TypeScript (.ts)', ext: '.ts' },
+  { value: 'javascript', label: 'JavaScript (.js)', ext: '.js' },
+  { value: 'powershell', label: 'PowerShell (.ps1)', ext: '.ps1' },
+  { value: 'bat', label: 'Batch / CMD (.bat)', ext: '.bat' },
+  { value: 'markdown', label: 'Markdown (.md)', ext: '.md' },
+  { value: 'html', label: 'HTML (.html)', ext: '.html' },
+  { value: 'css', label: 'CSS (.css)', ext: '.css' },
+  { value: 'plaintext', label: 'Plain Text (.txt)', ext: '.txt' }
+] as const
+
+export function languageFromFilename(name: string): string {
+  const lower = (name || '').toLowerCase()
+  if (lower.endsWith('.py')) return 'python'
+  if (lower.endsWith('.json')) return 'json'
+  if (lower.endsWith('.ts') || lower.endsWith('.tsx')) return 'typescript'
+  if (lower.endsWith('.js') || lower.endsWith('.mjs') || lower.endsWith('.cjs') || lower.endsWith('.jsx')) return 'javascript'
+  if (lower.endsWith('.ps1')) return 'powershell'
+  if (lower.endsWith('.bat') || lower.endsWith('.cmd')) return 'bat'
+  if (lower.endsWith('.md')) return 'markdown'
+  if (lower.endsWith('.html') || lower.endsWith('.htm')) return 'html'
+  if (lower.endsWith('.css')) return 'css'
+  if (lower.endsWith('.txt') || lower.endsWith('.csv') || lower.endsWith('.log')) return 'plaintext'
+  return 'cpp'
+}
+
+export function MonacoEditor({
+  value,
+  language,
+  readOnly = false,
+  onChange,
+  onCursor
+}: {
+  value: string
+  language: string
+  readOnly?: boolean
+  onChange: (next: string) => void
+  onCursor?: (line: number, column: number) => void
+}) {
+  const host = useRef<HTMLDivElement>(null)
+  const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
+  const onChangeRef = useRef(onChange)
+  const onCursorRef = useRef(onCursor)
+  const suppressing = useRef(false)
+  onChangeRef.current = onChange
+  onCursorRef.current = onCursor
+
+  useEffect(() => {
+    ensureMonacoEnvironment()
+    if (!host.current) return
+
+    const readTheme = () =>
+      document.documentElement.getAttribute('data-theme') === 'dark' ? 'elvan-dark' : 'elvan-light'
+
+    const model = monaco.editor.createModel(value, language || 'cpp')
+    const editor = monaco.editor.create(host.current, {
+      model,
+      theme: readTheme(),
+      automaticLayout: true,
+      readOnly,
+      fontSize: 13,
+      lineHeight: 20,
+      fontFamily: 'Consolas, "Cascadia Mono", ui-monospace, monospace',
+      tabSize: 2,
+      minimap: { enabled: false },
+      scrollBeyondLastLine: false,
+      padding: { top: 10, bottom: 10 },
+      renderLineHighlight: 'line',
+      bracketPairColorization: { enabled: true },
+      smoothScrolling: true,
+      wordWrap: 'off'
+    })
+    editorRef.current = editor
+
+    const dContent = editor.onDidChangeModelContent(() => {
+      if (suppressing.current) return
+      onChangeRef.current(editor.getValue())
+    })
+    const dCursor = editor.onDidChangeCursorPosition(e => {
+      onCursorRef.current?.(e.position.lineNumber, e.position.column)
+    })
+
+    const obs = new MutationObserver(() => {
+      monaco.editor.setTheme(readTheme())
+    })
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+
+    return () => {
+      obs.disconnect()
+      dContent.dispose()
+      dCursor.dispose()
+      editor.dispose()
+      model.dispose()
+      editorRef.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    const editor = editorRef.current
+    const model = editor?.getModel()
+    if (!editor || !model) return
+    if (model.getValue() !== value) {
+      suppressing.current = true
+      model.setValue(value)
+      suppressing.current = false
+    }
+  }, [value])
+
+  useEffect(() => {
+    const model = editorRef.current?.getModel()
+    if (model) {
+      monaco.editor.setModelLanguage(model, language || 'cpp')
+    }
+  }, [language])
+
+  useEffect(() => {
+    editorRef.current?.updateOptions({ readOnly })
+  }, [readOnly])
+
+  return (
+    <div className="monaco-host" aria-label="VS Code Multi-Language Editor">
+      <textarea className="sr-only-sync" tabIndex={-1} aria-hidden="true" readOnly value={value} />
+      <div ref={host} className="monaco-mount" />
+    </div>
+  )
+}

@@ -206,8 +206,7 @@ html[data-theme=dark] .bms {
 .bms .metric>span {color:var(--muted);font-size:.9rem;font-weight:500;line-height:1.35;gap:7px}
 .bms .metric strong,.bms .result strong {display:block;font-size:clamp(22px,2vw,28px);font-weight:700;line-height:1.25;margin-top:8px;font-variant-numeric:tabular-nums}
 .bms .metric small,.bms .result small {font-size:.89rem;font-weight:500;color:var(--muted)}
-.bms .chargebar {block-size:4px;background:var(--soft);border-radius:999px;max-width:90px;margin-top:8px;overflow:hidden}
-.bms .chargebar i {display:block;height:100%;background:var(--text-main);border-radius:inherit;transition:width .22s ease}
+.bms .chargebar {max-width:90px}
 /* Workbench */
 .bms #arm {min-height:48px;font-size:1rem}
 .bms .drive-controls {display:contents}
@@ -679,11 +678,6 @@ html:has(.circuit-dialog[open]) {overflow:hidden}
 .bms dialog .get-app {background:var(--text-main)!important;color:var(--bg-app);text-decoration:none;margin-block:14px 10px}
 .bms dialog p {overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){.bms .vote-scale i {transition:none}}
-
-@media screen and (min-width:1041px) {
-  .bms .insights .chart {display:grid!important;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(180px,1fr) auto;align-items:start}
-  .bms .insights .chart .plot,.bms .insights .chart .plot svg {height:100%}
-}
 
 /* Nammil-style frameless transparent CSS titlebar for packaged Electron app */
 .electron-topbar {

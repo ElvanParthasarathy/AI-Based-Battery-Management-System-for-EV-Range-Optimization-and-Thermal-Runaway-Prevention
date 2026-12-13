@@ -31,6 +31,7 @@ export function Training(){
     <button onClick={data}><Download/>Dataset CSV</button>
     {result&&<button onClick={()=>saveFile('practice-model-'+seed+'.json',JSON.stringify(result))}><Download/>Model JSON</button>}
    </div>
+   {running&&<progress aria-label="Training model"/>}
    {error&&<p role="alert">{error}</p>}
    {f&&<><strong role="status">{f.tp+f.tn} of 280 test intervals correct · {((f.tp+f.tn)/2.8).toFixed(1)}% accuracy</strong>
     <div className="table-scroll"><table><thead><tr><th>Actual pattern</th><th>Predicted rise</th><th>Predicted normal</th></tr></thead>

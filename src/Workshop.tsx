@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle,
   ChevronRight,
+  ChevronLeft,
   Code2,
   Cpu,
   Download,
@@ -39,6 +40,7 @@ import drawCircuit from '../circuit.js'
 import { Picker } from './Picker'
 import { bindChoiceMotion } from './studio/choice-motion.js'
 import monitor from './monitor.json'
+import { WorkspaceColumns } from './IdeSplit'
 import './workshop.css'
 
 type Board = { at: Record<string, number[]>; links: string[] }
@@ -177,7 +179,11 @@ function socket(id: string, pin: string, at: Record<string, number[]>, right: bo
   const [x, y] = at[id]
   const box = boxes[id]
   const coord = pads[id]?.[pin]
-  if (coord) return [x + ((coord[0] - box[0]) * box[4]) / box[2], y + ((coord[1] - box[1]) * box[5]) / box[3]]
+  // Match the nested SVG's centered "meet" scaling, including any letterboxing.
+  if (coord) {
+    const scale = Math.min(box[4] / box[2], box[5] / box[3])
+    return [0, 1].map(i => at[id][i] + box[i+4]/2 + (coord[i] - box[i] - box[i+2]/2) * scale)
+  }
   if (id === 'esp') {
     if (pin === 'USB-C') return [x + box[4] / 2, y + box[5] - 8]
     const n = pin.replace('GPIO', '')
@@ -189,6 +195,57 @@ function socket(id: string, pin: string, at: Record<string, number[]>, right: bo
   return [x + (right ? box[4] : 0), y + (box[5] * (1 + terms.indexOf(pin))) / (terms.length + 1)]
 }
 
+const supplies = new Set(['logic', 'gnd', 'usb', 'plus', 'vm', 'pack'])
+type WireView = 'all' | 'signal' | 'power'
+
+// Keep the standard layout's wires in the gaps between parts. When a part
+// moves, its leads follow the terminals instead of using the original lanes.
+function leadPath(w: Wire, at: Board['at']) {
+  const right = at[w.a][0] < at[w.b][0]
+  const [x,y] = socket(w.a,w.p,at,right)
+  const [u,v] = socket(w.b,w.q,at,!right)
+  const start = 'M' + x + ' ' + y
+  const across = (lane: number) => start + 'H' + lane + 'V' + v + 'H' + u
+  const down = (lane: number) => start + 'V' + lane + 'H' + u + 'V' + v
+  const moved = [w.a,w.b].some(id => at[id].some((n,i) => n !== layout[id][i]))
+  if (moved) return Math.abs(x-u) > Math.abs(y-v) ? across((x+u)/2) : down((y+v)/2)
+  switch (w.net) {
+    case 'ma': case 'mb': return across(w.q === 'M1' ? 172 : 157)
+    case 'arm': return start + 'H401V28H' + u + 'V' + v
+    case 'eco': return across(388)
+    case 'a': return across(375)
+    case 'b': return across(388)
+    case 'stby': return across(401)
+    case 'cell': return across(414)
+    case 'air': return across(425)
+    case 'sda': return across(w.b === 'oled' ? 734 : 724)
+    case 'scl': return across(w.b === 'oled' ? 748 : 711)
+    case 'alarm': return across(609)
+    case 'led': return across(647)
+    case 'usb': return down(408)
+    case 'pack': return across(610)
+    case 'plus': return start + 'H693V511H971V392H' + u + 'V' + v
+    case 'vm': return start + 'V399H637V675H180V418H' + u + 'V' + v
+    case 'logic': case 'gnd': {
+      const ground = w.net === 'gnd'
+      if (w.a === 'esp') return start + 'H' + (ground ? 433 : 599) + 'V' + (ground ? 427 : 416) + 'H' + u + 'V' + v
+      if (w.a === 'power') return across(626)
+      if (w.b === 'cell' || w.b === 'air') return across(ground ? 404 : 395)
+      if (w.b === 'buttons') return start + 'H431V168H' + u + 'V' + v
+      if (w.b === 'driver') {
+        if (w.q === 'GND') return down(424)
+        if (w.q.startsWith('PWM')) return start + 'H365V197H' + u + 'V' + v
+        return across(ground ? 360 : 370)
+      }
+      const lane = ground ? 683 : 696
+      if (w.b === 'ina') return start + 'H' + lane + 'V222H' + u + 'V' + v
+      if (w.b === 'buzz') return across(619)
+      return across(lane)
+    }
+    default: return across((x+u)/2)
+  }
+}
+
 function Assembly({
   board,
   select,
@@ -197,8 +254,10 @@ function Assembly({
   remove,
   focus,
   live,
-  wireLock
+  wireLock,
+  view
 }: {
+  view: WireView
   board: Board
   select: (id: string) => void
   chosen: string
@@ -211,6 +270,7 @@ function Assembly({
   const svg = useRef<SVGSVGElement>(null)
   const [offset, setOffset] = useState<null | { id: string; pos: number[] }>(null)
   const drag = useRef<null | { id: string; x: number; y: number; p: number[] }>(null)
+  const visible = (w: Wire) => w === focus || view === 'all' || (view === 'power') === supplies.has(w.net)
   const at = offset ? { ...board.at, [offset.id]: offset.pos } : board.at
   function point(x: number, y: number) {
     return new DOMPoint(x, y).matrixTransform(svg.current!.getScreenCTM()!.inverse())
@@ -238,7 +298,7 @@ function Assembly({
       <g dangerouslySetInnerHTML={{ __html: defs }} />
       <defs>
         <pattern id="holes" width="20" height="20" patternUnits="userSpaceOnUse">
-          <circle cx="10" cy="10" r="2.3" fill="var(--dots)" />
+          <circle cx="10" cy="10" r="1.25" fill="var(--dots)" />
         </pattern>
       </defs>
       <rect width="1000" height="700" fill="url(#holes)" />
@@ -253,21 +313,10 @@ function Assembly({
           </g>
         ))}
       {wires
-        .filter(w => at[w.a] && at[w.b] && (board.links.includes(w.id) || w === focus))
-        .map((w, i) => {
-          const right = at[w.a][0] < at[w.b][0]
-          const [x, y] = socket(w.a, w.p, at, right)
-          const [u, v] = socket(w.b, w.q, at, !right)
-          const bend = Math.max(35, Math.abs(x - u) * 0.49) + (i % 5) * 5
-          const dx = right ? bend : -bend
-          const sign = (which: string, p: string, primary: boolean) => {
-            if (which === 'esp') return ['GPIO21', 'GPIO22', 'GPIO18', 'GPIO23', '3V3'].includes(p) ? 1 : -1
-            if (which === 'driver') return p.startsWith('AO') || p.startsWith('BO') ? -1 : 1
-            if (['oled', 'ina', 'strip', 'buzz', 'power'].includes(which)) return -1
-            return primary ? 1 : -1
-          }
-          const left = x + Math.abs(dx) * sign(w.a, w.p, true)
-          const rightB = u + Math.abs(dx) * sign(w.b, w.q, false)
+        .filter(w => visible(w) && at[w.a] && at[w.b] && (board.links.includes(w.id) || w === focus))
+        .sort((a,b) => Number(a === focus) - Number(b === focus))
+        .map(w => {
+          const secondary = view === 'all' && (w.net === 'logic' || w.net === 'gnd')
           return (
             <path
               key={w.id}
@@ -277,10 +326,11 @@ function Assembly({
               fill="none"
               className="lead"
               stroke={tint(w)}
-              strokeOpacity={w === focus ? 1 : 0.76}
-              strokeWidth={w === focus ? 6 : 3.6}
+              strokeOpacity={w === focus ? 1 : focus ? 0.22 : secondary ? 0.38 : 0.92}
+              strokeWidth={w === focus ? 5 : secondary ? 2.4 : 3.2}
+              strokeLinejoin="round"
               strokeDasharray={board.links.includes(w.id) ? undefined : '8 6'}
-              d={'M' + x + ' ' + y + ' C' + left + ' ' + y + ' ' + rightB + ' ' + v + ' ' + u + ' ' + v}
+              d={leadPath(w,at)}
             >
               <title>
                 {names[w.a]} {w.p} → {names[w.b]} {w.q}
@@ -387,7 +437,7 @@ function Assembly({
         )
       })}
       {wires
-        .filter(w => board.links.includes(w.id))
+        .filter(w => visible(w) && board.links.includes(w.id))
         .flatMap(w => {
           const right = at[w.a][0] < at[w.b][0]
           return [socket(w.a, w.p, at, right), socket(w.b, w.q, at, !right)].map(([x, y], i) => (
@@ -465,10 +515,7 @@ function Rig({ board, row, setRow, test, go, qemuLive, act }: { board: Board; ro
       </div>
       {qemuLive ? (
         <div className="inside">
-          <p>
-            Espressif QEMU is currently running your compiled ESP32 firmware with this workbench wiring.
-            Unplugging or reconnecting wires here updates the QEMU sensor bridge in real time.
-          </p>
+          <p>Wire changes affect the running virtual board.</p>
           <div className="lab-actions compact">
             <button className="primary" onClick={() => go(0)}>
               Open Bench
@@ -519,9 +566,7 @@ function Rig({ board, row, setRow, test, go, qemuLive, act }: { board: Board; ro
               Compile & run in QEMU ESP32
             </button>
           )}
-          <p>
-            Both WASM tests run the bundled sketch in your browser. Use Studio to compile and run real Xtensa firmware in QEMU.
-          </p>
+
         </>
       ) : (
         <>
@@ -640,6 +685,7 @@ export function Workshop({ go, s, act }: WorkshopProps) {
   const [error, warn] = useState('')
   const [row, setRow] = useState<any>(null)
   const [result, show] = useState<ReturnType<typeof validateRig> | null>(null)
+  const [wireView, setWireView] = useState<WireView>('all')
   const [zoom, magnify] = useState(false)
   const [manual, switchTool] = useState(false)
   const [focus, highlight] = useState<Wire>()
@@ -688,7 +734,7 @@ export function Workshop({ go, s, act }: WorkshopProps) {
   }
   function choose(id: string) {
     select(id)
-    if (board.at[id] && !row && !done) {
+    if (board.at[id] && !row) {
       switchTool(true)
     }
   }
@@ -742,258 +788,257 @@ export function Workshop({ go, s, act }: WorkshopProps) {
       warn(String(e))
     }
   }
-  return (
-    <div className="workgrid workshop">
-      <div className="stack">
-        <section className={panel + ' build-board'}>
-          <div className="panelhead">
-            <h2 className="cat-title">
-              <FlaskConical />
-              Virtual lab
-            </h2>
-            <span className="status">
-              {board.links.length} / {wires.length} wires
-            </span>
+  const leftColumn = (
+    <div className="build-left-pane">
+      <section className={panel + ' build-board'}>
+        <div className="panelhead">
+          <h2 className="cat-title">
+            <FlaskConical />
+            Wiring
+          </h2>
+          <div className="row">
+            <span className="subtle">{board.links.length} / {wires.length}</span>
+            <Picker label="Visible wires" value={wireView} onChange={v => setWireView(v as WireView)}
+              options={[{value:'all',label:'All wires'},{value:'signal',label:'Signals'},{value:'power',label:'Power'}]}/>
           </div>
-          <div className={'board-scroll' + (zoom ? ' zoom' : '')}>
-            <Assembly
-              board={board}
-              select={choose}
-              chosen={chosen}
-              change={change}
-              remove={remove}
-              focus={focus || (!unplaced ? lead : undefined)}
-              live={liveOverlay}
-              wireLock={Boolean(row)}
-            />
-          </div>
-          <div className="lab-actions compact">
-            <button onClick={() => magnify(!zoom)}>{zoom ? 'Fit' : 'Zoom'}</button>
-            <button
-              disabled={!undo.length || !!row}
-              onClick={() => {
-                const b = undo[undo.length - 1]
-                change(b)
-                remember(undo.slice(0, -1))
-              }}
-            >
-              <Undo2 />
-              Undo
-            </button>
-            <button
-              onClick={() =>
-                change({ ...board, at: Object.fromEntries(Object.keys(board.at).map(k => [k, layout[k]])) }, true)
-              }
-            >
-              Tidy
-            </button>
-            <button
-              disabled={!!row}
-              onClick={() => {
-                change(done ? blank() : complete())
-                switchTool(false)
-              }}
-            >
-              {done ? 'Build from scratch' : 'Wire all'}
-            </button>
-          </div>
-          <p>
-            {qemuLive
-              ? 'Live QEMU Virtual ESP32 active: tap any wire to disconnect/reconnect it on the virtual sensor bridge.'
-              : row
-              ? 'Running in the browser WASM preview. Power off before changing wires.'
-              : 'Drag parts to move them. Tap a wire to unplug it. Undo reverses your last change.'}
-          </p>
-        </section>
-        {!row && (
-          <details className={panel + ' lab-parts'} open={!done}>
-            <summary>
-              Parts tray{' '}
-              <span>
-                {Object.keys(board.at).length} / {Object.keys(names).length}
-              </span>
-            </summary>
-            <div className="parts-shelf">
-              {Object.keys(layout).map(k => (
-                <button
-                  key={k}
-                  draggable
-                  onDragStart={e => e.dataTransfer.setData('text/plain', k)}
-                  onClick={() => {
-                    if (!board.at[k]) {
-                      change({ ...board, at: { ...board.at, [k]: layout[k] } })
-                      select(k)
-                    } else {
-                      select(k)
-                      switchTool(true)
-                    }
-                  }}
-                >
-                  {board.at[k] ? <Check /> : <Plus />}
-                  {names[k]}
-                </button>
-              ))}
-            </div>
-          </details>
-        )}
-      </div>
-      <div className="stack">
-        {!done && (
-          <section className={panel + ' build-step'}>
-            <div className="panelhead">
-              <h2 className="cat-title">{next.title}</h2>
-              <span className="status">Step {index + 1} of 8</span>
-            </div>
-            <div className="build-track">
-              {ok.map((yes, i) => (
-                <i key={i} data-done={yes} />
-              ))}
-            </div>
-            <p>{next.hint}</p>
-            {!unplaced && lead && (
-              <div className="lead-pair">
-                <strong>
-                  {names[lead.a]}
-                  <small>{lead.p}</small>
-                </strong>
-                <ArrowRight style={{ color: tint(lead) }} />
-                <strong>
-                  {names[lead.b]}
-                  <small>{lead.q}</small>
-                </strong>
-              </div>
-            )}
-            <button className="primary full" data-next onClick={() => addStep()}>
-              {unplaced ? <Plus /> : <Cable />}
-              {unplaced ? 'Place ' + names[unplaced] : 'Connect this wire'}
-            </button>
-            <button onClick={() => addStep(true)}>Complete this step</button>
-          </section>
-        )}
-        {result && (
-          <section className={panel + ' checks'}>
-            <div className="panelhead">
-              <h2 className="cat-title">
-                <CheckCircle />
-                {result.passed ? 'All six checks passed' : 'Review checks'}
-              </h2>
-            </div>
-            {result.checked.map(([name, ok]) => (
-              <div className="between" key={String(name)}>
-                {name}
-                <b>{ok ? 'Pass' : 'Fail'}</b>
-              </div>
-            ))}
-            <p>
-              Simulated heat rise · AI at {result.alert}s, load limited at {result.limited}s, cutoff at {result.cutoff}s. No board was accessed.
-            </p>
-            <button className="primary" onClick={() => go(6)}>
-              Open Studio <ChevronRight />
-            </button>
-          </section>
-        )}
-        {(done || qemuLive) && <Rig board={board} row={row} setRow={setRow} test={test} go={go} qemuLive={qemuLive} act={act} />}
-        {!row && (
-          <section className={panel + ' terminals'}>
-            <button
-              className="between"
-              aria-expanded={manual}
-              onClick={() => {
-                switchTool(!manual)
-                pin(null)
-                warn('')
-              }}
-            >
-              <Cable />
-              Wire by hand <span>{manual ? '−' : '+'}</span>
-            </button>
-            {manual && (
-              <>
-                <p>
-                  {pick
-                    ? 'From ' + names[pick.id] + ' · ' + pick.p + '. Select another part and pin.'
-                    : 'Select a part, then tap its starting pin.'}
-                </p>
-                <Picker
-                  className="full"
-                  value={chosen}
-                  label="Component"
-                  onChange={select}
-                  options={Object.entries(names).map(([value, label]) => ({
-                    value,
-                    label,
-                    disabled: !board.at[value]
-                  }))}
-                />
-                {board.at[chosen] ? (
-                  <div className="pin-bank">
-                    {terminals(chosen).map(p => (
-                      <button key={p} aria-pressed={chosen === pick?.id && pick.p === p} onClick={() => tap(p)}>
-                        {p}
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <button onClick={() => change({ ...board, at: { ...board.at, [chosen]: layout[chosen] } })}>
-                    Place {names[chosen]}
-                  </button>
-                )}
-                {pick && (
-                  <button
-                    onClick={() => {
-                      pin(null)
-                      warn('')
-                    }}
-                  >
-                    Cancel wire
-                  </button>
-                )}
-                {board.at[chosen] && (
-                  <button
-                    onClick={() => {
-                      const at = { ...board.at }
-                      delete at[chosen]
-                      change(normalize({ ...board, at }))
-                    }}
-                  >
-                    Remove {names[chosen]}
-                  </button>
-                )}
-              </>
-            )}
-          </section>
-        )}
-        {(error || notice) && (
-          <div className="notice amber" role="alert">
-            {error || notice}
-          </div>
-        )}
-        {!row && (
-          <details className={panel + ' connections'}>
-            <summary>All connections</summary>
-            {wires.map(w => (
-              <button
-                key={w.id}
-                className="wire-summary"
-                disabled={!board.at[w.a] || !board.at[w.b]}
-                onFocus={() => highlight(w)}
-                onBlur={() => highlight(undefined)}
-                onClick={() =>
-                  board.links.includes(w.id) ? remove(w) : change({ ...board, links: [...board.links, w.id] })
-                }
-              >
-                {board.links.includes(w.id) ? <Unplug /> : <Plus />}
-                {names[w.a]} {w.p} → {names[w.b]} {w.q}
-              </button>
-            ))}
-          </details>
-        )}
-        <p className="subtle">
-          Virtual wiring only. Keep the physical 18650 disconnected. The slot positions represent logical connections.
-        </p>
-      </div>
+        </div>
+        <div className={'board-scroll' + (zoom ? ' zoom' : '')}>
+          <Assembly
+            board={board}
+            select={choose}
+            chosen={chosen}
+            change={change}
+            remove={remove}
+            focus={focus || (!unplaced ? lead : undefined)}
+            live={liveOverlay}
+            wireLock={Boolean(row)}
+            view={wireView}
+          />
+        </div>
+        <div className="lab-actions compact">
+          <button onClick={() => magnify(!zoom)}>{zoom ? 'Fit' : 'Zoom'}</button>
+          <button
+            disabled={!undo.length || !!row}
+            onClick={() => {
+              const b = undo[undo.length - 1]
+              change(b)
+              remember(undo.slice(0, -1))
+            }}
+          >
+            <Undo2 />
+            Undo
+          </button>
+          <button
+            onClick={() =>
+              change({ ...board, at: Object.fromEntries(Object.keys(board.at).map(k => [k, layout[k]])) }, true)
+            }
+          >
+            Tidy
+          </button>
+          <button
+            disabled={!!row}
+            onClick={() => {
+              change(done ? blank() : complete())
+              switchTool(false)
+            }}
+          >
+            {done ? 'Build from scratch' : 'Wire all'}
+          </button>
+        </div>
+        {row&&<p>Power off before changing wires.</p>}
+      </section>
     </div>
   )
+
+  const rightColumn = (
+    <>
+      {!done && (
+        <section className={panel + ' build-step'}>
+          <div className="panelhead">
+            <h2 className="cat-title">{next.title}</h2>
+            <span className="status">Step {index + 1} of 8</span>
+          </div>
+          <div className="build-track">
+            {ok.map((yes, i) => (
+              <i key={i} data-done={yes} />
+            ))}
+          </div>
+          <p>{next.hint}</p>
+          {!unplaced && lead && (
+            <div className="lead-pair">
+              <strong>
+                {names[lead.a]}
+                <small>{lead.p}</small>
+              </strong>
+              <ArrowRight style={{ color: tint(lead) }} />
+              <strong>
+                {names[lead.b]}
+                <small>{lead.q}</small>
+              </strong>
+            </div>
+          )}
+          <button className="primary full" data-next onClick={() => addStep()}>
+            {unplaced ? <Plus /> : <Cable />}
+            {unplaced ? 'Place ' + names[unplaced] : 'Connect this wire'}
+          </button>
+          <button onClick={() => addStep(true)}>Complete this step</button>
+        </section>
+      )}
+      {result && (
+        <section className={panel + ' checks'}>
+          <div className="panelhead">
+            <h2 className="cat-title">
+              <CheckCircle />
+              {result.passed ? 'All six checks passed' : 'Review checks'}
+            </h2>
+          </div>
+          {result.checked.map(([name, ok]) => (
+            <div className="between" key={String(name)}>
+              {name}
+              <b>{ok ? 'Pass' : 'Fail'}</b>
+            </div>
+          ))}
+          <p>
+            Simulated heat rise · AI at {result.alert}s, load limited at {result.limited}s, cutoff at {result.cutoff}s. No board was accessed.
+          </p>
+          <button className="primary" onClick={() => go(6)}>
+            Open Studio <ChevronRight />
+          </button>
+        </section>
+      )}
+      {(done || qemuLive) && <Rig board={board} row={row} setRow={setRow} test={test} go={go} qemuLive={qemuLive} act={act} />}
+      {!row && (
+        <details className={panel + ' lab-parts'} >
+          <summary>
+            Parts tray{' '}
+            <span>
+              {Object.keys(board.at).length} / {Object.keys(names).length}
+            </span>
+          </summary>
+          <div className="parts-shelf">
+            {Object.keys(layout).map(k => (
+              <button
+                key={k}
+                draggable
+                onDragStart={e => e.dataTransfer.setData('text/plain', k)}
+                onClick={() => {
+                  if (!board.at[k]) {
+                    change({ ...board, at: { ...board.at, [k]: layout[k] } })
+                    select(k)
+                  } else {
+                    select(k)
+                    switchTool(true)
+                  }
+                }}
+              >
+                {board.at[k] ? <Check /> : <Plus />}
+                {names[k]}
+              </button>
+            ))}
+          </div>
+        </details>
+      )}
+      {!row && (
+        <section className={panel + ' terminals'}>
+          <button
+            className="between"
+            aria-expanded={manual}
+            onClick={() => {
+              switchTool(!manual)
+              pin(null)
+              warn('')
+            }}
+          >
+            <Cable />
+            Wire by hand <span>{manual ? '−' : '+'}</span>
+          </button>
+          {manual && (
+            <>
+              <p>
+                {pick
+                  ? 'From ' + names[pick.id] + ' · ' + pick.p + '. Select another part and pin.'
+                  : 'Select a part, then tap its starting pin.'}
+              </p>
+              <Picker
+                className="full"
+                value={chosen}
+                label="Component"
+                onChange={select}
+                options={Object.entries(names).map(([value, label]) => ({
+                  value,
+                  label,
+                  disabled: !board.at[value]
+                }))}
+              />
+              {board.at[chosen] ? (
+                <div className="pin-bank">
+                  {terminals(chosen).map(p => (
+                    <button key={p} aria-pressed={chosen === pick?.id && pick.p === p} onClick={() => tap(p)}>
+                      {p}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <button onClick={() => change({ ...board, at: { ...board.at, [chosen]: layout[chosen] } })}>
+                  Place {names[chosen]}
+                </button>
+              )}
+              {pick && (
+                <button
+                  onClick={() => {
+                    pin(null)
+                    warn('')
+                  }}
+                >
+                  Cancel wire
+                </button>
+              )}
+              {board.at[chosen] && (
+                <button
+                  onClick={() => {
+                    const at = { ...board.at }
+                    delete at[chosen]
+                    change(normalize({ ...board, at }))
+                  }}
+                >
+                  Remove {names[chosen]}
+                </button>
+              )}
+            </>
+          )}
+        </section>
+      )}
+      {(error || notice) && (
+        <div className="notice amber" role="alert">
+          {error || notice}
+        </div>
+      )}
+      {!row && (
+        <details className={panel + ' connections'}>
+          <summary>All connections</summary>
+          {wires.map(w => (
+            <button
+              key={w.id}
+              className="wire-summary"
+              disabled={!board.at[w.a] || !board.at[w.b]}
+              onMouseEnter={() => highlight(w)}
+              onMouseLeave={() => highlight(undefined)}
+              onFocus={() => highlight(w)}
+              onBlur={() => highlight(undefined)}
+              onClick={() =>
+                board.links.includes(w.id) ? remove(w) : change({ ...board, links: [...board.links, w.id] })
+              }
+            >
+              {board.links.includes(w.id) ? <Unplug /> : <Plus />}
+              {names[w.a]} {w.p} → {names[w.b]} {w.q}
+            </button>
+          ))}
+        </details>
+      )}
+      <p className="subtle">Keep the physical 18650 disconnected.</p>
+    </>
+  )
+  return <WorkspaceColumns className="workshop" primary={leftColumn}>{rightColumn}</WorkspaceColumns>
 }
 
 export function Guide({ go, s }: Nav & { s?: any }) {
@@ -1019,96 +1064,92 @@ export function Guide({ go, s }: Nav & { s?: any }) {
   const usbRunning = Boolean(s?.source === 'hardware' && s?.port)
 
   const virtualSteps: Array<[string, string, number, string, boolean]> = [
-    ['Open Build', 'Open the Build workbench to place the 14 project modules and explore the 41 virtual wires.', 5, 'Open Build', ok.some(Boolean)],
-    ['Assemble the example', 'Complete all eight wiring stages (ESP32, INA219, DS18B20 probes, OLED, TB6612FNG, motors, LEDs/buzzer, virtual battery).', 5, 'Complete wiring', ok.every(Boolean)],
-    ['Check the connections', 'Run the six automated virtual checks to verify USB monitor safety, ECO load cut, thermal AI rise, and fault latching.', 5, 'Run six checks', checksDone],
-    ['Select Virtual ESP32', 'Open Studio and ensure Target: Virtual ESP32 is selected under Device selection.', 6, 'Open Studio', boardInfo?.target !== 'usb'],
+    ['Explore the circuit', 'Open Virtual Build to see the 14 parts and 41 connections.', 5, 'Open Build', ok.some(Boolean)],
+    ['Assemble the example', 'Follow all eight wiring steps or choose Wire all to load the example.', 5, 'Complete wiring', ok.every(Boolean)],
+    ['Check the connections', 'Choose Run six checks in Virtual Build and review the results.', 5, 'Run six checks', checksDone],
+    ['Select Virtual ESP32', 'In Firmware Studio, choose Virtual ESP32 under Device.', 6, 'Open Studio', boardInfo?.target !== 'usb'],
     ['Prepare the compiler & QEMU', 'Install the verified Espressif QEMU 9.2.2 runtime and Arduino CLI + ESP32 2.0.17 core once.', 6, 'Prepare tools', qemuReady && compilerReady],
-    ['Compile the firmware', 'Compile BMS_Monitor.ino (Virtual circuit profile or Production bare profile) for classic ESP32.', 6, 'Compile in Studio', compiled],
-    ['Flash the virtual board', 'Write the 4 binaries into the 4 MB virtual SPI flash via esptool 5.7.0 with byte-for-byte verification.', 6, 'Flash Virtual ESP32', qemuFlashed],
-    ['Start monitoring', 'Boot Virtual ESP32 and confirm live 115200-baud JSON telemetry frames on Bench.', 0, 'Open Bench', qemuRunning && (s?.total ?? 0) > 0],
-    ['Test Normal and ECO modes', 'Click Start motors, observe both wheels and power draw, then switch to ECO to verify Motor B stops.', 0, 'Test on Bench', qemuRunning && s?.current?.mode === 'ECO'],
+    ['Compile the firmware', 'Choose Virtual sensors or Bare chip, then compile BMS_Monitor.ino.', 6, 'Compile in Studio', compiled],
+    ['Flash the virtual board', 'Choose Flash & Start Virtual ESP32 and wait for verification.', 6, 'Flash Virtual ESP32', qemuFlashed],
+    ['Start monitoring', 'Start the virtual board and look for live readings on the Workbench.', 0, 'Open Workbench', qemuRunning && (s?.total ?? 0) > 0],
+    ['Test Normal and ECO modes', 'Click Start motors, observe both wheels and power draw, then switch to ECO to verify Motor B stops.', 0, 'Open Workbench', qemuRunning && s?.current?.mode === 'ECO'],
     ['Run thermal scenarios', 'Inject Heat rise or unplug a virtual probe in Fault tests / Pins and watch the ESP32 firmware trip and latch.', 0, 'Try Fault tests', false],
     ['Review AI predictions', 'Open Analysis → Thermal AI to inspect the 100-tree Random Forest votes and train a practice model.', 2, 'Open Analysis', false],
-    ['Export results', 'Open History, filter by Virtual ESP32, and export CSV, JSON, or printable PDF reports.', 3, 'Open History', false]
+    ['Export results', 'Choose Virtual in History, then export CSV, JSON or PDF.', 3, 'Open History', false]
   ]
 
   const physicalSteps: Array<[string, string, number, string, boolean]> = [
     ['Connect the bare ESP32 through USB', 'Use a verified USB data cable with only the classic 30-pin CP2102 ESP32 connected (no battery or motors).', 6, 'Check Studio', false],
     ['Detect the correct device', 'Verify the CP210x / CH340 USB-UART COM port appears in Studio or Bench (Bluetooth ports are automatically rejected).', 6, 'Refresh ports', usbRunning],
     ['Prepare the compiler', 'Install Arduino CLI 1.5.1, ESP32 core 2.0.17, and sensor/OLED libraries in Studio.', 6, 'Prepare tools', compilerReady],
-    ['Review the firmware', 'Confirm BENCH_OUTPUTS is 0 in BMS_Monitor.ino so motor outputs remain safely disabled.', 6, 'Inspect sketch', true],
-    ['Confirm the upload target', 'Select Target: USB ESP32 and verify the exact COM port before proceeding.', 6, 'Select USB target', boardInfo?.target === 'usb'],
+    ['Review the firmware', 'Confirm BENCH_OUTPUTS is 0 in BMS_Monitor.ino so motor outputs remain safely disabled.', 6, 'Inspect sketch', false],
+    ['Confirm the upload target', 'Choose USB ESP32 under Device and verify the COM port before proceeding.', 6, 'Select USB target', boardInfo?.target === 'usb'],
     ['Flash the monitor firmware', 'Compile and upload after confirming the warning prompt. Keep USB connected until verification passes.', 6, 'Upload in Studio', Boolean(boardInfo?.uploaded)],
-    ['Check serial messages', 'Open Bench → Hardware → USB ESP32 and confirm accepted frames increase at 115200 baud.', 0, 'Open Bench', usbRunning && (s?.total ?? 0) > 0],
+    ['Check serial messages', 'Choose USB on the Workbench and check that the accepted frame count increases.', 0, 'Open Workbench', usbRunning && (s?.total ?? 0) > 0],
     ['Review the pin guide', 'Check GPIO21/22 (I²C), GPIO14/13 (DS18B20 + 4.7kΩ pull-ups), GPIO25/26/27 (TB6612), and GPIO32/33 (buttons).', 1, 'Open Pin guide', false],
     ['Verify the sensor setup under supervision', 'Connect sensors only on a supervised cell-free, current-limited bench supply after checking wiring and shunt values.', 1, 'Inspect Pins', false],
     ['Begin read-only monitoring', 'Record verified USB telemetry in History and optionally enable read-only Thermal AI preview in Analysis.', 3, 'Open History', false]
   ]
 
   const steps = mode === 'virtual' ? virtualSteps : physicalSteps
+  const [step,setStep] = useState(0)
+  const currentStep = useRef<HTMLElement>(null)
+  const [title,copy,dest,label] = steps[step]
+  const jumpToStep = (index: number) => {
+    setStep(index)
+    currentStep.current?.scrollIntoView({block:'nearest'})
+  }
+  const changeMode = (next: typeof mode) => {
+    if (mode !== next) { setMode(next); setStep(0) }
+  }
 
   return (
-    <div className="workgrid workshop">
-      <section className={panel + ' assembly-guide'}>
-        <div className="panelhead">
-          <h2 className="cat-title">
-            <BookOpen />
-            Beginner guide
-          </h2>
-          <div
-            ref={pillRef}
-            className="preference-pill guide-mode-switch"
-            role="group"
-            aria-label="Guide mode"
-            style={{ '--preference-count': 2 } as React.CSSProperties}
-          >
-            <button aria-pressed={mode === 'virtual'} onClick={() => setMode('virtual')}>
-              <Cpu />
-              Virtual ESP32 · 12
-            </button>
-            <button aria-pressed={mode === 'physical'} onClick={() => setMode('physical')}>
-              <Usb />
-              USB ESP32 · 10
-            </button>
-          </div>
-        </div>
-        {steps.map(([title, copy, dest, label, completeStep], i) => (
-          <details key={mode + '-' + title} open={i === 0}>
-            <summary>
-              <span className={completeStep ? 'done-badge' : undefined}>{completeStep ? '✓' : i + 1}</span>
-              {title}
-            </summary>
-            <p>{copy}</p>
-            <button onClick={() => go(dest)}>
-              {label}
-              <ChevronRight />
-            </button>
-          </details>
-        ))}
-      </section>
-      <div className="stack">
-        <section className={panel + ' build-step'}>
-          <div className="panelhead">
-            <h2 className="cat-title">Your virtual build</h2>
-            <span className="status">{ok.filter(Boolean).length}/8</span>
-          </div>
-          {groups.map((g, i) => (
-            <div className="between" key={i}>
-              <span>{g.title}</span>
-              <small>{ok[i] ? 'Wired' : 'Incomplete'}</small>
-            </div>
-          ))}
-          <button onClick={() => go(1)}>
-            Open pin reference
-            <ChevronRight />
+    <>
+      <div className="ui-page-bar">
+        <div
+          ref={pillRef}
+          className="preference-pill guide-mode-switch"
+          role="group"
+          aria-label="Guide mode"
+          style={{ '--preference-count': 2 } as React.CSSProperties}
+        >
+          <button aria-pressed={mode === 'virtual'} onClick={() => changeMode('virtual')}>
+            <Cpu />
+            Virtual ESP32
           </button>
-        </section>
-        <div className="notice amber">
-          <AlertTriangle />
-          Keep the physical 18650 cell disconnected. All dangerous thermal and overcurrent tests run strictly inside Simulation or Virtual ESP32 (QEMU).
+          <button aria-pressed={mode === 'physical'} onClick={() => changeMode('physical')}>
+            <Usb />
+            USB ESP32
+          </button>
         </div>
       </div>
-    </div>
+      <div className="guide-grid">
+        <section ref={currentStep} className={panel + ' guide-current'}>
+          <div className="between">
+            <span className="subtle">Step {step+1} of {steps.length}</span>
+            <div className="row">
+              <button className="icon" aria-label="Previous step" disabled={!step} onClick={()=>setStep(step-1)}><ChevronLeft/></button>
+              <button className="icon" aria-label="Next step" disabled={step===steps.length-1} onClick={()=>setStep(step+1)}><ChevronRight/></button>
+            </div>
+          </div>
+          <div aria-live="polite"><h2 className="cat-title">{title}</h2><p>{copy}</p></div>
+          <button className="primary" onClick={()=>go(dest)}>{label}<ArrowRight/></button>
+        </section>
+        <nav className={panel + ' guide-steps'} aria-label="Setup steps">
+          {steps.map(([name,,,,done],i)=>
+            <button key={name} aria-current={i===step?'step':undefined} onClick={()=>jumpToStep(i)}>
+              <span>{done?<Check aria-label="Complete"/>:i+1}</span>{name}
+            </button>)}
+        </nav>
+        <div className="guide-support stack">
+          <div className="notice amber"><AlertTriangle/>Keep the physical cell disconnected. Run heat and overload tests only on the virtual board.</div>
+          {mode==='virtual'&&<details className={panel + ' guide-wiring'}>
+            <summary>Wiring progress <span>{ok.filter(Boolean).length} / {groups.length}</span></summary>
+            {groups.map((g,i)=><div className="between" key={g.title}><span>{g.title}</span><small>{ok[i]?'Wired':'Incomplete'}</small></div>)}
+            <button onClick={()=>go(1)}>Pin Guide <ChevronRight/></button>
+          </details>}
+        </div>
+      </div>
+    </>
   )
 }

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, session, shell } = require('electron')
+const { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, screen, session, shell } = require('electron')
 const { spawn } = require('node:child_process')
 const { randomBytes } = require('node:crypto')
 const fs = require('node:fs')
@@ -28,7 +28,9 @@ const backend = workspaceDir && fs.existsSync(join(workspaceDir, 'server.py'))
   ? workspaceDir
   : (app.isPackaged ? join(resources, 'backend') : resources)
 const python = app.isPackaged ? join(resources, 'python', 'python.exe') : 'python'
-let child, devServer, view, updates, quitting = false, board = { isBusy: () => false, isQemuRunning: () => false, cleanup: async () => {} }
+let child, devServer, view, aboutWin = null, updates, quitting = false
+let board = { isBusy: () => false, isQemuRunning: () => false, cleanup: async () => {} }
+let terminal = { cleanupAll: () => {} }
 const appName = isDev ? 'Jekel BMS Dev' : 'Jekel BMS'
 const legacyAppNames = isDev ? ['EJK BMS Dev', 'ESP32 BMS Lab Dev'] : ['EJK BMS', 'ESP32 BMS Lab']
 app.setName(appName)
@@ -85,16 +87,16 @@ function resolveIsDark(effective) {
   return nativeTheme.shouldUseDarkColors
 }
 function applyTitleBarTheme(effective) {
-  if (!view || view.isDestroyed()) return
   const dark = resolveIsDark(effective)
-  try {
-    view.setBackgroundColor(dark ? '#000000' : '#F5F5F7')
-    view.setTitleBarOverlay({
-      color: '#00000000',
-      symbolColor: dark ? '#e9edef' : '#111b21',
-      height: 40
-    })
-  } catch {}
+  const bg = dark ? '#000000' : '#F5F5F7'
+  const fg = dark ? '#e9edef' : '#111b21'
+  for (const win of [view, aboutWin]) {
+    if (!win || win.isDestroyed()) continue
+    try {
+      win.setBackgroundColor(bg)
+      win.setTitleBarOverlay({ color: '#00000000', symbolColor: fg, height: 40 })
+    } catch {}
+  }
 }
 
 function fail(reason) {
@@ -111,12 +113,14 @@ function fail(reason) {
 async function start() {
   const prefs = readPrefs()
   const initialDark = resolveIsDark(prefs.theme)
+  const workArea = screen.getPrimaryDisplay().workAreaSize
 
   view = new BrowserWindow({
-    width: 1390,
-    height: 940,
-    minWidth: 360,
-    minHeight: 540,
+    width: Math.min(1360, workArea.width),
+    height: Math.min(880, workArea.height),
+    // Keep the full sidebar and the two workspace columns visible.
+    minWidth: Math.min(1240, workArea.width),
+    minHeight: Math.min(700, workArea.height),
     center: true,
     autoHideMenuBar: true,
     backgroundColor: initialDark ? '#000000' : '#F5F5F7',
@@ -128,6 +132,8 @@ async function start() {
     },
     show: false,
     webPreferences: {
+      // Fit unusually small Windows work areas without switching layouts.
+      zoomFactor: Math.min(1, workArea.width / 1040, workArea.height / 670),
       preload: join(__dirname, 'preload.cjs'),
       sandbox: true,
       contextIsolation: true,
@@ -156,9 +162,18 @@ async function start() {
   view.webContents.on('render-process-gone', (_e, details) => { if (!quitting) fail('Renderer stopped: ' + details.reason) })
 
   ipcMain.on('bms:theme', (event, effective) => {
-    if (!view || event.sender !== view.webContents || (effective !== 'light' && effective !== 'dark')) return
+    const allowed = [view?.webContents, aboutWin?.webContents].filter(Boolean)
+    if (!allowed.includes(event.sender) || (effective !== 'light' && effective !== 'dark')) return
     savePrefs({ theme: effective })
     applyTitleBarTheme(effective)
+    for (const win of [view, aboutWin]) {
+      if (win && !win.isDestroyed() && win.webContents !== event.sender) {
+        win.webContents.send('bms:theme-changed', effective)
+      }
+    }
+  })
+  view.on('closed', () => {
+    if (aboutWin && !aboutWin.isDestroyed()) aboutWin.close()
   })
   nativeTheme.on('updated', () => {
     const saved = readPrefs().theme
@@ -264,6 +279,60 @@ async function start() {
     if (local(details.url)) details.requestHeaders['X-Lab-Session'] = token
     done({ requestHeaders: details.requestHeaders })
   })
+  terminal = require('./TerminalManager.cjs').bindTerminalTools({
+    ipcMain,
+    getAllowedSender: () => view?.webContents,
+    defaultCwd: workspaceDir && fs.existsSync(workspaceDir) ? workspaceDir : folder
+  })
+  ipcMain.handle('bms:open-about', event => {
+    if (!view || event.sender !== view.webContents) return false
+    if (aboutWin && !aboutWin.isDestroyed()) {
+      if (aboutWin.isMinimized()) aboutWin.restore()
+      aboutWin.show()
+      aboutWin.focus()
+      return true
+    }
+    const dark = resolveIsDark(readPrefs().theme)
+    const wa = screen.getPrimaryDisplay().workAreaSize
+    aboutWin = new BrowserWindow({
+      width: Math.min(760, wa.width),
+      height: Math.min(620, wa.height),
+      show: !smoke,
+      resizable: false,
+      maximizable: false,
+      parent: view,
+      center: true,
+      autoHideMenuBar: true,
+      backgroundColor: dark ? '#000000' : '#F5F5F7',
+      titleBarStyle: 'hidden',
+      titleBarOverlay: {
+        color: '#00000000',
+        symbolColor: dark ? '#e9edef' : '#111b21',
+        height: 40
+      },
+      webPreferences: {
+        preload: join(__dirname, 'preload.cjs'),
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        webSecurity: true
+      }
+    })
+    aboutWin.removeMenu()
+    aboutWin.webContents.setWindowOpenHandler(({ url }) => {
+      if (allowedExternal.some(prefix => url === prefix || url.startsWith(prefix + '/'))) shell.openExternal(url)
+      return { action: 'deny' }
+    })
+    aboutWin.webContents.on('will-navigate', (e, url) => {
+      if (!local(url)) e.preventDefault()
+    })
+    aboutWin.on('closed', () => {
+      aboutWin = null
+    })
+    const targetUrl = uiUrl + (uiUrl.includes('?') ? '&' : '?') + 'about=1'
+    void aboutWin.loadURL(targetUrl)
+    return true
+  })
   view.webContents.on('will-navigate', (event, url) => {
     if (!local(url) && !url.startsWith(splashFile)) event.preventDefault()
   })
@@ -276,7 +345,8 @@ async function start() {
       ipcMain,
       home,
       request: net?.fetch ? net.fetch.bind(net) : fetch,
-      canUpdate: () => !board.isBusy()
+      canUpdate: () => !board.isBusy(),
+      extraWindows: () => (aboutWin && !aboutWin.isDestroyed() ? [aboutWin] : [])
     })
     if (!smoke) updates.start()
   } else {
@@ -292,26 +362,63 @@ async function start() {
 
   await view.loadURL(uiUrl)
   if (smoke) {
+    const [minWidth, minHeight] = view.getMinimumSize()
+    if (minWidth < Math.min(1240, workArea.width) || minHeight < Math.min(700, workArea.height)) {
+      throw Error('Desktop window limits were not applied')
+    }
+    view.setSize(minWidth, minHeight)
     const status = await view.webContents.executeJavaScript("fetch('/api/project-check').then(r=>r.json())")
     const page = await view.webContents.executeJavaScript(`(async()=>{
       for(let n=0;n<80;n++){
-        if(document.querySelector('.hw-target-switch')&&document.querySelector('.electron-topbar')&&window.bmsDesktop&&(isDev||window.bmsUpdates))return true
+        if(document.querySelector('.hw-target-switch')&&document.querySelector('.electron-topbar')&&window.bmsDesktop&&window.bmsTerminal&&(isDev||window.bmsUpdates))return true
         await new Promise(r=>setTimeout(r,100))
       }
       return false
     })()`.replace('isDev', JSON.stringify(isDev)))
     const studio=await view.webContents.executeJavaScript("window.bmsBoard.status().then(s=>!!s && !s.busy)")
     const lab=await view.webContents.executeJavaScript(`(async()=>{
-      document.querySelector('[data-tool="5"]').click()
       const wait=async selector=>{for(let n=0;n<80;n++){const el=document.querySelector(selector);if(el)return el;await new Promise(r=>setTimeout(r,80))}throw Error('Missing '+selector)}
+      document.querySelector('[data-tool="5"]').click()
       ;(await wait('.rig button.primary')).click()
-      if(!(await wait('.checks')).textContent.includes('six checks passed'))return false
+      if(!(await wait('.checks')).textContent.includes('six checks passed'))return 'checks-failed'
       document.querySelector('[data-tool="6"]').click()
-      if(!(await wait('.editor textarea')).value.includes('#define BENCH_OUTPUTS 0'))return false
+      if(!(await wait('.editor .sr-only-sync')).value.includes('#define BENCH_OUTPUTS 0'))return 'editor-failed'
+      await wait('.monaco-editor')
       await wait('.build-log')
-      return true
-    })()`)
-    if (!page || !lab || !studio || !status.passed) throw Error('Desktop startup test failed')
+      const shellTab=[...document.querySelectorAll('.build-log button')].find(b=>/shell/i.test(b.textContent||''))
+      if(!shellTab)return 'no-shell-tab:'+([...document.querySelectorAll('.build-log button')].map(b=>b.textContent).join(','))
+      shellTab.click()
+      await wait('.xterm')
+      const pty=await window.bmsTerminal.create('cmd')
+      if(!pty?.id)return 'pty-create-failed:'+JSON.stringify(pty)
+      let out='';const off=window.bmsTerminal.onData(p=>{if(p?.id===pty.id)out+=p.data})
+      window.bmsTerminal.write(pty.id,'echo SMOKE_PTY_OK\\r\\nexit\\r\\n')
+      for(let n=0;n<60&&!out.includes('SMOKE_PTY_OK');n++)await new Promise(r=>setTimeout(r,80))
+      off();await window.bmsTerminal.kill(pty.id)
+      if(!out.includes('SMOKE_PTY_OK'))return 'pty-no-output:'+out.slice(0,120)
+      const ps=await window.bmsTerminal.create('powershell')
+      if(!ps?.id)return 'ps-create-failed:'+JSON.stringify(ps)
+      let psOut='';const offPs=window.bmsTerminal.onData(p=>{if(p?.id===ps.id)psOut+=p.data})
+      window.bmsTerminal.write(ps.id,'Write-Output SMOKE_PS_OK; exit\\r\\n')
+      for(let n=0;n<100&&!psOut.includes('SMOKE_PS_OK');n++)await new Promise(r=>setTimeout(r,80))
+      offPs();await window.bmsTerminal.kill(ps.id)
+      if(!psOut.includes('SMOKE_PS_OK'))return 'ps-no-output:'+psOut.slice(0,120)
+      return 'ok'
+    })()`).catch(e=>'js-err:'+e.message)
+    const aboutOk=await (async()=>{
+      await view.webContents.executeJavaScript("(()=>{const el=[...document.querySelectorAll('button,a')].find(x=>/about/i.test(x.textContent||'')||x.getAttribute('aria-label')==='About'||x.getAttribute('title')==='About'); if(!el) throw Error('Missing About nav'); el.click()})()")
+      for(let n=0;n<60;n++){
+        if(aboutWin&&!aboutWin.isDestroyed()&&aboutWin.webContents.getURL().includes('about=1')){
+          try{
+            const ok=await aboutWin.webContents.executeJavaScript("Boolean(document.querySelector('.about-win-root')&&!document.querySelector('#app-sidebar'))")
+            if(ok){const fixed=!aboutWin.isResizable()&&!aboutWin.isMaximizable();aboutWin.close();return fixed}
+          }catch{}
+        }
+        await new Promise(r=>setTimeout(r,100))
+      }
+      return false
+    })()
+    if (!page || lab !== 'ok' || !aboutOk || !studio || !status.passed) throw Error('Desktop startup test failed: ' + JSON.stringify({ page, lab, aboutOk, studio, statusPassed: status.passed }))
     console.log(isDev ? 'BMS dev desktop check passed' : 'BMS desktop check passed')
     app.quit()
   } else if (!view.isVisible()) {
@@ -325,6 +432,7 @@ else {
   app.on('window-all-closed', () => app.quit())
   app.on('before-quit', event => {
     if (board.isBusy()){event.preventDefault();return}
+    terminal.cleanupAll()
     const hasChild = child && child.exitCode === null
     const hasDev = devServer && devServer.exitCode === null
     const hasQemu = board.isQemuRunning()

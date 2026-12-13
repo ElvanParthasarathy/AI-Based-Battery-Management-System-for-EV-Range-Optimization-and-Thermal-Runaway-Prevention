@@ -88,8 +88,10 @@ for name in ['THIRD-PARTY-NOTICES.txt','src/studio/LICENSE','src/studio/NOTICE',
              'src/studio/fonts/OFL.txt','src/studio/material-symbols-license.txt']:
     shutil.copy2(root/name,base/Path(name).name)
 (resources/'app').mkdir()
-for name in ('main.cjs','preload.cjs','BoardTools.cjs','QemuManager.cjs','UpdateManager.cjs','splash.html','package.json'):
+for name in ('main.cjs','preload.cjs','BoardTools.cjs','QemuManager.cjs','TerminalManager.cjs','UpdateManager.cjs','splash.html','package.json'):
     shutil.copy2(root/'desktop'/name,resources/'app'/name)
+if (root/'desktop'/'node_modules').is_dir():
+    shutil.copytree(root/'desktop'/'node_modules',resources/'app'/'node_modules',ignore=shutil.ignore_patterns('.bin'))
 if args.version:
     pkg=json.loads((resources/'app'/'package.json').read_text(encoding='utf-8'))
     pkg['version']=args.version

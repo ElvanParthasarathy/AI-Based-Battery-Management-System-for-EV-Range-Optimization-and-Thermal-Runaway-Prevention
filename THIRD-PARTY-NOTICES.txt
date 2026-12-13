@@ -136,3 +136,23 @@ Bundled or on-demand verified tools (verified by SHA-256):
    https://github.com/arduino/arduino-cli/releases/download/v1.5.1/arduino-cli_1.5.1_Windows_64bit.zip
    Corresponding source repository:
    https://github.com/arduino/arduino-cli/tree/v1.5.1
+
+---
+
+Bundled VS Code & IDE Libraries (MIT License):
+
+1. monaco-editor (extracted from Microsoft Visual Studio Code)
+   License: MIT License (Copyright (c) Microsoft Corporation)
+   Repository: https://github.com/microsoft/monaco-editor
+
+2. @xterm/xterm & @xterm/addon-fit (extracted VS Code terminal renderer)
+   License: MIT License (Copyright (c) 2017 The xterm.js authors, Copyright (c) 2014 SourceLair)
+   Repository: https://github.com/xtermjs/xterm.js
+
+3. @lydell/node-pty (pseudoterminal bindings for PowerShell & Command Prompt)
+   License: MIT License (Copyright (c) 2012-2015 Christopher Jeffrey, Microsoft Corporation, Simon Lydell)
+   Repository: https://github.com/lydell/node-pty
+
+4. react-resizable-panels
+   License: MIT License (Copyright (c) Brian Vaughn)
+   Repository: https://github.com/bvaughn/react-resizable-panels

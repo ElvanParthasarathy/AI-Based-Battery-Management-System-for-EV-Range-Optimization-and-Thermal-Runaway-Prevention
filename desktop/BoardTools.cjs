@@ -653,14 +653,17 @@ async function bindBoardTools({
   ipcMain.handle('board:import-ino', async e => {
     if (smoke || !trusted(e) || state.busy || !dialog) return null
     const picked = await dialog.showOpenDialog(view, {
-      title: 'Import Arduino Sketch',
-      filters: [{ name: 'Arduino Sketch', extensions: ['ino'] }],
+      title: 'Import Source File',
+      filters: [
+        { name: 'Arduino Sketch', extensions: ['ino'] },
+        { name: 'Code & Text Files', extensions: ['ino', 'cpp', 'c', 'h', 'hpp', 'py', 'js', 'ts', 'tsx', 'json', 'md', 'ps1', 'bat', 'html', 'css', 'txt'] }
+      ],
       properties: ['openFile']
     })
     if (picked.canceled || !picked.filePaths?.[0]) return null
     const text = await fs.readFile(picked.filePaths[0], 'utf8')
     if (!text || text.length > 140000 || text.includes('\0')) {
-      throw Error('Imported sketch must be a valid UTF-8 .ino file under 140,000 characters.')
+      throw Error('Imported file must be valid UTF-8 text under 140,000 characters.')
     }
     return { name: picked.filePaths[0].split(/[\\/]/).pop(), content: text.replaceAll('\r\n', '\n') }
   })
@@ -669,9 +672,12 @@ async function bindBoardTools({
     if (smoke || !trusted(e) || typeof source !== 'string' || source.length > 140000 || !dialog) return false
     const safeName = String(suggestedName).replace(/[^a-zA-Z0-9._-]/g, '_') || 'BMS_Monitor.ino'
     const saved = await dialog.showSaveDialog(view, {
-      title: 'Export Arduino Sketch',
-      defaultPath: safeName.endsWith('.ino') ? safeName : safeName + '.ino',
-      filters: [{ name: 'Arduino Sketch', extensions: ['ino'] }]
+      title: 'Export Source File',
+      defaultPath: safeName.includes('.') ? safeName : safeName + '.ino',
+      filters: [
+        { name: 'Arduino Sketch', extensions: ['ino'] },
+        { name: 'Code & Text Files', extensions: ['ino', 'cpp', 'c', 'h', 'py', 'js', 'ts', 'json', 'md', 'ps1', 'bat', 'html', 'css', 'txt'] }
+      ]
     })
     if (saved.canceled || !saved.filePath) return false
     await fs.writeFile(saved.filePath, source, 'utf8')

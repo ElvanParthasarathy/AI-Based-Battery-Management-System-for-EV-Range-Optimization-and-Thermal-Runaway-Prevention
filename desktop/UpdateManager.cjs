@@ -70,12 +70,13 @@ async function download(info,dir,progress,request=fetch){
   }
 }
 
-function createUpdater({app,view,dialog,ipcMain,home,request=fetch,clock=Date.now,canUpdate=()=>true}){
+function createUpdater({app,view,dialog,ipcMain,home,request=fetch,clock=Date.now,canUpdate=()=>true,extraWindows=()=>[]}){
   const installed=app.getVersion()
   let state={installed,status:'idle'},lastCheck=null,busy=false,ready=null,dismissed='',restart=false
   const update=(status,fields={})=>{
     state={installed,status,...fields}
-    if(view && !view.isDestroyed()) view.webContents?.send?.('bms:update-status-changed',state)
+    const targets=[view,...(typeof extraWindows==='function'?extraWindows():[])].filter(w=>w&&!w.isDestroyed())
+    for(const w of targets) w.webContents?.send?.('bms:update-status-changed',state)
   }
   const ask=async (message,detail,buttons)=>(await dialog.showMessageBox(view,{
     title:'Jekel BMS',type:'info',message,detail,buttons,noLink:true,defaultId:0,cancelId:1
@@ -145,8 +146,9 @@ function createUpdater({app,view,dialog,ipcMain,home,request=fetch,clock=Date.no
     setTimeout(()=>void check(),8000).unref()
     view.on('focus',automatic)
     function trusted(event){
-      return event.sender===view.webContents && event.senderFrame===view.webContents.mainFrame &&
-        event.senderFrame.url.startsWith(home)
+      const allowed=[view,...(typeof extraWindows==='function'?extraWindows():[])].filter(w=>w&&!w.isDestroyed())
+      return allowed.some(w=>event.sender===w.webContents && event.senderFrame===w.webContents.mainFrame &&
+        event.senderFrame.url.startsWith(home))
     }
     ipcMain.handle('bms:update-status',event=>trusted(event)?state:null)
     ipcMain.handle('bms:update-check',event=>trusted(event)?check(true):null)
