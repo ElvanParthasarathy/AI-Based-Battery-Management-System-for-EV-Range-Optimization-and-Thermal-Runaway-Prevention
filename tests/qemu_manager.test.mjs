@@ -64,6 +64,7 @@ test('QemuManager runtime discovery, archive SHA256 rejection, device creation a
   assert.equal(missing.available, false)
 
   await assert.rejects(mgr.installRuntime(() => {}), /SHA256 verification failed/)
+  await assert.rejects(mgr.importRuntimeFromDir(dir), /does not contain both/)
 
   // Create and validate blank 4 MB flash image
   const dev = await mgr.createOrRepairDevice()

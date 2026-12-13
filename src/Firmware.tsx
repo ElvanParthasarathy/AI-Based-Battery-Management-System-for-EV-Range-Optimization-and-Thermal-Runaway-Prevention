@@ -758,10 +758,15 @@ export function Firmware({
                   <dd>{qemuDevice?.profile || 'None'}</dd>
                 </dl>
                 {!qemuRuntime?.available ? (
-                  <button className="primary full" disabled={busy} onClick={() => run('qemu:install')}>
-                    <Download />
-                    Install Virtual ESP32 runtime
-                  </button>
+                  <div className="lab-actions compact">
+                    <button className="primary" disabled={busy} onClick={() => run('qemu:install')}>
+                      <Download />
+                      Install Virtual ESP32 runtime
+                    </button>
+                    <button disabled={busy} onClick={() => run('qemu:import-local')}>
+                      Import local QEMU folder…
+                    </button>
+                  </div>
                 ) : !qemuDevice?.flashExists || qemuDevice?.flashCorrupt ? (
                   <button className="primary full" disabled={busy} onClick={() => run('qemu:create')}>
                     <Cpu />
@@ -984,6 +989,9 @@ export function Firmware({
                 </button>
                 <button disabled={busy} onClick={() => run('qemu:install')}>
                   Install / verify QEMU
+                </button>
+                <button disabled={busy} onClick={() => run('qemu:import-local')}>
+                  Import local QEMU…
                 </button>
               </div>
             </details>

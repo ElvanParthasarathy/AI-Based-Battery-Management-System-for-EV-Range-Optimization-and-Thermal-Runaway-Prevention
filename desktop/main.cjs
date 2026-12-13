@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, nativeTheme, session, shell } = require('electron')
+const { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, session, shell } = require('electron')
 const { spawn } = require('node:child_process')
 const { randomBytes } = require('node:crypto')
 const fs = require('node:fs')
@@ -209,7 +209,8 @@ async function start() {
     smoke,
     isDev,
     resourcesDir: resources,
-    devWorkspace: workspaceDir || (isDev ? join(__dirname, '..') : '')
+    devWorkspace: workspaceDir || (isDev ? join(__dirname, '..') : ''),
+    request: net?.fetch ? net.fetch.bind(net) : fetch
   })
   ses.webRequest.onBeforeSendHeaders((details, done) => {
     if (local(details.url) && new URL(details.url).pathname === '/api/action' && details.method === 'POST') {
@@ -230,7 +231,15 @@ async function start() {
   })
 
   if (app.isPackaged && !isDev) {
-    updates = require('./UpdateManager.cjs').createUpdater({ app, view, dialog, ipcMain, home, canUpdate: () => !board.isBusy() })
+    updates = require('./UpdateManager.cjs').createUpdater({
+      app,
+      view,
+      dialog,
+      ipcMain,
+      home,
+      request: net?.fetch ? net.fetch.bind(net) : fetch,
+      canUpdate: () => !board.isBusy()
+    })
     if (!smoke) updates.start()
   } else {
     ipcMain.handle('bms:update-status', () => ({ installed: app.getVersion(), status: 'idle' }))

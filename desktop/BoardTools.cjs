@@ -280,7 +280,8 @@ async function bindBoardTools({
   smoke,
   isDev = false,
   resourcesDir = '',
-  devWorkspace = ''
+  devWorkspace = '',
+  request = fetch
 }) {
   let state = {
     busy: false,
@@ -298,12 +299,13 @@ async function bindBoardTools({
   const appendLog = s => {
     state.log = (state.log + s).slice(-16000)
   }
-  const tools = new Tools(join(folder, 'tools'), { log: appendLog })
+  const tools = new Tools(join(folder, 'tools'), { request, log: appendLog })
   const qemu = new QemuManager({
     userDataDir: folder,
     resourcesDir,
     devWorkspace,
     isDev,
+    request,
     log: appendLog
   })
 
@@ -525,6 +527,7 @@ async function bindBoardTools({
       'upload',
       'repair',
       'qemu:install',
+      'qemu:import-local',
       'qemu:create',
       'qemu:compile',
       'qemu:flash',
@@ -603,6 +606,19 @@ async function bindBoardTools({
       } else if (action === 'qemu:install') {
         const rt = await ensureQemuInstalled()
         stage(rt ? 'Virtual ESP32 runtime verified' : 'Cancelled')
+      } else if (action === 'qemu:import-local') {
+        if (!dialog) throw Error('Folder picker unavailable.')
+        const picked = await dialog.showOpenDialog(view, {
+          title: 'Select Espressif QEMU Folder',
+          properties: ['openDirectory']
+        })
+        if (picked.canceled || !picked.filePaths?.[0]) {
+          stage('Cancelled')
+          return state
+        }
+        stage('Verifying local QEMU and esptool 5.7.0 checksums')
+        await qemu.importRuntimeFromDir(picked.filePaths[0], stage)
+        stage('Local Virtual ESP32 runtime verified and imported')
       } else if (action === 'qemu:create') {
         await qemu.createOrRepairDevice()
         stage('Virtual 4 MB ESP32 flash ready')

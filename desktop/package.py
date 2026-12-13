@@ -7,6 +7,7 @@ parser=argparse.ArgumentParser()
 parser.add_argument('electron',type=Path)
 parser.add_argument('--out',type=Path,default=root/'release')
 parser.add_argument('--iscc',type=Path)
+parser.add_argument('--version',help='Override packaged app version (e.g. 1.1.20)')
 parser.add_argument('--dev-workspace',type=Path,help='Build an isolated Dev Electron app wired to live workspace source')
 parser.add_argument('--smoke-test',action='store_true',help='Run the complete desktop before creating a public release')
 args=parser.parse_args()
@@ -58,6 +59,10 @@ for name in ['THIRD-PARTY-NOTICES.txt','src/studio/LICENSE','src/studio/NOTICE',
 (resources/'app').mkdir()
 for name in ('main.cjs','preload.cjs','BoardTools.cjs','QemuManager.cjs','UpdateManager.cjs','splash.html','package.json'):
     shutil.copy2(root/'desktop'/name,resources/'app'/name)
+if args.version:
+    pkg=json.loads((resources/'app'/'package.json').read_text(encoding='utf-8'))
+    pkg['version']=args.version
+    (resources/'app'/'package.json').write_text(json.dumps(pkg,indent=2),encoding='utf-8')
 if args.dev_workspace:
     pkg=json.loads((resources/'app'/'package.json').read_text(encoding='utf-8'))
     pkg['name']='esp32-bms-lab-dev'

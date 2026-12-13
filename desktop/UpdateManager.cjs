@@ -126,13 +126,16 @@ function createUpdater({app,view,dialog,ipcMain,home,request=fetch,clock=Date.no
       update('ready',{version,percent:100})
       await promptRestart()
     } catch {
+      const wasDownloading=state.status==='downloading'
+      update('error')
       if(!view.isDestroyed()){
         view.setProgressBar(-1)
-        if(manual || state.status==='downloading')await dialog.showMessageBox(view,{
-          type:'warning',message:'Update unavailable',detail:'BMS Lab could not check or verify the update. Your current version is unchanged. Try again from About.'
+        if(manual || wasDownloading)await dialog.showMessageBox(view,{
+          type:'warning',
+          message:'Update unavailable',
+          detail:'BMS Lab could not download or verify the update from GitHub (release-assets.githubusercontent.com timed out or could not be verified). Your current version is unchanged. Check your network/VPN or try again from About.'
         })
       }
-      update('error')
     } finally {busy=false}
     return state
   }

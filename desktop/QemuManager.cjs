@@ -259,10 +259,24 @@ class QemuManager {
       stage('Extracting esptool 5.7.0')
       await this.run(tarExe, ['-xf', esptoolArchive, '-C', eExtract], work, this.log, 120000)
 
-      const foundQemu = await findFileRecursive(qExtract, 'qemu-system-xtensa.exe', 4)
-      const foundEsptool = await findFileRecursive(eExtract, 'esptool.exe', 4)
+      return await this.stageVerifiedRuntime(qExtract, eExtract, stage)
+    } finally {
+      await fs.rm(work, { recursive: true, force: true }).catch(() => {})
+    }
+  }
+
+  async importRuntimeFromDir(sourceDir, stage = () => {}) {
+    return this.stageVerifiedRuntime(sourceDir, sourceDir, stage)
+  }
+
+  async stageVerifiedRuntime(qemuSearchDir, esptoolSearchDir, stage = () => {}) {
+    await fs.mkdir(this.userDataDir, { recursive: true })
+    const staging = join(this.userDataDir, 'qemu-runtime.staging-' + Date.now())
+    try {
+      const foundQemu = await findFileRecursive(qemuSearchDir, 'qemu-system-xtensa.exe', 4)
+      const foundEsptool = await findFileRecursive(esptoolSearchDir, 'esptool.exe', 4)
       if (!foundQemu || !foundEsptool) {
-        throw new Error('Extracted QEMU runtime is incomplete.')
+        throw new Error('Selected folder does not contain both qemu-system-xtensa.exe and esptool.exe.')
       }
 
       const qemuRoot = resolve(foundQemu, '..', '..')
@@ -295,7 +309,6 @@ class QemuManager {
       }
       return this.discoverRuntime()
     } finally {
-      await fs.rm(work, { recursive: true, force: true }).catch(() => {})
       await fs.rm(staging, { recursive: true, force: true }).catch(() => {})
     }
   }

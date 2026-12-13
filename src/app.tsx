@@ -401,7 +401,7 @@ function VirtualHardware({s,act,go,reset,soundOn,onToggleSound}:{s:Lab,act:Comma
        <dt>Virtual flash</dt><dd>{dev?.flashCorrupt?'Corrupted':dev?.flashed?(dev.firmwareLabel||'Flashed'):'Blank'}</dd>
        <dt>Mode</dt><dd>{s.qemuProfile==='production'?'Production bare board':dev?.flashed?'Virtual sensor circuit':'Not booted'}</dd>
      </dl>
-     {!rt?.available?<button className="primary full" disabled={busy} onClick={()=>runQemu('qemu:install')}><Download/>{busy?'Installing…':'Install Virtual ESP32'}</button>:
+     {!rt?.available?<div className="lab-actions compact"><button className="primary" disabled={busy} onClick={()=>runQemu('qemu:install')}><Download/>{busy?'Installing…':'Install Virtual ESP32'}</button><button disabled={busy} onClick={()=>runQemu('qemu:import-local')}>Import local QEMU…</button></div>:
       !dev?.flashed?<button className="primary full" disabled={busy} onClick={()=>runQemu('qemu:restore-bundled',{profile:'virtual'})}><Play/>{busy?'Preparing & flashing…':'Compile & flash bundled firmware'}</button>:
       !running?<button className="primary full" disabled={busy} onClick={()=>runQemu('qemu:start')}><Play/>{busy?'Booting QEMU…':'Start Virtual ESP32'}</button>:
       <div className="lab-actions compact">
