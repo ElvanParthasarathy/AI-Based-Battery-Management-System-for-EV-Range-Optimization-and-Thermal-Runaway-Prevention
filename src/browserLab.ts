@@ -65,7 +65,7 @@ function voteForest(x: number[]): number {
   return votes
 }
 
-function adviseForest(a: any, b: any) {
+export function adviseForest(a: any, b: any) {
   if (!a || !a.valid || !b || !b.valid || b.seq !== a.seq + 1) return null
   const dt = (b.ms - a.ms) / 1000
   if (dt < 0.5 || dt > 1.6) return null

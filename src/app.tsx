@@ -15,6 +15,9 @@ import {BrowserLab} from './browserLab'
 import {BenchSound} from './sound'
 import {ABOUT_SUITE_TEXT,APP_TEXT,CASES_TEXT,SHELL_TEXT,SIGNAL_LABELS,WIRE_NAMES,translateBackendText} from './i18n'
 import './style.css'
+import {LabTabs,Workshop,Guide} from './Workshop'
+import {Firmware} from './Firmware'
+import {Training} from './Training'
 const developerAvatar = new URL('./studio/profile.png', import.meta.url).href
 const REPO_URL = 'https://github.com/ElvanParthasarathy/AI-Based-Battery-Management-System-for-EV-Range-Optimization-and-Thermal-Runaway-Prevention'
 function Disclosure({className,label,hint,defaultOpen,children}:{
@@ -366,7 +369,7 @@ function Hardware({s,act}:{s:Lab,act:Command}){
      const usb=p.filter((a:any)=>a.usb)
      const preferred=p.find((a:any)=>a.port===s.port)?.port || usb[0]?.port || ''
      pick(cur=>s.port ? preferred : (cur && p.some((a:any)=>a.port===cur) ? cur : preferred))
-     if(autoUsb && !s.port && !connecting.current && usb.length>=1){
+     if(autoUsb && !s.port && !connecting.current && usb.length===1){
        const candidate=usb[0].port
        if(candidate && candidate!==skipAuto.current){
          connecting.current=true
@@ -425,7 +428,7 @@ function Hardware({s,act}:{s:Lab,act:Command}){
 }
 
 const PinCard=React.memo(function PinCard({s,act,pin,index,expanded,toggle}:{
- s:Lab,act:Command,pin:[string,string,string,string],index:number,expanded:boolean,toggle:()=>void
+ s:Lab,act:Command,pin:readonly string[],index:number,expanded:boolean,toggle:()=>void
 }){
  const lang=useLang(),t=APP_TEXT[lang],wireNames=WIRE_NAMES[lang]
  const [net,from,to,note]=pin
@@ -879,6 +882,11 @@ function App(){
    if(next)soundRef.current?.playClick()
    setSoundOn(next)
  }
+ useEffect(()=>{
+   const failed=()=>say('Could not save the desktop workspace. Save your sketch before closing.')
+   window.addEventListener('bms-storage-failed',failed)
+   return ()=>window.removeEventListener('bms-storage-failed',failed)
+ },[])
  const commands=useRef(Promise.resolve(true))
  const generation=useRef(0),modal=useRef<HTMLDialogElement>(null)
  const t=APP_TEXT[language],sh=SHELL_TEXT[language],wireNames=WIRE_NAMES[language]
@@ -1029,10 +1037,14 @@ function App(){
  {lost&&<p>{t.offlineBody}</p>}</section></div>:<>
  {message&&<div className="toast" role="alert">{message}</div>}
  <div className="category-grid lab-grid">
- {tab<3&&<Stats s={s}/>}
+ {(tab<2||tab>=5)&&<LabTabs go={go} tab={tab}/>}
+  {tab<3&&<Stats s={s}/>}
+  {tab===5&&<Workshop go={go}/>}
+  {tab===6&&<Firmware s={s} go={go} act={act} download={()=>show('download')}/>}
+  {tab===7&&<Guide go={go}/>}
  {tab===2&&notices}
  {tab<2&&<><div className={tab===1?"workgrid pin-grid":"workgrid bench-grid"}><Circuit s={s} act={act} select={id=>openPart(id)} selected={tab===1?part:''} net={tab===1?net:''} inspect={openNet}/>
- <div className="side-panel">{tab===1?<Pins s={s} id={part} setPart={id=>openPart(id,'',false)} net={net} row={row} onSelect={trace} act={act}/>:<div className="control-col">{source}{!supportsHardware||virtual?<Control s={s} act={act} reset={()=>{setInitial(s.initial);show('new')}} soundOn={soundOn} onToggleSound={toggleSound}/>:<Hardware s={s} act={act}/>}</div>}{notices}</div></div>
+ <div className="side-panel">{tab===1?<Pins s={s} id={part} setPart={id=>openPart(id,'',false)} net={net} row={row} onSelect={trace} act={act}/>:<div className="control-col">{source}{!supportsHardware||virtual?<Control s={s} act={act} reset={()=>{setInitial(s.initial);show('new')}} soundOn={soundOn} onToggleSound={toggleSound}/>:<><button className="full" onClick={()=>go(6)}><Code2/>Set up or flash ESP32<ChevronRight/></button><Hardware s={s} act={act}/></>}</div>}{notices}</div></div>
  {tab===0&&<div className="workgrid lower"><Chart rows={s.history} offline={s.stale}/>
  <div className="stack"><section className="category-card static-card panel advisory"><div className="between"><h2 className="cat-title"><BrainCircuit/>{t.thermalAdvisory}</h2><button className="text" onClick={openAI}>{aiText[language].title} <ChevronRight/></button></div>
  <strong>{previewOn(s)?risk(s.current,language):t.hwAiOff}</strong><p>{previewOn(s)?(current?.ai?t.aiVotesShort(current.ai.votes,s.report.origin==='research'):t.aiWaitSamples):t.aiExcluded}</p></section>
@@ -1043,7 +1055,7 @@ function App(){
  {tab===2&&<><Choices kind="analysis-tabs" label={t.analysis}>
     <button aria-pressed={!insights} onClick={()=>showInsights(false)}>{aiText[language].overview}</button>
     <button aria-pressed={insights} onClick={()=>showInsights(true)}>{aiText[language].title}</button>
-   </Choices>{insights?<Insights s={s} act={act}/>:<RunStatus s={s} open={openAI}/>}</>}
+   </Choices>{insights?<><Insights s={s} act={act}/><Training/></>:<RunStatus s={s} open={openAI}/>}</>}
  {tab===3&&<Archive s={s} browserLab={browserLab}/>}
  {tab===4&&<AboutSuite supportsHardware={supportsHardware} browserLab={browserLab}/>}
  </div>

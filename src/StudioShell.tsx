@@ -20,13 +20,15 @@ const pageIcons: Record<(typeof PAGE_COPY)[number]['key'], LucideIcon> = {
   history: History,
   about: Info
 }
-const paths = JSON.stringify(PAGE_COPY.map(page => page.path))
-const currentIndex = () => Math.max(0, PAGE_COPY.findIndex(page => page.path === location.pathname))
+const extraPages=['/lab','/studio','/guide']
+const allPaths=[...PAGE_COPY.map(page=>page.path),...extraPages]
+const paths=JSON.stringify(allPaths)
+const currentIndex = () => Math.max(0, allPaths.indexOf(location.pathname))
 
 export function useLabPages() {
   const [tab,setTab] = useState(currentIndex)
   const go = (i:number) => {
-    const path = PAGE_COPY[i].path
+    const path = allPaths[i]
     if (location.pathname === path) return
     history.pushState(null, '', path)
     setTab(i)
@@ -130,8 +132,9 @@ export function StudioShell({tab,go,description,session,children}: ShellProps) {
   const isElectron = typeof window !== 'undefined' && Boolean((window as any).bmsDesktop?.isElectron)
   const [updateInfo,setUpdateInfo] = useState<UpdateBanner|null>(null)
   const t = SHELL_TEXT.en
-  const page = PAGE_COPY[tab]
-  const pageTitle = page.en
+  const active=tab>=5?1:tab
+  const page = PAGE_COPY[active]
+  const pageTitle = ['Virtual lab','Firmware Studio','Setup guide'][tab-5]||page.en
   useEffect(()=>{
     const service = (window as any).bmsUpdates
     if (!isElectron || !service) return
@@ -165,7 +168,7 @@ export function StudioShell({tab,go,description,session,children}: ShellProps) {
     if (event.defaultPrevented || event.button!==0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
     const link = (event.target as Element).closest('a')
     if (!link || link.hasAttribute('download') || link.origin!==location.origin) return
-    const index = PAGE_COPY.findIndex(p=>p.path===link.pathname)
+    const index = allPaths.indexOf(link.pathname)
     if (index<0) return
     event.preventDefault()
     if(index===tab){
@@ -175,10 +178,10 @@ export function StudioShell({tab,go,description,session,children}: ShellProps) {
   }
   function navigationItem(item:typeof PAGE_COPY[number], index:number) {
     const title = item.en
-    return <a key={item.key} href={item.path} data-nav-key={item.key}
-        aria-label={title} aria-current={index===tab?'page':undefined}
+    return <a key={item.key} href={item.path} data-nav-key={item.key} data-nav-prefixes={index===1?extraPages.join(" "):undefined}
+        aria-label={title} aria-current={index===active?'page':undefined}
         draggable={false} onDragStart={e=>e.preventDefault()} onContextMenu={e=>e.preventDefault()}
-        className={'nav-item'+(index===tab?' active':'')}>
+        className={'nav-item'+(index===active?' active':'')}>
       <span className="nav-icon studio-mobile" aria-hidden="true">
         <NavIcon IconComponent={pageIcons[item.key]}/>
       </span>

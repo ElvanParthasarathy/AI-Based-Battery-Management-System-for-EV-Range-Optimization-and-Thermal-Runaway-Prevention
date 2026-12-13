@@ -52,7 +52,7 @@ for name in ['THIRD-PARTY-NOTICES.txt','src/studio/LICENSE','src/studio/NOTICE',
              'src/studio/fonts/OFL.txt','src/studio/material-symbols-license.txt']:
     shutil.copy2(root/name,base/Path(name).name)
 (resources/'app').mkdir()
-for name in ('main.cjs','preload.cjs','UpdateManager.cjs','splash.html','package.json'):
+for name in ('main.cjs','preload.cjs','BoardTools.cjs','UpdateManager.cjs','splash.html','package.json'):
     shutil.copy2(root/'desktop'/name,resources/'app'/name)
 if args.dev_workspace:
     pkg=json.loads((resources/'app'/'package.json').read_text(encoding='utf-8'))

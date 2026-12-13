@@ -28,7 +28,7 @@ const backend = workspaceDir && fs.existsSync(join(workspaceDir, 'server.py'))
   ? workspaceDir
   : (app.isPackaged ? join(resources, 'backend') : resources)
 const python = app.isPackaged ? join(resources, 'python', 'python.exe') : 'python'
-let child, devServer, view, updates, quitting = false
+let child, devServer, view, updates, quitting = false, boardBusy=()=>false
 const appName = isDev ? 'ESP32 BMS Lab Dev' : 'ESP32 BMS Lab'
 app.setName(appName)
 if (process.platform === 'win32') {
@@ -197,7 +197,12 @@ async function start() {
   const ses = session.defaultSession
   ses.setPermissionCheckHandler(() => false)
   ses.setPermissionRequestHandler((_win, _permission, respond) => respond(false))
+  boardBusy=await require('./BoardTools.cjs').bindBoardTools({app,ipcMain,view,dialog,home,uiUrl,token,folder,smoke})
   ses.webRequest.onBeforeSendHeaders((details, done) => {
+    if (boardBusy() && local(details.url) && new URL(details.url).pathname==='/api/action' && details.method==='POST') {
+      const body=details.uploadData?.[0]?.bytes?.toString()
+      try { if(!body||JSON.parse(body).cmd==='connect')return done({cancel:true}) } catch {return done({cancel:true})}
+    }
     if (local(details.url)) details.requestHeaders['X-Lab-Session'] = token
     done({ requestHeaders: details.requestHeaders })
   })
@@ -229,7 +234,18 @@ async function start() {
       }
       return false
     })()`.replace('isDev', JSON.stringify(isDev)))
-    if (!page || !status.passed) throw Error('Desktop startup test failed')
+    const studio=await view.webContents.executeJavaScript("window.bmsBoard.status().then(s=>!!s && !s.busy)")
+    const lab=await view.webContents.executeJavaScript(`(async()=>{
+      document.querySelector('[data-tool="5"]').click()
+      const wait=async selector=>{for(let n=0;n<80;n++){const el=document.querySelector(selector);if(el)return el;await new Promise(r=>setTimeout(r,80))}throw Error('Missing '+selector)}
+      ;(await wait('.rig button.primary')).click()
+      if(!(await wait('.checks')).textContent.includes('six checks passed'))return false
+      document.querySelector('[data-tool="6"]').click()
+      if(!(await wait('.editor textarea')).value.includes('#define BENCH_OUTPUTS 0'))return false
+      await wait('.build-log')
+      return true
+    })()`)
+    if (!page || !lab || !studio || !status.passed) throw Error('Desktop startup test failed')
     console.log(isDev ? 'BMS dev desktop check passed' : 'BMS desktop check passed')
     app.quit()
   } else if (!view.isVisible()) {
@@ -242,6 +258,7 @@ else {
   app.on('second-instance', () => { if (view) { if (view.isMinimized()) view.restore(); view.show(); view.focus() } })
   app.on('window-all-closed', () => app.quit())
   app.on('before-quit', event => {
+    if (boardBusy()){event.preventDefault();return}
     const hasChild = child && child.exitCode === null
     const hasDev = devServer && devServer.exitCode === null
     if (quitting || (!hasChild && !hasDev)) return

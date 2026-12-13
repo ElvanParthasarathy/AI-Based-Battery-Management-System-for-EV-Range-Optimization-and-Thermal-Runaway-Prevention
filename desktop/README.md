@@ -26,9 +26,18 @@ Install Python 3.11 x64, Node 22 and Inno Setup 6. Extract the official Electron
 ```powershell
 npm install
 npm run build
-node --test tests/updater.test.cjs
+node --test tests/updater.test.cjs tests/studio.test.mjs
+node firmware/verify.cjs
 python -B -m unittest discover -s tests
 python -B desktop/package.py C:\path\to\electron --smoke-test --iscc 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
 ```
 
 Use a fresh output directory with `--out` for each build. Never publish a local build without the startup test. The smoke test runs with in-memory data. It makes no USB connection and never downloads an update.
+
+## Studio internals
+
+The compiler runs in the Electron main process. No web endpoint accepts commands, paths or firmware. The user must approve preparation, compilation and each upload. Studio downloads [Arduino CLI 1.5.1](https://github.com/arduino/arduino-cli/releases/tag/v1.5.1) for Windows x64, verifies its SHA-256 and uses the [Espressif package index](https://espressif.github.io/arduino-esp32/package_esp32_index.json). The private compiler does not change Arduino IDE preferences. Source files and USB telemetry remain local.
+
+Run `node firmware/verify.cjs C:\path\to\fresh-tools` on Windows to download the toolchain and cross-compile the actual shipped sketch with no board attached. For a firmware change, rebuild the simulation first using `python firmware/virtual/build.py --clang C:\path\to\clang++.exe` with a wasm32-enabled LLVM and wasm-ld. The browser and installed app use the precompiled src/monitor.json. CI checks the source hash and the sketch's virtual behavior before packaging.
+
+The CI build does not connect to any board. Confirm wiring, electrical limits and calibration separately before any supervised hardware evaluation. Studio does not install driver software.

@@ -27,7 +27,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control','no-store')
         self.send_header('Content-Length',str(len(data)))
         self.send_header('X-Content-Type-Options','nosniff')
-        self.send_header('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+        self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
         if download:self.send_header('Content-Disposition','attachment; filename="'+download+'"')
         self.end_headers()
         try:self.wfile.write(data)
@@ -46,7 +46,7 @@ class Handler(BaseHTTPRequestHandler):
             num,kind=m.groups()
             try:return self.reply(lab.export(int(num),kind),'text/csv' if kind=='csv' else 'application/json',download=f'BMS-run-{num}.{kind}')
             except ValueError:return self.reply({},code=404)
-        if path in ('/', '/pins', '/analysis', '/history', '/about'):path='/index.html'
+        if path in ('/', '/pins', '/analysis', '/history', '/about', '/studio', '/guide', '/lab'):path='/index.html'
         if path=='/index.html' or re.fullmatch(r'/assets/[a-zA-Z0-9_.-]+\.(js|css|svg|png|woff|woff2)',path):
             f=STATIC/path.lstrip('/')
             if f.is_file() and f.resolve().is_relative_to(STATIC):

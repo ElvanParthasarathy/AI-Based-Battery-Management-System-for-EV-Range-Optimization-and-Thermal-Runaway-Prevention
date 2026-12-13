@@ -17,3 +17,26 @@ contextBridge.exposeInMainWorld('bmsDesktop',{
   isElectron:true,
   syncTheme:effective=>ipcRenderer.send('bms:theme',effective)
 })
+
+contextBridge.exposeInMainWorld('bmsBoard',{
+  status:()=>ipcRenderer.invoke('board:status'),
+  run:(action,source,port='')=>ipcRenderer.invoke('board:run',action,source,port)
+})
+
+if(location.protocol==='http:'&&location.hostname==='127.0.0.1'&&process.isMainFrame){
+  const keys=['bms-assembly-v1','bms-check','bms-sketch-1','bms-hw-auto']
+  const saved=ipcRenderer.sendSync('board:load')
+  for(const k of keys){
+    if(typeof saved?.[k]==='string')localStorage.setItem(k,saved[k])
+    else localStorage.removeItem(k)
+  }
+  const sync=()=>{for(const k of keys){
+    const value=localStorage.getItem(k)
+    if((saved[k]??null)===value)continue
+    saved[k]=value
+    ipcRenderer.send('board:save',k,value)
+  }}
+  setInterval(sync,600)
+  addEventListener('pagehide',sync)
+  ipcRenderer.on('board:storage-failed',()=>window.dispatchEvent(new Event('bms-storage-failed')))
+}

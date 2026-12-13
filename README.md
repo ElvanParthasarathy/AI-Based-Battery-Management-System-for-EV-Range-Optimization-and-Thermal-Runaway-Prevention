@@ -155,11 +155,19 @@ python desktop/package.py ..\electron-clean --out release\dev-build --iscc "<pat
 
 ---
 
+## Build and test before the board arrives
+
+- [Build](https://finalyearproject-alpha-three.vercel.app/lab) opens a completed example. Choose **Build from scratch** for eight guided stages, 14 draggable parts and 41 connections. Tap a part and select terminals to wire it yourself. The breadboard models logical signals, not the electrical properties of every hole.
+- **Run six checks** runs the supplied sketch against virtual peripherals. **Preview USB monitor** keeps the outputs disabled. **Try virtual motors** exercises the load logic in a separate virtual configuration. The interactive bench and EV planner remain independent reference simulations.
+- [Studio](https://finalyearproject-alpha-three.vercel.app/studio) lets you inspect, edit and save the sketch. The virtual runtime uses a WebAssembly build of the bundled sketch, with emulated Arduino timing, GPIO, INA219 registers and temperature probes. It does not execute arbitrary editor changes or emulate the ESP32 CPU, RF stack or analog component failures.
+- In **Analysis → Thermal AI**, generate and export 100 fictional runs, train a practice model and compare confusion counts with the slope rule. Practice models never replace the model used for monitoring.
+- [Guide](https://finalyearproject-alpha-three.vercel.app/guide) walks through the process. Keep physical cells disconnected. No device validation is claimed.
+
 ## Hardware Plug-and-Play Quick Start
 
-1. **Flash firmware once:** Open [`firmware/BMS_Monitor/BMS_Monitor.ino`](firmware/BMS_Monitor/BMS_Monitor.ino) in Arduino IDE, install **OneWire**, **DallasTemperature**, **Adafruit GFX**, and **Adafruit SSD1306**, select **ESP32 Dev Module** (`115200` baud), and upload. *(Install the Silicon Labs CP210x driver on Windows if no COM port appears.)*
+1. Open the installed Windows app. Run the virtual checks, then open **Studio → Prepare and compile**. The first build downloads the pinned Arduino CLI and ESP32 core, OneWire, DallasTemperature, Adafruit BusIO, GFX and SSD1306 into the app's private tools directory. Allow several GB of disk space. Connect only the bare classic board via USB. If a CP2102 port does not appear, check the data cable and Silicon Labs driver. Confirm the selected port before replacing any firmware. Only build code you trust. Keep the USB cable connected until Studio reports upload verification.
 2. **Switch to Hardware:** Open the Windows app (or local Python server), select **Hardware**, and leave **Auto-connect USB ESP32** enabled.
-3. **Verify live checks:** Plug in the USB data cable—the monitor auto-detects `CP210x / CH340`, opens `115200 baud`, and validates incoming JSON frames (`schema: 1`):
+3. **Verify live checks:** Plug in the USB data cable—with exactly one USB serial device present, the monitor auto-detects `CP210x / CH340`, opens `115200 baud`, and validates incoming JSON frames (`schema: 1`):
 
 ```json
 {"schema":1,"source":"hardware","seq":12,"ms":12000,"valid":true,"state":"MONITOR","reason":"","v":3.948,"i":0.182,"tc":27.4,"ta":26.8,"ah":0.0012,"wh":0.0047,"bus":3.930,"shunt_mV":18.2,"warn":false,"eco":false,"motor_a":false,"motor_b":false}

@@ -166,7 +166,7 @@ export const APP_TEXT = {
     hwGuideTitle: 'Setup & plug-and-play guide',
     hwGuideHint: 'Steps for when your hardware arrives',
     hwGuideSteps: [
-      'Flash firmware once: Open firmware/BMS_Monitor/BMS_Monitor.ino in Arduino IDE, install OneWire, DallasTemperature, Adafruit GFX & SSD1306, select ESP32 Dev Module (CP2102), and upload.',
+      'Open Studio in the Windows app. Prepare tools, build the monitor and confirm the USB port before uploading.',
       'Wire & plug in USB: Connect INA219 + OLED (GPIO 21/22), DS18B20 probes (GPIO 14/13), TB6612FNG (GPIO 25/26/27), and ARM/ECO buttons (GPIO 32/33), then plug in the USB data cable.',
       'Auto-connect & test: Keep Auto-connect USB enabled—as soon as the CP210x/CH340 port appears, live readings stream automatically. Check Analysis → Thermal AI and export CSV/JSON in History.'
     ],
