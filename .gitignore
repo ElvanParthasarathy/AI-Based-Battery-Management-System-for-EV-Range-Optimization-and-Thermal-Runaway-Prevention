@@ -12,6 +12,7 @@ node_modules/
 # Local runtime data
 data/
 release/
+firmware/prebuilt/
 research.json
 private-runs/
 *.sqlite3

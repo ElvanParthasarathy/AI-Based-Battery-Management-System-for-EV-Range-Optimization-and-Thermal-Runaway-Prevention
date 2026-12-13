@@ -1,12 +1,12 @@
 <div align="center">
 
-# EJK BMS
+# Jekel BMS
 
 **AI-Based Battery Management System for EV Range Optimization and Thermal Runaway Prevention**
 
-*Powered by Elvan Navil AI · Team E · J · K (Elvan Parthasarathy · Jeswanth · Kavin)*
+*Powered by Elvan Navil AI · Team Jekel (Jaiprakash · Jeswanth · Kavin · Elvan Parthasarathy)*
 
-[![Windows App](https://img.shields.io/badge/Windows_x64-Electron_App-1f6feb?style=for-the-badge)](https://github.com/ElvanParthasarathy/AI-Based-Battery-Management-System-for-EV-Range-Optimization-and-Thermal-Runaway-Prevention/releases/latest)
+[![Windows App](https://img.shields.io/badge/Windows_x64-Electron_App-1f6feb?style=for-the-badge)](https://github.com/ElvanParthasarathy/EJK-BMS/releases/latest)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10+-3776ab?style=for-the-badge&logo=python&logoColor=white)](server.py)
 [![ESP32 30-Pin](https://img.shields.io/badge/Hardware-ESP32_30--Pin-e7352c?style=for-the-badge&logo=espressif&logoColor=white)](firmware/BMS_Monitor/BMS_Monitor.ino)
 
@@ -119,9 +119,9 @@ flowchart LR
 ## Ways to Run & Install
 
 ### 1. Windows Desktop App (Primary Distribution)
-1. Download **`BMS-Lab-Setup-x64.exe`** from [GitHub Releases](https://github.com/ElvanParthasarathy/AI-Based-Battery-Management-System-for-EV-Range-Optimization-and-Thermal-Runaway-Prevention/releases/latest).
-2. Run the Inno Setup installer—it bundles Electron and a private Python 3.11 runtime (zero Python or Node setup required).
-3. Launch **EJK BMS**; built-in release checks keep your desktop install updated automatically.
+1. Download **`BMS-Lab-Setup-x64.exe`** from [GitHub Releases](https://github.com/ElvanParthasarathy/EJK-BMS/releases/latest).
+2. Run the Inno Setup installer—it bundles Electron, Python 3.11, Espressif QEMU 9.2.2 (`esptool 5.7.0`), and precompiled default Virtual ESP32 firmware for instant offline flash & boot.
+3. Launch **Jekel BMS**; built-in release checks keep your desktop install updated automatically. The Arduino ESP32 compiler downloads only once into `Jekel BMS Shared\tools` if you compile custom C++ sketches.
 
 ### 2. Local Python Server (From Source)
 Requires **Python 3.10+** (Node is optional because [`dist/`](dist/) is prebuilt):
@@ -135,7 +135,7 @@ python server.py --default-source qemu --demo --port 8766
 ```
 
 ### 3. Dev Electron Workspace (Live Vite HMR + Local Python)
-Run an isolated Dev window (**EJK BMS Dev**) wired to your workspace source without touching the main installed app:
+Run an isolated Dev window (**Jekel BMS Dev**) wired to your workspace source without touching the main installed app or duplicating the compiler (`Jekel BMS Shared`):
 
 ```bash
 npm install
@@ -168,7 +168,7 @@ python desktop/package.py ..\electron-clean --out release\dev-build --iscc "<pat
 | **USB ESP32** | Windows Desktop App & Local Python Server | Real classic 30-pin CP2102 ESP32 over USB (`115200` baud) | Read-only monitoring (`BENCH_OUTPUTS 0`), chip verification, explicit upload confirmation, independent SQLite runs |
 
 ### Virtual ESP32 (QEMU) Provisioning & Limitations
-- Inside **Studio** or **Bench → Hardware → Virtual ESP32**, the Windows app automatically downloads and SHA-256 verifies Espressif QEMU `esp-develop-9.2.2-20261109` (GPLv2) and `esptool 5.7.0` (GPLv2+) into your private `%APPDATA%\ESP32 BMS Lab\qemu-runtime` folder without bundling GPLv2 archives in the installer or requiring manual terminal steps.
+- Inside **Studio** or **Bench → Virtual ESP32**, the installer ships with SHA-256 verified **Espressif QEMU `esp-develop-9.2.2-20261109`** (GPLv2) and **`esptool 5.7.0`** (GPLv2+) plus **precompiled default binaries** (`0.33 MB`), so you can flash and boot Virtual ESP32 offline in ~20 seconds without downloading Arduino CLI first. See [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt) for licenses and source availability.
 - Virtual flash updates write to `flash.candidate.bin` first, verify every region (`0x1000`, `0x8000`, `0xE000`, `0x10000`) byte-for-byte, and promote atomically to `flash.bin` across restarts.
 - **Honest emulation boundary:** Stock Espressif QEMU emulates the Xtensa CPU, flash, timers, and UARTs, not physical INA219, DS18B20, SSD1306, or TB6612FNG silicon. Running the **Production bare** profile genuinely reports `INA219 unavailable`; running the **Virtual circuit** profile uses an isolated UART1 peripheral bridge (`bms_qemu_hal.h`) so your compiled ESP32 firmware responds to Build/Pins wiring and simulated sensors without claiming real electrical validation.
 - **Physical hardware status:** No physical ESP32 hardware was attached during automated emulator testing; real physical USB flashing and live bench sensor readings remain pending until an actual board is connected.

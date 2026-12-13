@@ -8,7 +8,7 @@ import boardTools from '../desktop/BoardTools.cjs'
 import qemuMod from '../desktop/QemuManager.cjs'
 import updaterMod from '../desktop/UpdateManager.cjs'
 
-const { Tools, validateSketchSource, transformForVirtualQemu } = boardTools
+const { Tools, validateSketchSource, transformForVirtualQemu, createCliProgressTracker, loadVerifiedPrebuilt } = boardTools
 const { QemuManager, QEMU_EXE_SHA, ESPTOOL_EXE_SHA, FLASH_SIZE, freeLoopbackPort, createEsptoolProgressTracker } = qemuMod
 const { createUpdater } = updaterMod
 
@@ -144,4 +144,43 @@ test('createEsptoolProgressTracker parses esptool percentages accurately across 
   assert.equal(events[1].percent, 53)
   assert.match(events[1].label, /BMS_Monitor\.ino\.bin · 50%/)
   assert.equal(events[2].percent, 99)
+})
+
+test('createCliProgressTracker parses Arduino CLI download MiB percentages accurately', () => {
+  const events = []
+  const track = createCliProgressTracker('Installing classic ESP32 compiler', p => events.push(p))
+  track('esp32:esp32@2.0.17 235.22 MiB / 242.86 MiB 96.85% 00m01s\r')
+  assert.equal(events.length, 1)
+  assert.equal(events[0].percent, 97)
+  assert.equal(events[0].phase, 'downloading')
+  assert.match(events[0].label, /esp32:esp32@2\.0\.17 \(97%\)/)
+})
+
+test('loadVerifiedPrebuilt verifies SHA-256 of stock sketch, HAL header, and all 4 binaries', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'bms-prebuilt-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const sketchFile = join(dir, 'BMS_Monitor.ino')
+  const halFile = join(dir, 'bms_qemu_hal.h')
+  await writeFile(sketchFile, 'void setup(){}\nvoid loop(){}\n')
+  await writeFile(halFile, '// hal\n')
+  const preDir = join(dir, 'firmware', 'prebuilt', 'virtual')
+  await mkdir(preDir, { recursive: true })
+  const sha = b => createHash('sha256').update(b).digest('hex')
+  const files = {}
+  for (const name of ['BMS_Monitor.ino.bootloader.bin', 'BMS_Monitor.ino.partitions.bin', 'boot_app0.bin', 'BMS_Monitor.ino.bin']) {
+    const buf = Buffer.from('bin-' + name)
+    await writeFile(join(preDir, name), buf)
+    files[name] = { size: buf.length, sha256: sha(buf) }
+  }
+  await writeFile(join(preDir, 'manifest.json'), JSON.stringify({
+    profile: 'virtual',
+    sketchSha256: sha('void setup(){}\nvoid loop(){}\n'),
+    halSha256: sha('// hal\n'),
+    files
+  }))
+  const ok = await loadVerifiedPrebuilt('virtual', sketchFile, halFile, { devWorkspace: dir })
+  assert.ok(ok && ok.profile === 'virtual' && ok.regions[0x10000].endsWith('BMS_Monitor.ino.bin'))
+  await writeFile(join(preDir, 'BMS_Monitor.ino.bin'), Buffer.from('tampered'))
+  const rejected = await loadVerifiedPrebuilt('virtual', sketchFile, halFile, { devWorkspace: dir })
+  assert.equal(rejected, null)
 })

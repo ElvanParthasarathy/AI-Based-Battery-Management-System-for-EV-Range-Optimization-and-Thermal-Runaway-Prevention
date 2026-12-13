@@ -18,7 +18,7 @@ import {LabTabs,Workshop,Guide} from './Workshop'
 import {Firmware,FlashTerminal} from './Firmware'
 import {Training} from './Training'
 const developerAvatar = new URL('./studio/profile.png', import.meta.url).href
-const REPO_URL = 'https://github.com/ElvanParthasarathy/AI-Based-Battery-Management-System-for-EV-Range-Optimization-and-Thermal-Runaway-Prevention'
+const REPO_URL = 'https://github.com/ElvanParthasarathy/EJK-BMS'
 function Disclosure({className,label,hint,defaultOpen,children}:{
  className?:string,label:React.ReactNode,hint?:string,defaultOpen?:boolean,children:React.ReactNode
 }){
@@ -402,7 +402,7 @@ function VirtualHardware({s,act,go,reset,soundOn,onToggleSound}:{s:Lab,act:Comma
        <dt>Mode</dt><dd>{s.qemuProfile==='production'?'Production bare board':dev?.flashed?'Virtual sensor circuit':'Not booted'}</dd>
      </dl>
      {!rt?.available?<div className="lab-actions compact"><button className="primary" disabled={busy} onClick={()=>runQemu('qemu:install')}><Download/>{busy?'Installing…':'Install Virtual ESP32'}</button><button disabled={busy} onClick={()=>runQemu('qemu:import-local')}>Import local QEMU…</button></div>:
-      !dev?.flashed?<button className="primary full" disabled={busy} onClick={()=>runQemu('qemu:restore-bundled',{profile:'virtual'})}><Play/>{busy?'Preparing & flashing…':'Compile & flash bundled firmware'}</button>:
+      !dev?.flashed?<button className="primary full" disabled={busy} onClick={()=>runQemu('qemu:restore-bundled',{profile:'virtual'})}><Play/>{busy?(status?.progress?.phase==='downloading'?'Installing tools…':'Flashing Virtual ESP32…'):status?.prebuilt?.virtual?'Flash & start Virtual ESP32 (instant)':'Compile & flash bundled firmware'}</button>:
       !running?<button className="primary full" disabled={busy} onClick={()=>runQemu('qemu:start')}><Play/>{busy?'Booting QEMU…':'Start Virtual ESP32'}</button>:
       <div className="lab-actions compact">
         <button disabled={busy} onClick={()=>runQemu('qemu:restart')}><RefreshCw/>Restart</button>
@@ -1133,7 +1133,7 @@ function PinBook(){
  const idsList=[[],['ina','oled','cell','air'],['esp','buttons','driver'],['motors','power','strip','buzz']] as const
  const staticSvg=diagram.__html.replaceAll(/id="screen(\d)"><\/text>/g,(_:string,j:string)=>'id="book'+j+'">'+['READY','3.95 V','0 mA','29.0 °C'][Number(j)]+'</text>').replaceAll('id="','id="print-').replaceAll('url(#','url(#print-').replaceAll('filter="url(#print-soft)"','')
  return <div className="pinbook">{t.pinBookChapters.map(([heading,intro],i)=>{const ids=idsList[i];return <section key={heading}>
- <div className="booktop"><b>EJK BMS  /  ESP32</b><span>{t.pinBookTop}　·　0{i+1} / 04</span></div>
+ <div className="booktop"><b>JEKEL BMS  /  ESP32</b><span>{t.pinBookTop}　·　0{i+1} / 04</span></div>
  <h1>{heading}</h1><p>{intro}</p>
  {!i?<><div className="bookdrawing"><svg className="circuitSvg" viewBox="0 0 1080 594" dangerouslySetInnerHTML={{__html:staticSvg}}/></div>
  <h2>{t.signalReference}</h2>

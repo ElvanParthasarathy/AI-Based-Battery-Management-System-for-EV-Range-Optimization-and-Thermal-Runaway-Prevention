@@ -73,6 +73,23 @@ function transformForVirtualQemu(source) {
   return patched
 }
 
+function createCliProgressTracker(stageLabel, progress = () => {}) {
+  let lineBuf = ''
+  return chunk => {
+    lineBuf += String(chunk).replace(/\r/g, '\n')
+    const parts = lineBuf.split('\n')
+    lineBuf = parts.pop() || ''
+    for (const raw of parts) {
+      const line = raw.trim()
+      if (!line) continue
+      const m = /^(\S+)\s+[\d.]+\s+\w+\s*\/\s*[\d.]+\s+\w+\s+(\d+(?:\.\d+)?)%/.exec(line)
+      if (!m) continue
+      const pct = Math.max(0, Math.min(100, Math.round(Number(m[2]))))
+      progress({ percent: pct, phase: 'downloading', label: `${stageLabel} · ${m[1]} (${pct}%)` })
+    }
+  }
+}
+
 class Tools {
   constructor(root, { run = processRun, request = fetch, log = () => {} } = {}) {
     this.root = root
@@ -112,17 +129,63 @@ class Tools {
     }
   }
 
-  cli(args) {
-    return this.run(this.exe, [...args, '--config-file', this.config, '--no-color'], this.log)
+  syncConfig() {
+    if (!fsSync.existsSync(this.root)) return
+    const expected = JSON.stringify({
+      board_manager: { additional_urls: [index] },
+      network: { connection_timeout: '180s' },
+      directories: { data: join(this.root, 'data'), downloads: join(this.root, 'downloads'), user: join(this.root, 'user') },
+      build_cache: { path: join(this.root, 'cache') }
+    })
+    try {
+      if (fsSync.readFileSync(this.config, 'utf8') === expected) return
+    } catch {}
+    fsSync.writeFileSync(this.config, expected)
   }
 
-  async install(stage) {
+  cli(args, onChunk) {
+    this.syncConfig()
+    return this.run(
+      this.exe,
+      [...args, '--config-file', this.config, '--no-color'],
+      onChunk ? chunk => { this.log(chunk); onChunk(chunk) } : this.log
+    )
+  }
+
+  async install(stage, progress = () => {}) {
     await fs.mkdir(this.root, { recursive: true })
     const dir = await fs.mkdtemp(join(this.root, 'cli-'))
     stage('Downloading Arduino CLI')
     const res = await this.request(cliURL, { signal: AbortSignal.timeout(180000) })
     if (!res.ok) throw Error('Cannot download Arduino CLI. Check your internet connection.')
-    const archive = Buffer.from(await res.arrayBuffer())
+    const total = Number(res.headers?.get?.('content-length') || 0)
+    let archive
+    if (total > 0 && res.body && typeof res.body.getReader === 'function') {
+      const reader = res.body.getReader()
+      const chunks = []
+      let received = 0
+      let lastPct = -1
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (value && value.byteLength) {
+          chunks.push(Buffer.from(value))
+          received += value.byteLength
+          const pct = Math.min(100, Math.round((received / total) * 100))
+          if (pct !== lastPct) {
+            lastPct = pct
+            progress({
+              percent: pct,
+              phase: 'downloading',
+              label: `Downloading Arduino CLI · ${(received / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB`
+            })
+          }
+        }
+      }
+      archive = Buffer.concat(chunks)
+    } else {
+      archive = Buffer.from(await res.arrayBuffer())
+    }
     if (hash(archive) !== sha) throw Error('Arduino CLI verification failed. Retry the download.')
     const zip = join(dir, 'tools.zip')
     await fs.writeFile(zip, archive)
@@ -139,11 +202,11 @@ class Tools {
       })
     )
     stage('Checking board and library indexes')
-    await this.cli(['core', 'update-index'])
+    await this.cli(['core', 'update-index'], createCliProgressTracker('Updating board index', progress))
     stage('Installing the classic ESP32 compiler')
-    await this.cli(['core', 'install', core])
+    await this.cli(['core', 'install', core], createCliProgressTracker('Installing classic ESP32 compiler', progress))
     stage('Installing the sensor and OLED libraries')
-    await this.cli(['lib', 'install', '--no-deps', ...libs])
+    await this.cli(['lib', 'install', '--no-deps', ...libs], createCliProgressTracker('Installing ESP32 libraries', progress))
     await fs.access(this.probe)
     await fs.writeFile(this.done, JSON.stringify({ recipe, cli: hash(await fs.readFile(this.exe)) }))
   }
@@ -225,7 +288,7 @@ class Tools {
       throw Error('Build files changed. Compile again.')
     }
     if (profile === 'virtual') {
-      await fs.access(this.bootApp0)
+      await fs.access(build.regions?.[0xe000] || this.bootApp0)
     }
     return build
   }
@@ -284,6 +347,46 @@ function resolveFirmwareAsset(relPath, { devWorkspace, resourcesDir }) {
   return candidates[0]
 }
 
+async function loadVerifiedPrebuilt(profile, bundledSketchPath, halHeaderPath, assetOpts) {
+  try {
+    const manifestPath = resolveFirmwareAsset(join('firmware', 'prebuilt', profile, 'manifest.json'), assetOpts)
+    const dir = resolve(manifestPath, '..')
+    const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'))
+    if (manifest?.profile !== profile || !manifest.files) return null
+    const bundled = (await fs.readFile(bundledSketchPath, 'utf8')).replaceAll('\r\n', '\n')
+    if (manifest.sketchSha256 !== hash(bundled)) return null
+    if (profile === 'virtual') {
+      const hal = await fs.readFile(halHeaderPath, 'utf8')
+      if (manifest.halSha256 !== hash(hal)) return null
+    }
+    const regions = {}
+    const offsets = {
+      'BMS_Monitor.ino.bootloader.bin': 0x1000,
+      'BMS_Monitor.ino.partitions.bin': 0x8000,
+      'boot_app0.bin': 0xe000,
+      'BMS_Monitor.ino.bin': 0x10000
+    }
+    for (const [name, offset] of Object.entries(offsets)) {
+      const entry = manifest.files[name]
+      const file = join(dir, name)
+      if (!entry?.sha256) return null
+      const buf = await fs.readFile(file)
+      if (hash(buf) !== entry.sha256) return null
+      regions[offset] = file
+    }
+    return {
+      profile,
+      source: bundled,
+      sketchHash: manifest.sketchSha256,
+      files: readyFiles.map(name => manifest.files[name].sha256),
+      outputDir: dir,
+      regions
+    }
+  } catch {
+    return null
+  }
+}
+
 async function bindBoardTools({
   app,
   ipcMain,
@@ -293,6 +396,8 @@ async function bindBoardTools({
   uiUrl,
   token,
   folder,
+  toolsRoot = '',
+  runtimeBaseDir = '',
   smoke,
   isDev = false,
   resourcesDir = '',
@@ -304,6 +409,7 @@ async function bindBoardTools({
     stage: 'Ready to prepare',
     progress: null,
     tools: false,
+    prebuilt: { virtual: false, production: false },
     compiled: '',
     compiledVirtual: '',
     compiledProfile: 'production',
@@ -340,9 +446,10 @@ async function bindBoardTools({
     state.progress = next
     emitState(true)
   }
-  const tools = new Tools(join(folder, 'tools'), { request, log: appendLog })
+  const tools = new Tools(toolsRoot || join(folder, 'tools'), { request, log: appendLog })
   const qemu = new QemuManager({
     userDataDir: folder,
+    runtimeBaseDir: runtimeBaseDir || folder,
     resourcesDir,
     devWorkspace,
     isDev,
@@ -355,9 +462,28 @@ async function bindBoardTools({
     state.qemu = { runtime, device }
   }
 
+  const halHeaderPath = resolveFirmwareAsset(join('firmware', 'virtual', 'bms_qemu_hal.h'), {
+    devWorkspace,
+    resourcesDir
+  })
+  const bundledSketchPath = resolveFirmwareAsset(join('firmware', 'BMS_Monitor', 'BMS_Monitor.ino'), {
+    devWorkspace,
+    resourcesDir
+  })
+  const assetOpts = { devWorkspace, resourcesDir }
+  const refreshPrebuilt = async () => {
+    const [virt, prod] = await Promise.all([
+      loadVerifiedPrebuilt('virtual', bundledSketchPath, halHeaderPath, assetOpts),
+      loadVerifiedPrebuilt('production', bundledSketchPath, halHeaderPath, assetOpts)
+    ])
+    state.prebuilt = { virtual: Boolean(virt), production: Boolean(prod) }
+  }
+
   state.tools = await tools.available()
-  if (state.tools) state.stage = 'Compiler ready'
   await refreshQemuState()
+  await refreshPrebuilt()
+  if (state.tools) state.stage = 'Compiler ready'
+  else if (state.prebuilt.virtual) state.stage = 'Plug-and-play Virtual ESP32 ready'
 
   const requestBackend = async (route, opts = {}) => {
     const res = await fetch(home + route, {
@@ -408,7 +534,7 @@ async function bindBoardTools({
       (
         await dialog.showMessageBox(view, {
           type: 'warning',
-          title: 'EJK Studio',
+          title: 'Jekel Studio',
           message,
           detail,
           buttons: ['Cancel', accept],
@@ -420,17 +546,6 @@ async function bindBoardTools({
     )
   }
 
-  const halHeaderPath = resolveFirmwareAsset(join('firmware', 'virtual', 'bms_qemu_hal.h'), {
-    devWorkspace,
-    resourcesDir
-  })
-  const bundledSketchPath = resolveFirmwareAsset(join('firmware', 'BMS_Monitor', 'BMS_Monitor.ino'), {
-    devWorkspace,
-    resourcesDir
-  })
-
-  // Electron chooses a fresh private port each launch, so localStorage alone
-  // cannot persist the assembly and editor between desktop sessions.
   const workspace = join(folder, 'studio.json')
   const keys = new Set(['bms-assembly-v1', 'bms-check', 'bms-sketch-1', 'bms-hw-auto', 'bms-hw-target', 'bms-qemu-profile'])
   let snapshot = {}
@@ -478,7 +593,7 @@ async function bindBoardTools({
       )
       if (!ok) return false
     }
-    await tools.install(stage)
+    await tools.install(stage, setProgress)
     state.tools = true
     return true
   }
@@ -488,7 +603,7 @@ async function bindBoardTools({
     if (rt.available) return rt
     const ok = await ask(
       'Install Virtual ESP32 Runtime?',
-      'EJK BMS will download Espressif QEMU 9.2.2 and esptool 5.7.0 from official Espressif GitHub releases, verify SHA-256 checksums, and install them in your private app data folder.',
+      'Jekel BMS will download Espressif QEMU 9.2.2 and esptool 5.7.0 from official Espressif GitHub releases, verify SHA-256 checksums, and install them in your shared app data folder.',
       'Install Virtual ESP32'
     )
     if (!ok) return null
@@ -672,7 +787,18 @@ async function bindBoardTools({
         await qemu.createOrRepairDevice()
         stage('Virtual 4 MB ESP32 flash ready')
       } else if (action === 'qemu:compile') {
-        const readyTools = await ensureCompilerInstalled(true, 'Virtual ESP32 compiles your real ESP32 sketch with Arduino CLI.')
+        const prebuilt = !state.tools
+          ? await loadVerifiedPrebuilt(profile, bundledSketchPath, halHeaderPath, assetOpts)
+          : null
+        if (prebuilt && source.replaceAll('\r\n', '\n') === prebuilt.source) {
+          tools.builds[profile] = prebuilt
+          if (profile === 'virtual') state.compiledVirtual = source
+          else state.compiled = source
+          state.compiledProfile = profile
+          stage('Verified precompiled bundled firmware (instant, no compiler download needed)')
+          return state
+        }
+        const readyTools = await ensureCompilerInstalled(true, 'Compiling a custom sketch requires Arduino CLI.')
         if (!readyTools) {
           stage('Cancelled')
           return state
@@ -720,18 +846,24 @@ async function bindBoardTools({
           stage('Cancelled')
           return state
         }
-        const readyTools = await ensureCompilerInstalled(true, 'Restoring bundled monitor firmware requires compiling with Arduino CLI.')
-        if (!readyTools) {
-          stage('Cancelled')
-          return state
-        }
-        const bundled = (await fs.readFile(bundledSketchPath, 'utf8')).replaceAll('\r\n', '\n')
         await stopQemuAndDisconnect()
-        stage(`Compiling bundled BMS_Monitor.ino (${profile})`)
-        const build =
-          profile === 'virtual'
-            ? await tools.compileVirtual(bundled, halHeaderPath)
-            : await tools.compile(bundled)
+        let build = await loadVerifiedPrebuilt(profile, bundledSketchPath, halHeaderPath, assetOpts)
+        const bundled = build?.source || (await fs.readFile(bundledSketchPath, 'utf8')).replaceAll('\r\n', '\n')
+        if (build) {
+          tools.builds[profile] = build
+          stage(`Using precompiled bundled BMS_Monitor.ino (${profile}, verified SHA-256)`)
+        } else {
+          const readyTools = await ensureCompilerInstalled(true, 'Restoring bundled monitor firmware requires compiling with Arduino CLI.')
+          if (!readyTools) {
+            stage('Cancelled')
+            return state
+          }
+          stage(`Compiling bundled BMS_Monitor.ino (${profile})`)
+          build =
+            profile === 'virtual'
+              ? await tools.compileVirtual(bundled, halHeaderPath)
+              : await tools.compile(bundled)
+        }
         if (profile === 'virtual') state.compiledVirtual = bundled
         else state.compiled = bundled
         state.compiledProfile = profile
@@ -826,5 +958,7 @@ module.exports = {
   validPort,
   validateSketchSource,
   transformForVirtualQemu,
+  createCliProgressTracker,
+  loadVerifiedPrebuilt,
   bindBoardTools
 }

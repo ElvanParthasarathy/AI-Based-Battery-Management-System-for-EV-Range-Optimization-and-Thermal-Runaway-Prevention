@@ -1,25 +1,17 @@
-# Development Progress — EJK BMS (Powered by Elvan Navil AI)
+# Development Progress — Jekel BMS (Powered by Elvan Navil AI)
 
 ## Current Phase
-- **Final Release (`v1.1.23`):** Rebranded to **EJK BMS** (Elvan · Jeswanth · Kavin), **Powered by Elvan Navil AI**, organized cleanly under `D:\Things\Padaippugal\Nadappil\EJK BMS\`, built & upgraded both Production (`EJK BMS.exe`) and Dev (`EJK BMS Dev.exe`) installers, and verified all automated & QEMU suites.
+- **Final Plug-and-Play Release (`v1.1.24`):** Rebranded to **Jekel BMS** (**Jaiprakash · Jeswanth · Kavin · Elvan**, **Powered by Elvan Navil AI**) under `D:\Things\Padaippugal\Nadappil\Jekel BMS\`, implemented industry-standard plug-and-play packaging (bundled Espressif QEMU 9.2.2 + esptool 5.7.0 + SHA-256 verified precompiled default Virtual ESP32 binaries), shared toolchain folder (`%APPDATA%\Jekel BMS Shared`), and Arduino CLI download `%` progress parsing.
 
-## Completed Work
-- **Real-Time Flashing Progress & Live Terminal:**
-  - `desktop/QemuManager.cjs`: Added `createEsptoolProgressTracker` for real byte-weighted `0–100%` write progress across all 4 flash regions, download `Content-Length` byte tracking, and region-count verification percentages (`Verified 1/4..4/4`), plus `\r` normalization for live terminal lines.
-  - `desktop/BoardTools.cjs` & `desktop/preload.cjs`: Added `progress` state, physical USB `upload` percentage tracking, and real-time coalesced `board:status-changed` push events (`window.bmsBoard.onStatus`).
-  - `src/Firmware.tsx`, `src/app.tsx`, `src/workshop.css`: Built shared `<FlashTerminal>` with live stage headline, real `%` pill badge, determinate/indeterminate `<progress>` bar, latest command preview, and auto-scrolling collapsible terminal inside both Bench (`VirtualHardware`) and Studio.
-- **Option A (Electron-Only Refactor):**
-  - Promoted `Virtual ESP32 | USB ESP32` to the primary Bench mode selector, removed standalone `Simulation` mode and Vercel/browser fallback (`src/browserLab.ts`, `vercel.json`), extracted `src/forest.ts`, updated `server.py` (`--default-source`) and `desktop/main.cjs` (`--default-source qemu|hardware`), and preserved `simulator.py` internally for QEMU virtual sensors, `project_check.py`, and Random Forest dataset generation.
-  - Updated `desktop/main.cjs` (`--smoke-test`) and `README.md`.
-
-## Verified Tests & Checks
-- `npx tsc --noEmit`: **PASS (0 errors)**
-- `npm run build`: **PASS**
-- `node --test tests/updater.test.cjs tests/studio.test.mjs tests/qemu_manager.test.mjs`: **20/20 PASS**
-- `python -B -m unittest discover -s tests -v`: **32/32 PASS**
-- `node firmware/verify.cjs`: **PASS**
-- Chrome CDP UI audit (`verify_option_a.mjs`): **PASS** across all 11 widths (`320..1920px`), zero `.source-switch`, `Virtual ESP32 | USB ESP32` top selector, live `64%` progress pill & terminal rendered, 0 runtime errors.
-- Packaging & upgrades (`v1.1.21`): Production (`BMS Lab.exe`) & Dev (`BMS Lab Dev.exe`) installers built, installed, and smoke-tested cleanly.
+## Completed Architecture Highlights
+- **Zero-Wait Plug-and-Play Virtual ESP32:**
+  - `firmware/verify.cjs --prebuilt` and `desktop/package.py` bundle SHA-256 verified precompiled binaries (`0.33 MB`) into `resources/backend/firmware/prebuilt/{production,virtual}/` alongside verified QEMU 9.2.2 + esptool 5.7.0 in `resources/qemu-runtime/`.
+  - Fresh installs flash and boot Virtual ESP32 in ~20 seconds with zero compiler download; Arduino CLI (`3.84 GB`) downloads on demand only for custom C++ edits and is shared across Release and Dev (`%APPDATA%\Jekel BMS Shared`).
+- **Live Flashing & Compiler Download Terminal:**
+  - Real-time `board:status-changed` push stream + `createEsptoolProgressTracker` + `createCliProgressTracker` + shared `<FlashTerminal>` in Bench and Studio.
+- **Electron-Only Bench & Security:**
+  - `Virtual ESP32 | USB ESP32` primary mode selector; `simulator.py` preserved strictly for virtual sensors (`qemu_bridge.py`), `project_check.py`, and Random Forest dataset training.
+  - `desktop/UpdateManager.cjs` updated to `ElvanParthasarathy/EJK-BMS` GitHub repository slug.
 
 ## Remaining Physical Hardware Validation
-- Physical USB ESP32 board flashing and live physical sensor telemetry remain `NOT TESTED` until a physical classic ESP32 and sensors are attached over USB.
+- Physical classic ESP32 USB flashing (`BENCH_OUTPUTS 0`) and real sensor bring-up remain `NOT TESTED` until an actual board is attached over USB.

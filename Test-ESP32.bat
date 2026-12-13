@@ -1,10 +1,11 @@
 @echo off
 setlocal
-title EJK BMS - Virtual flash test
-set "PYTHON=%LOCALAPPDATA%\Programs\EJK BMS\resources\python\python.exe"
+title Jekel BMS - Virtual flash test
+set "PYTHON=%LOCALAPPDATA%\Programs\Jekel BMS\resources\python\python.exe"
+if not exist "%PYTHON%" set "PYTHON=%LOCALAPPDATA%\Programs\EJK BMS\resources\python\python.exe"
 if not exist "%PYTHON%" set "PYTHON=%USERPROFILE%\AppData\Local\Programs\ESP32 BMS Lab\resources\python\python.exe"
 if not exist "%PYTHON%" (
-  echo Install EJK BMS for Windows first.
+  echo Install Jekel BMS for Windows first.
   if /i not "%~1"=="--quiet" pause
   exit /b 1
 )

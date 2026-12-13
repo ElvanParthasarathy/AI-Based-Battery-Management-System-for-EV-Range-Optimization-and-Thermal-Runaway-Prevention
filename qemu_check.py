@@ -21,11 +21,20 @@ from qemu_runner import (
     verify_runtime,
 )
 RUNTIME = ROOT.parent / 'Espressif-QEMU'
-APP = Path.home() / 'AppData/Local/Programs/EJK BMS/resources'
-TOOLS = Path(os.environ['APPDATA']) / 'EJK BMS/tools'
-if not TOOLS.is_dir() and (Path(os.environ['APPDATA']) / 'ESP32 BMS Lab/tools').is_dir():
-    APP = Path.home() / 'AppData/Local/Programs/ESP32 BMS Lab/resources'
-    TOOLS = Path(os.environ['APPDATA']) / 'ESP32 BMS Lab/tools'
+APP = Path.home() / 'AppData/Local/Programs/Jekel BMS/resources'
+TOOLS = Path(os.environ['APPDATA']) / 'Jekel BMS Shared/tools'
+if not (TOOLS / 'BMS_Monitor/BMS_Monitor.ino').is_file():
+    for candidate in ('Jekel BMS/tools', 'EJK BMS/tools', 'ESP32 BMS Lab/tools'):
+        p = Path(os.environ['APPDATA']) / candidate
+        if (p / 'BMS_Monitor/BMS_Monitor.ino').is_file():
+            TOOLS = p
+            break
+if not (APP / 'app/package.json').is_file():
+    for app_dir in ('EJK BMS', 'ESP32 BMS Lab'):
+        c = Path.home() / 'AppData/Local/Programs' / app_dir / 'resources'
+        if (c / 'app/package.json').is_file():
+            APP = c
+            break
 QEMU = RUNTIME / 'qemu/bin/qemu-system-xtensa.exe'
 UPLOADER = RUNTIME / 'esptool-windows-amd64/esptool.exe'
 OUTPUT = RUNTIME / 'Last-test.json'
@@ -120,13 +129,13 @@ def run() -> int:
     try:
         with tempfile.TemporaryDirectory(prefix='bms-esp32-') as name:
             folder = Path(name)
-            print('1/3  Checking EJK BMS and the compiled monitor')
+            print('1/3  Checking Jekel BMS and the compiled monitor')
             source_sha, frozen = snapshot(folder)
             result['source_sha256'] = source_sha
             result['version'] = json.loads((APP / 'app/package.json').read_text(encoding='utf-8-sig'))['version']
             print('2/3  Writing four files to a blank 4 MB virtual ESP32. Allow about a minute.')
             result['verified'] = flash(folder, frozen)
-            print('3/3  Booting the firmware and reading six frames through EJK BMS')
+            print('3/3  Booting the firmware and reading six frames through Jekel BMS')
             result.update(boot(folder))
         result['passed'] = True
         print('\nPASS  Flash, boot and telemetry verified.')

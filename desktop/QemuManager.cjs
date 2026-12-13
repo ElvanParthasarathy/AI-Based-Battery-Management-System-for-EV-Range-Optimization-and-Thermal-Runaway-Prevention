@@ -186,6 +186,7 @@ async function pickVerifiedBinary(dir, filename, expectedSha) {
 class QemuManager {
   constructor({
     userDataDir,
+    runtimeBaseDir = '',
     resourcesDir = '',
     devWorkspace = '',
     isDev = false,
@@ -194,6 +195,7 @@ class QemuManager {
     log = () => {}
   }) {
     this.userDataDir = userDataDir
+    this.runtimeBaseDir = runtimeBaseDir || userDataDir
     this.resourcesDir = resourcesDir
     this.devWorkspace = devWorkspace
     this.isDev = isDev
@@ -201,7 +203,7 @@ class QemuManager {
     this.run = run
     this.log = log
 
-    this.runtimeDir = join(userDataDir, 'qemu-runtime')
+    this.runtimeDir = join(this.runtimeBaseDir, 'qemu-runtime')
     this.deviceDir = join(userDataDir, 'virtual-esp32')
     this.flashPath = join(this.deviceDir, 'flash.bin')
     this.candidatePath = join(this.deviceDir, 'flash.candidate.bin')
@@ -297,10 +299,10 @@ class QemuManager {
   }
 
   async installRuntime(stage = () => {}, progress = () => {}) {
-    await fs.mkdir(this.userDataDir, { recursive: true })
-    const work = await fs.mkdtemp(join(this.userDataDir, 'qemu-setup-'))
+    await fs.mkdir(this.runtimeBaseDir, { recursive: true })
+    const work = await fs.mkdtemp(join(this.runtimeBaseDir, 'qemu-setup-'))
     const tarExe = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe')
-    const staging = join(this.userDataDir, 'qemu-runtime.staging-' + Date.now())
+    const staging = join(this.runtimeBaseDir, 'qemu-runtime.staging-' + Date.now())
     try {
       const qemuArchive = join(work, 'qemu.tar.xz')
       const esptoolArchive = join(work, 'esptool.zip')
@@ -343,8 +345,8 @@ class QemuManager {
   }
 
   async stageVerifiedRuntime(qemuSearchDir, esptoolSearchDir, stage = () => {}) {
-    await fs.mkdir(this.userDataDir, { recursive: true })
-    const staging = join(this.userDataDir, 'qemu-runtime.staging-' + Date.now())
+    await fs.mkdir(this.runtimeBaseDir, { recursive: true })
+    const staging = join(this.runtimeBaseDir, 'qemu-runtime.staging-' + Date.now())
     try {
       const foundQemu = await pickVerifiedBinary(qemuSearchDir, 'qemu-system-xtensa.exe', QEMU_EXE_SHA)
       const foundEsptool = await pickVerifiedBinary(esptoolSearchDir, 'esptool.exe', ESPTOOL_EXE_SHA)
@@ -362,7 +364,7 @@ class QemuManager {
       await this.inspectRuntimeRoot(staging)
 
       await this.stop()
-      const backup = join(this.userDataDir, 'qemu-runtime.prev-' + Date.now())
+      const backup = join(this.runtimeBaseDir, 'qemu-runtime.prev-' + Date.now())
       let movedOld = false
       try {
         await fs.access(this.runtimeDir)

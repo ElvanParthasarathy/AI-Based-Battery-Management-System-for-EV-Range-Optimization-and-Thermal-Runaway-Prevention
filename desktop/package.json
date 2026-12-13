@@ -1,6 +1,6 @@
 {
-  "name": "ejk-bms",
-  "productName": "EJK BMS",
+  "name": "jekel-bms",
+  "productName": "Jekel BMS",
   "version": "1.1.0",
   "main": "main.cjs"
 }

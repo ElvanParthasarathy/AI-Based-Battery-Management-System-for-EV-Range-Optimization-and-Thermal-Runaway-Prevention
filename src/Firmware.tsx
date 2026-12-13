@@ -51,6 +51,7 @@ export type BoardProgress = {
 export type BoardStatus = {
   busy: boolean
   tools: boolean
+  prebuilt?: { virtual?: boolean; production?: boolean }
   stage: string
   progress?: BoardProgress
   compiled: string
@@ -507,7 +508,7 @@ export function Firmware({
   const compileHint = !tool
     ? 'Install the Windows app to compile, emulate, and flash ESP32 firmware.'
     : busy
-    ? 'Keep EJK BMS open while this task runs.'
+    ? 'Keep Jekel BMS open while this task runs.'
     : !compiled
     ? 'Sketch has not been compiled for the active target/profile yet. Compile before flashing.'
     : target === 'virtual'
@@ -949,8 +950,10 @@ export function Firmware({
                 {compiled
                   ? `Verified ${target === 'virtual' && profile === 'virtual' ? 'Virtual Circuit' : 'Production'} build ready.`
                   : status?.tools
-                  ? 'Arduino CLI & ESP32 core ready.'
-                  : 'First compile downloads Arduino CLI + ESP32 2.0.17 + libraries into private storage.'}
+                  ? 'Shared Arduino CLI & ESP32 core ready.'
+                  : target === 'virtual' && !custom && status?.prebuilt?.[profile]
+                  ? 'Precompiled bundled firmware ready (zero compiler download needed). Compiler downloads only for custom C++ edits.'
+                  : 'Custom compile downloads Arduino CLI + ESP32 2.0.17 once into your shared Jekel BMS folder.'}
               </p>
             </div>
           </div>
@@ -968,10 +971,12 @@ export function Firmware({
                 ? target === 'virtual'
                   ? `Compile for Virtual ESP32 (${profile === 'virtual' ? 'circuit' : 'bare'})`
                   : 'Compile for USB ESP32'
-                : 'Prepare compiler & compile'}
+                : target === 'virtual' && !custom && status?.prebuilt?.[profile]
+                ? 'Verify precompiled bundled build (instant)'
+                : 'Prepare shared compiler & compile'}
             </button>
           ) : (
-            <p className="subtle">Compile and flash tools run inside the Windows EJK BMS desktop app.</p>
+            <p className="subtle">Compile and flash tools run inside the Windows Jekel BMS desktop app.</p>
           )}
 
           {tool && (

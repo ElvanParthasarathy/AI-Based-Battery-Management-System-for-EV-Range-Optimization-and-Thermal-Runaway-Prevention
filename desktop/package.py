@@ -1,6 +1,6 @@
 """Build on Win64 with an unpacked official Electron distribution and CPython 3.11."""
 from pathlib import Path
-import json, argparse, shutil, subprocess, sys, os
+import json, argparse, shutil, subprocess, sys, os, hashlib
 
 root=Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser()
@@ -8,6 +8,7 @@ parser.add_argument('electron',type=Path)
 parser.add_argument('--out',type=Path,default=root/'release')
 parser.add_argument('--iscc',type=Path)
 parser.add_argument('--version',help='Override packaged app version (e.g. 1.1.20)')
+parser.add_argument('--qemu-runtime',type=Path,help='Verified Espressif QEMU 9.2.2 + esptool 5.7.0 runtime folder to bundle')
 parser.add_argument('--dev-workspace',type=Path,help='Build an isolated Dev Electron app wired to live workspace source')
 parser.add_argument('--smoke-test',action='store_true',help='Run the complete desktop before creating a public release')
 args=parser.parse_args()
@@ -27,7 +28,7 @@ for name in ('LICENSE','LICENSES.chromium.html','chrome_100_percent.pak','chrome
              'libGLESv2.dll','resources.pak','snapshot_blob.bin','v8_context_snapshot.bin',
              'vk_swiftshader_icd.json','vk_swiftshader.dll','vulkan-1.dll'):
     shutil.copy2(src/name,app/name)
-exe_name='EJK BMS Dev.exe' if args.dev_workspace else 'EJK BMS.exe'
+exe_name='Jekel BMS Dev.exe' if args.dev_workspace else 'Jekel BMS.exe'
 shutil.copy2(src/'electron.exe',app/exe_name)
 shutil.copytree(src/'locales',app/'locales')
 resources=app/'resources'
@@ -53,6 +54,36 @@ for name in ['server.py','hardware.py','advisory.py','lab.py','simulator.py','pr
              'firmware/BMS_Monitor/BMS_Monitor.ino','firmware/virtual/bms_qemu_hal.h']:
     shutil.copy2(root/name,base/name)
 shutil.copytree(root/'dist',base/'dist')
+prebuilt_dir=root/'firmware'/'prebuilt'
+if not (prebuilt_dir/'virtual'/'manifest.json').is_file():
+    for tools_cand in [Path(os.environ.get('APPDATA',''))/'Jekel BMS Shared'/'tools',
+                       Path(os.environ.get('APPDATA',''))/'EJK BMS'/'tools',
+                       Path(os.environ.get('APPDATA',''))/'ESP32 BMS Lab'/'tools']:
+        if (tools_cand/'installed.json').is_file():
+            node_bin=shutil.which('node') or 'node'
+            subprocess.run([node_bin,str(root/'firmware'/'verify.cjs'),str(tools_cand),'--prebuilt'],cwd=root,check=True)
+            break
+if prebuilt_dir.is_dir():
+    shutil.copytree(prebuilt_dir,base/'firmware'/'prebuilt')
+qemu_src=args.qemu_runtime
+if not qemu_src:
+    for q_cand in [root.parent/'Espressif-QEMU',
+                   Path(os.environ.get('APPDATA',''))/'Jekel BMS Shared'/'qemu-runtime',
+                   Path(os.environ.get('APPDATA',''))/'EJK BMS'/'qemu-runtime']:
+        if (q_cand/'qemu'/'bin'/'qemu-system-xtensa.exe').is_file():
+            qemu_src=q_cand
+            break
+if qemu_src:
+    sys.path.insert(0,str(root))
+    from qemu_runner import verify_runtime
+    q_exe=qemu_src/'qemu'/'bin'/'qemu-system-xtensa.exe'
+    e_exe=qemu_src/'esptool-windows-amd64'/'esptool.exe'
+    q_roms=qemu_src/'qemu'/'share'/'qemu'
+    verify_runtime(q_exe,e_exe,q_roms)
+    q_dest=resources/'qemu-runtime'
+    shutil.copytree(qemu_src/'qemu',q_dest/'qemu')
+    shutil.copytree(qemu_src/'esptool-windows-amd64',q_dest/'esptool-windows-amd64')
+    print('Bundled verified QEMU 9.2.2 + esptool 5.7.0 runtime into resources/qemu-runtime.')
 for name in ['THIRD-PARTY-NOTICES.txt','src/studio/LICENSE','src/studio/NOTICE',
              'src/studio/fonts/OFL.txt','src/studio/material-symbols-license.txt']:
     shutil.copy2(root/name,base/Path(name).name)
@@ -65,8 +96,8 @@ if args.version:
     (resources/'app'/'package.json').write_text(json.dumps(pkg,indent=2),encoding='utf-8')
 if args.dev_workspace:
     pkg=json.loads((resources/'app'/'package.json').read_text(encoding='utf-8'))
-    pkg['name']='ejk-bms-dev'
-    pkg['productName']='EJK BMS Dev'
+    pkg['name']='jekel-bms-dev'
+    pkg['productName']='Jekel BMS Dev'
     (resources/'app'/'package.json').write_text(json.dumps(pkg,indent=2),encoding='utf-8')
     node_bin=shutil.which('node') or 'node'
     (resources/'app'/'dev-config.json').write_text(json.dumps({

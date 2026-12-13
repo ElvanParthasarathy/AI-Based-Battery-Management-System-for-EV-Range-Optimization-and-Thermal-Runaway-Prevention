@@ -58,7 +58,25 @@ jobs:
       - name: Compile bundled sketch using Studio on Windows
         shell: pwsh
         run: |
-          node firmware/verify.cjs (Join-Path $env:RUNNER_TEMP 'bms-cli')
+          node firmware/verify.cjs (Join-Path $env:RUNNER_TEMP 'bms-cli') --prebuilt
+      - name: Prepare verified QEMU runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $qArch = Join-Path $env:RUNNER_TEMP 'qemu.tar.xz'
+          $eArch = Join-Path $env:RUNNER_TEMP 'esptool.zip'
+          Invoke-WebRequest 'https://github.com/espressif/qemu/releases/download/esp-develop-9.2.2-20261109/qemu-xtensa-softmmu-esp_develop_9.2.2_20261109-x86_64-w64-mingw32.tar.xz' -OutFile $qArch
+          if ((Get-FileHash -LiteralPath $qArch).Hash -ne '1FFA852B5F80AC6D51CDFAC463658323C27A22B94C0D7E74B58065B00B2BF25F') { throw 'QEMU archive checksum mismatch' }
+          Invoke-WebRequest 'https://github.com/espressif/esptool/releases/download/v5.7.0/esptool-v5.7.0-windows-amd64.zip' -OutFile $eArch
+          if ((Get-FileHash -LiteralPath $eArch).Hash -ne 'C97911246149141EAB535B3A6DD5367CD3C16BA17098BCE27AC6AF780708C9E9') { throw 'esptool archive checksum mismatch' }
+          $qRuntime = Join-Path $env:RUNNER_TEMP 'qemu-runtime'
+          New-Item -ItemType Directory -Path "$qRuntime\e-extract" -Force | Out-Null
+          tar -xf $qArch -C $qRuntime
+          Expand-Archive -LiteralPath $eArch -DestinationPath "$qRuntime\e-extract"
+          $eExe = Get-ChildItem "$qRuntime\e-extract" -Filter "esptool.exe" -Recurse | Select-Object -First 1
+          if (!$eExe) { throw 'esptool.exe missing from archive' }
+          Move-Item $eExe.Directory.FullName "$qRuntime\esptool-windows-amd64"
+          Remove-Item -Recurse -Force "$qRuntime\e-extract"
       - name: Verify Electron archive and test packaged application
         shell: pwsh
         run: |
@@ -72,7 +90,7 @@ jobs:
           if (!(Test-Path -LiteralPath $compiler)) { choco install innosetup --version=6.4.3 --yes --no-progress }
           # Keep expanded Python paths short enough for the Windows installer compiler.
           $stage = Join-Path $env:RUNNER_TEMP 'bms'
-          python -B desktop/package.py $unpacked --out $stage --smoke-test --iscc $compiler
+          python -B desktop/package.py $unpacked --out $stage --qemu-runtime (Join-Path $env:RUNNER_TEMP 'qemu-runtime') --smoke-test --iscc $compiler
           if ($LASTEXITCODE -ne 0) { throw 'Build or startup test failed' }
           $installer = Join-Path $stage 'BMS-Lab-Setup-x64.exe'
           $installed = Join-Path $env:RUNNER_TEMP 'installed'
@@ -85,7 +103,7 @@ jobs:
             }
             $setup = Start-Process -FilePath $installer -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /CLOSEAPPLICATIONS /NORESTART /SP- /DIR=`"$installed`"" -WindowStyle Hidden -PassThru
             if (!$setup.WaitForExit(180000) -or $setup.ExitCode -ne 0) { throw "Installer test $pass failed" }
-            $lab = Start-Process -FilePath (Join-Path $installed 'EJK BMS.exe') -ArgumentList '--smoke-test' -WindowStyle Hidden -PassThru
+            $lab = Start-Process -FilePath (Join-Path $installed 'Jekel BMS.exe') -ArgumentList '--smoke-test' -WindowStyle Hidden -PassThru
             if (!$lab.WaitForExit(60000) -or $lab.ExitCode -ne 0) { throw "Installed app test $pass failed" }
             Write-Host "Installed app test $pass passed"
           }
@@ -99,4 +117,4 @@ jobs:
         shell: pwsh
         run: |
           $version = (Get-Content -Raw desktop/package.json | ConvertFrom-Json).version
-          gh release create "v$version" release/BMS-Lab-Setup-x64.exe release/SHA256SUMS.txt --target "$env:GITHUB_SHA" --title "EJK BMS $version for Windows" --notes "EJK BMS (Powered by Elvan Navil AI) — Windows x64 installer, unsigned. Includes Electron and Python. Studio uploads only after confirmation. USB monitoring is read-only. The included AI model uses simulated data and has no hardware safety validation. Keep physical lithium cells disconnected."
+          gh release create "v$version" release/BMS-Lab-Setup-x64.exe release/SHA256SUMS.txt --target "$env:GITHUB_SHA" --title "Jekel BMS $version for Windows" --notes "Jekel BMS (Powered by Elvan Navil AI · Jaiprakash, Jeswanth, Kavin, Elvan) — Windows x64 installer, unsigned. Bundles Electron, Python, Espressif QEMU 9.2.2, esptool 5.7.0, and precompiled default Virtual ESP32 firmware. Studio uploads only after confirmation. USB monitoring is read-only. The included AI model uses simulated data and has no hardware safety validation. Keep physical lithium cells disconnected."

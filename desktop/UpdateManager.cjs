@@ -6,7 +6,7 @@ const fs = require('node:fs/promises')
 const {join} = require('node:path')
 const {spawn} = require('node:child_process')
 const {once} = require('node:events')
-const repo = 'ElvanParthasarathy/AI-Based-Battery-Management-System-for-EV-Range-Optimization-and-Thermal-Runaway-Prevention'
+const repo = 'ElvanParthasarathy/EJK-BMS'
 const setup = 'BMS-Lab-Setup-x64.exe'
 const latest = 'https://api.github.com/repos/' + repo + '/releases/latest'
 const prefix = 'https://github.com/' + repo + '/releases/download/'
@@ -78,7 +78,7 @@ function createUpdater({app,view,dialog,ipcMain,home,request=fetch,clock=Date.no
     if(view && !view.isDestroyed()) view.webContents?.send?.('bms:update-status-changed',state)
   }
   const ask=async (message,detail,buttons)=>(await dialog.showMessageBox(view,{
-    title:'EJK BMS',type:'info',message,detail,buttons,noLink:true,defaultId:0,cancelId:1
+    title:'Jekel BMS',type:'info',message,detail,buttons,noLink:true,defaultId:0,cancelId:1
   })).response===0
   function restartAndInstall(){
     if(!ready || !canUpdate())return false
@@ -88,7 +88,7 @@ function createUpdater({app,view,dialog,ipcMain,home,request=fetch,clock=Date.no
   }
   async function promptRestart(){
     if(!canUpdate())return
-    if(await ask('EJK BMS '+ready.info.version+' is ready.',
+    if(await ask('Jekel BMS '+ready.info.version+' is ready.',
         'Restart now or install when you close the app. Restarting ends USB monitoring. Your runs will be saved.',
         ['Restart & Install','Later'])){
       restartAndInstall()
@@ -110,8 +110,8 @@ function createUpdater({app,view,dialog,ipcMain,home,request=fetch,clock=Date.no
       const version=info.version
       update('available',{version})
       if(!manual && dismissed===version)return state
-      if(!await ask('EJK BMS '+version+' is available.',
-          'Download the Windows update from GitHub now? It will install on restart or when you close EJK BMS.',
+      if(!await ask('Jekel BMS '+version+' is available.',
+          'Download the Windows update from GitHub now? It will install on restart or when you close Jekel BMS.',
           ['Update Now','Later'])){
         dismissed=version
         return state
@@ -133,7 +133,7 @@ function createUpdater({app,view,dialog,ipcMain,home,request=fetch,clock=Date.no
         if(manual || wasDownloading)await dialog.showMessageBox(view,{
           type:'warning',
           message:'Update unavailable',
-          detail:'EJK BMS could not download or verify the update from GitHub (release-assets.githubusercontent.com timed out or could not be verified). Your current version is unchanged. Check your network/VPN or try again from About.'
+          detail:'Jekel BMS could not download or verify the update from GitHub (release-assets.githubusercontent.com timed out or could not be verified). Your current version is unchanged. Check your network/VPN or try again from About.'
         })
       }
     } finally {busy=false}
