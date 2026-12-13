@@ -794,3 +794,30 @@ html[data-theme='dark'] .electron-update-pill.ready {
     display: none !important;
   }
 }
+
+/* Nammil-inspired About App, Developer & Elvan Navil suite */
+.bms .about-tabs {width:min(100%,540px);justify-self:start}
+.bms .about-suite,.bms .about-stack {display:grid;grid-template-columns:minmax(0,1fr);gap:var(--lab-gap)}
+.bms .about-hero {display:grid;justify-items:center;text-align:center;gap:10px;padding-block:clamp(24px,3vw,34px)!important}
+.bms .about-hero h2 {margin:0;font-size:1.45rem}
+.bms .about-hero .button {margin-top:4px;text-decoration:none}
+.bms .about-emblem {width:82px;height:82px}
+.bms .about-emblem svg {width:100%;height:100%;display:block}
+.bms .about-avatar {width:96px;height:96px;border-radius:50%;object-fit:cover;display:block}
+.bms .about-features {display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.bms .about-feature {background:var(--alt);border-radius:16px;padding:14px 16px;display:grid;gap:6px;align-content:start}
+.bms .about-feature p {margin:0}
+.bms .about-list {display:grid;gap:4px}
+.bms .about-row {
+  display:flex;align-items:center;gap:14px;min-height:54px;padding:10px 14px;border-radius:16px;
+  color:var(--text-main);text-decoration:none;transition:background-color .15s ease
+}
+.bms a.about-row:hover {background:var(--alt)}
+.bms .about-row-icon {
+  width:36px;height:36px;border-radius:10px;background:var(--soft);display:inline-flex;
+  align-items:center;justify-content:center;flex:none;color:var(--text-main)
+}
+.bms .about-row-text {display:grid;gap:2px;min-width:0;flex:1}
+.bms .about-row-text strong {font-size:.94rem;font-weight:600}
+.bms .about-row-text span {font-size:.84rem;color:var(--muted);overflow-wrap:anywhere}
+.bms .about-brand-footer {text-align:center;opacity:.65;font-size:.84rem;margin:6px 0}

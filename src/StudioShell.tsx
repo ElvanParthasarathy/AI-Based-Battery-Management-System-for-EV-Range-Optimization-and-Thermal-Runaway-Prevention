@@ -1,6 +1,5 @@
 import React, {useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode} from 'react'
 import {Activity, Cpu, ChartNoAxesCombined, History, Info, RefreshCw, Download, type LucideIcon} from 'lucide-react'
-const avatar = new URL('./studio/profile.png', import.meta.url).href
 import {glyphs} from './studio/glyphs'
 import {ripple} from './motion'
 import {initializeNavilShell} from './studio/shell-runtime.js'
@@ -40,7 +39,6 @@ export function useLabPages() {
   return {tab,go}
 }
 
-const mobileGlyphs = ['House','Draw','Wrench','SquaresFour'] as const
 function NavIcon({IconComponent}:{IconComponent:LucideIcon}) {
   return <>
     <IconComponent className="nav-svg-reg" strokeWidth={1.65} aria-hidden="true"/>
@@ -206,15 +204,11 @@ export function StudioShell({tab,go,language,onLanguageChange,description,sessio
   function navigationItem(item:typeof PAGE_COPY[number], index:number) {
     const title = item[language]
     const compact = language==='ta' ? item.compactTa : item.compactEn
-    const symbol = mobileGlyphs[index]
     return <a key={item.key} href={item.path} data-nav-key={item.key}
         aria-label={title} aria-current={index===tab?'page':undefined}
         className={'nav-item'+(index===tab?' active':'')}>
       <span className="nav-icon studio-mobile" aria-hidden="true">
-        {symbol ? <>
-          <Icon name={symbol} weight="light" size="100%" className="nav-svg-reg"/>
-          <Icon name={symbol} weight="fill" size="100%" className="nav-svg-fill"/>
-        </> : <img className="nav-profile-avatar" src={avatar} alt="" draggable="false"/>}
+        <NavIcon IconComponent={pageIcons[item.key]}/>
       </span>
       <span className="nav-icon studio-desktop" aria-hidden="true">
         <NavIcon IconComponent={pageIcons[item.key]}/>

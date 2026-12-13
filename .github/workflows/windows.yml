@@ -69,8 +69,14 @@ jobs:
           $installer = Join-Path $stage 'BMS-Lab-Setup-x64.exe'
           $installed = Join-Path $env:RUNNER_TEMP 'installed'
           foreach ($pass in 1,2) {
-            $setup = Start-Process -FilePath $installer -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=`"$installed`"" -WindowStyle Hidden -PassThru -Wait
-            if ($setup.ExitCode -ne 0) { throw "Installer test $pass failed" }
+            for ($w = 0; $w -lt 20; $w++) {
+              $busy = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($installed, [System.StringComparison]::OrdinalIgnoreCase) }
+              if (!$busy) { break }
+              $busy | Stop-Process -Force -ErrorAction SilentlyContinue
+              Start-Sleep -Milliseconds 300
+            }
+            $setup = Start-Process -FilePath $installer -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /CLOSEAPPLICATIONS /NORESTART /SP- /DIR=`"$installed`"" -WindowStyle Hidden -PassThru
+            if (!$setup.WaitForExit(180000) -or $setup.ExitCode -ne 0) { throw "Installer test $pass failed" }
             $lab = Start-Process -FilePath (Join-Path $installed 'BMS Lab.exe') -ArgumentList '--smoke-test' -WindowStyle Hidden -PassThru
             if (!$lab.WaitForExit(60000) -or $lab.ExitCode -ne 0) { throw "Installed app test $pass failed" }
             Write-Host "Installed app test $pass passed"

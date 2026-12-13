@@ -7,6 +7,15 @@ const { once } = require('node:events')
 
 const smoke = process.argv.includes('--smoke-test')
 const release = 'https://github.com/ElvanParthasarathy/AI-Based-Battery-Management-System-for-EV-Range-Optimization-and-Thermal-Runaway-Prevention/releases/latest'
+const allowedExternal = [
+  release,
+  'https://elvannavil.vercel.app',
+  'https://jaiprakashpartha.vercel.app/',
+  'https://www.linkedin.com/in/jaiprakashpartha',
+  'https://github.com/elvanparthasarathy',
+  'https://github.com/ElvanParthasarathy/AI-Based-Battery-Management-System-for-EV-Range-Optimization-and-Thermal-Runaway-Prevention',
+  'mailto:elvanpartha@gmail.com'
+]
 const resources = app.isPackaged ? process.resourcesPath : join(__dirname, '..')
 const backend = app.isPackaged ? join(resources, 'backend') : resources
 const python = app.isPackaged ? join(resources, 'python', 'python.exe') : 'python'
@@ -84,7 +93,7 @@ async function start() {
   })
   view.removeMenu()
   view.webContents.setWindowOpenHandler(({ url }) => {
-    if (url === release) shell.openExternal(url)
+    if (allowedExternal.some(prefix => url === prefix || url.startsWith(prefix + '/'))) shell.openExternal(url)
     return { action: 'deny' }
   })
   view.webContents.on('render-process-gone', (_e, details) => { if (!quitting) fail('Renderer stopped: ' + details.reason) })

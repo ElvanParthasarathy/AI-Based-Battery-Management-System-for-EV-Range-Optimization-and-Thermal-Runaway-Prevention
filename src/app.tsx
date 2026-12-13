@@ -4,7 +4,7 @@ import {Zap,Activity,Cpu,History,Play,Pause,RotateCcw,Power,Plug,PlugZap,
   BatteryMedium,Thermometer,Wind,Monitor,Usb,ChevronDown,ChevronRight,ChevronLeft,Plus,Minus,Maximize2,
   SlidersHorizontal,ShieldAlert,AlertTriangle,Info,Download,X,RefreshCw,MoveRight,Square,Leaf,
   FlaskConical,ChartSpline,Printer,Unplug,Cable,BrainCircuit,Car,Layers,MousePointer2,SkipForward,
-  Database,CheckCircle} from 'lucide-react'
+  Database,CheckCircle,Mail,Briefcase,Code2,MapPin,Bug,Lock,ShieldCheck,ExternalLink} from 'lucide-react'
 import {Picker} from './Picker'
 import {usePresence} from './motion'
 import PARTS from '../connections.js'
@@ -12,8 +12,10 @@ import drawCircuit from '../circuit.js'
 import {bindChoiceMotion} from './studio/choice-motion.js'
 import {StudioShell,useLabPages} from './StudioShell'
 import {BrowserLab} from './browserLab'
-import {APP_TEXT,CASES_TEXT,PARTS_TA,SHELL_TEXT,SIGNAL_LABELS,WIRE_NAMES,translateBackendText,type Language} from './i18n'
+import {ABOUT_SUITE_TEXT,APP_TEXT,CASES_TEXT,PARTS_TA,SHELL_TEXT,SIGNAL_LABELS,WIRE_NAMES,translateBackendText,type Language} from './i18n'
 import './style.css'
+const developerAvatar = new URL('./studio/profile.png', import.meta.url).href
+const REPO_URL = 'https://github.com/ElvanParthasarathy/AI-Based-Battery-Management-System-for-EV-Range-Optimization-and-Thermal-Runaway-Prevention'
 function Disclosure({className,label,hint,children}:{
  className?:string,label:React.ReactNode,hint?:string,children:React.ReactNode
 }){
@@ -246,9 +248,10 @@ function Circuit({s,select,selected,net,inspect,act}:{act:Command,s:Lab,select:(
 
 function Choices({children,label,kind}:{children:React.ReactNode,label:string,kind:string}){
  const group=useRef<HTMLDivElement>(null)
+ const count=React.Children.count(children)||2
  React.useLayoutEffect(()=>bindChoiceMotion(group.current),[])
  return <div ref={group} className={'preference-pill '+kind} role="group" aria-label={label}
-   style={{'--preference-count':2} as React.CSSProperties}>{children}</div>
+   style={{'--preference-count':count} as React.CSSProperties}>{children}</div>
 }
 
 // Keep the thumb under the pointer, independently of the simulator's polling clock.
@@ -749,6 +752,94 @@ function AppUpdates(){
     <RefreshCw/>{info.status==='ready'?(ta?'மீண்டும் திறந்து நிறுவு':'Restart & install'):ta?'புதுப்பிப்புகளைச் சரிபார்':'Check for updates'}</button></div>
  </section>
 }
+function AboutSuite({supportsHardware,browserLab}:{supportsHardware:boolean,browserLab:BrowserLab|null}){
+ const lang=useLang(),a=ABOUT_SUITE_TEXT[lang],sh=SHELL_TEXT[lang],t=APP_TEXT[lang]
+ const [sub,setSub]=useState<'app'|'dev'|'brand'>('app')
+ const isElectron=typeof window!=='undefined'&&Boolean(window.bmsDesktop?.isElectron)
+ const [ver,setVer]=useState('')
+ useEffect(()=>{
+   window.bmsUpdates?.status().then(v=>{if(v?.installed)setVer('v'+v.installed)}).catch(()=>{})
+ },[])
+ return <div className="about-suite">
+  <Choices kind="about-tabs" label={sh.about}>
+   <button aria-pressed={sub==='app'} onClick={()=>setSub('app')}>{a.tabApp}</button>
+   <button aria-pressed={sub==='dev'} onClick={()=>setSub('dev')}>{a.tabDev}</button>
+   <button aria-pressed={sub==='brand'} onClick={()=>setSub('brand')}>{a.tabBrand}</button>
+  </Choices>
+  {sub==='app'&&<div className="about-stack">
+   <section className="category-card static-card panel about-hero">
+    <div className="about-emblem" aria-hidden="true">
+     <svg viewBox="0 0 82 82" fill="none"><rect x="3" y="3" width="76" height="76" rx="20" fill="#16181D" stroke="rgba(255,255,255,0.12)" strokeWidth="1.5"/><rect x="19" y="26" width="38" height="30" rx="6" stroke="#34D399" strokeWidth="2.6"/><path d="M57 35H61C62.1046 35 63 35.8954 63 37V45C63 46.1046 62.1046 47 61 47H57" stroke="#34D399" strokeWidth="2.6" strokeLinecap="round"/><path d="M26 41H32L35.5 34L40.5 48L44 41H50" stroke="#F4F4F5" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"/></svg>
+    </div>
+    <h2>{sh.brand}</h2>
+    <p className="subtle">{a.fromBrand}{ver?' · '+ver:''}</p>
+   </section>
+   <div className="project-page">
+    <div className="stack">
+     <section className="category-card static-card panel">
+      <div className="panelhead"><h2 className="cat-title"><Info/>{a.appSummaryTitle}</h2></div>
+      <p style={{whiteSpace:'pre-line'}}>{a.appSummaryBody}</p>
+      <h3>{a.featuresTitle}</h3>
+      <div className="about-features">
+       {a.features.map(([title,desc])=><div className="about-feature" key={title}><strong>{title}</strong><p>{desc}</p></div>)}
+      </div>
+     </section>
+     <section className="category-card static-card panel help"><Help supportsHardware={supportsHardware}/></section>
+    </div>
+    <div className="stack">
+     <AppUpdates/>
+     {!isElectron&&<section className="category-card static-card panel">
+      <div className="panelhead"><h2 className="cat-title"><Download/>{a.winAppTitle}</h2><span className="status">{supportsHardware?t.simulation:sh.badgeSimulation}</span></div>
+      <p>{a.winAppDesc}</p>
+      <a className="button primary full" href={REPO_URL+'/releases/latest'} target="_blank" rel="noopener noreferrer"><Download/>{a.winAppBtn}</a>
+     </section>}
+     <ProjectCheck browserLab={browserLab}/>
+    </div>
+   </div>
+  </div>}
+  {sub==='dev'&&<div className="about-stack">
+   <section className="category-card static-card panel about-hero">
+    <img className="about-avatar" src={developerAvatar} alt={a.devName}/>
+    <h2>{a.devName}</h2>
+    <p className="subtle">{a.devRole}</p>
+    <a className="button" href="https://jaiprakashpartha.vercel.app/" target="_blank" rel="noopener noreferrer">{a.visitPortfolio} <ExternalLink size={15}/></a>
+   </section>
+   <section className="category-card static-card panel">
+    <div className="panelhead"><h2 className="cat-title">{a.connectTitle}</h2></div>
+    <div className="about-list">
+     <a className="about-row" href="mailto:elvanpartha@gmail.com"><span className="about-row-icon"><Mail size={18}/></span><span className="about-row-text"><strong>{a.email}</strong><span>elvanpartha@gmail.com</span></span><ChevronRight size={18}/></a>
+     <a className="about-row" href="https://www.linkedin.com/in/jaiprakashpartha" target="_blank" rel="noopener noreferrer"><span className="about-row-icon"><Briefcase size={18}/></span><span className="about-row-text"><strong>{a.linkedin}</strong><span>linkedin.com/in/jaiprakashpartha</span></span><ChevronRight size={18}/></a>
+     <a className="about-row" href="https://github.com/elvanparthasarathy" target="_blank" rel="noopener noreferrer"><span className="about-row-icon"><Code2 size={18}/></span><span className="about-row-text"><strong>{a.github}</strong><span>github.com/elvanparthasarathy</span></span><ChevronRight size={18}/></a>
+     <div className="about-row static"><span className="about-row-icon"><MapPin size={18}/></span><span className="about-row-text"><strong>{a.location}</strong><span>{a.locationVal}</span></span></div>
+    </div>
+   </section>
+  </div>}
+  {sub==='brand'&&<div className="about-stack">
+   <section className="category-card static-card panel about-hero">
+    <h2>{a.brandName}</h2>
+    <a className="button" href="https://elvannavil.vercel.app" target="_blank" rel="noopener noreferrer">{a.brandSite} <MoveRight size={16}/></a>
+    <p className="subtle">{a.brandTagline}</p>
+   </section>
+   <section className="category-card static-card panel">
+    <div className="panelhead"><h2 className="cat-title">{a.openSourceTitle}</h2></div>
+    <div className="about-list">
+     <a className="about-row" href={REPO_URL} target="_blank" rel="noopener noreferrer"><span className="about-row-icon"><ShieldCheck size={18}/></span><span className="about-row-text"><strong>{a.licenseTitle}</strong><span>{a.licenseDesc}</span></span><ChevronRight size={18}/></a>
+     <a className="about-row" href={REPO_URL} target="_blank" rel="noopener noreferrer"><span className="about-row-icon"><Code2 size={18}/></span><span className="about-row-text"><strong>{a.sourceCodeTitle}</strong><span>{a.sourceCodeDesc}</span></span><ChevronRight size={18}/></a>
+     <a className="about-row" href={REPO_URL+'/issues'} target="_blank" rel="noopener noreferrer"><span className="about-row-icon"><Bug size={18}/></span><span className="about-row-text"><strong>{a.issuesTitle}</strong><span>{a.issuesDesc}</span></span><ChevronRight size={18}/></a>
+     <a className="about-row" href={REPO_URL+'/releases'} target="_blank" rel="noopener noreferrer"><span className="about-row-icon"><History size={18}/></span><span className="about-row-text"><strong>{a.releasesTitle}</strong><span>{a.releasesDesc}</span></span><ChevronRight size={18}/></a>
+    </div>
+   </section>
+   <section className="category-card static-card panel">
+    <div className="panelhead"><h2 className="cat-title">{a.noticeTitle}</h2></div>
+    <div className="about-list">
+     <div className="about-row static"><span className="about-row-icon"><Lock size={18}/></span><span className="about-row-text"><strong>{a.privacyTitle}</strong><span>{a.privacyDesc}</span></span></div>
+     <div className="about-row static"><span className="about-row-icon"><Info size={18}/></span><span className="about-row-text"><strong>{a.disclaimerTitle}</strong><span>{a.disclaimerDesc}</span></span></div>
+    </div>
+   </section>
+   <p className="about-brand-footer">{a.brandName} · {sh.brand}{ver?' '+ver:''}</p>
+  </div>}
+ </div>
+}
 function App(){
  const [s,set]=useState<Lab|null>(null)
  const [backend,setBackend]=useState<'probing'|'python'|'browser'>('probing')
@@ -901,7 +992,7 @@ function App(){
     <button aria-pressed={insights} onClick={()=>showInsights(true)}>{aiText[language].title}</button>
    </Choices>{insights?<Insights s={s} act={act}/>:<RunStatus s={s} open={openAI}/>}</>}
  {tab===3&&<Archive s={s} browserLab={browserLab}/>}
- {tab===4&&<div className="project-page"><section className="category-card static-card panel help"><Help supportsHardware={supportsHardware}/></section><div className="stack"><AppUpdates/><ProjectCheck browserLab={browserLab}/></div></div>}
+ {tab===4&&<AboutSuite supportsHardware={supportsHardware} browserLab={browserLab}/>}
  </div>
  {tab===1&&<PinBook/>}
  <dialog aria-labelledby="dialog-title" ref={modal} onCancel={()=>show('')}><button className="icon close" onClick={()=>show('')} aria-label={t.close}><X/></button>
