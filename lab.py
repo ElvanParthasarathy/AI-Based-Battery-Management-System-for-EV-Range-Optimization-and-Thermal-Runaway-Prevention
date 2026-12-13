@@ -93,7 +93,13 @@ class Lab:
         self.buf+=data
         while b'\n' in self.buf:
             line,self.buf=self.buf.split(b'\n',1)
-            try: row=hardware.decode(line)
+            stripped=line.strip()
+            if not stripped:
+                continue
+            if not self.history and stripped.startswith((b'ets ',b'rst:',b'configsip:',b'clk_drv:',b'mode:',b'load:',b'entry ',b'Waiting')):
+                self.note='ESP32 booting at 115200 baud. Waiting for first frame.'
+                continue
+            try: row=hardware.decode(stripped)
             except (ValueError,TypeError,OverflowError,RecursionError):
                 self.bad+=1
                 self.preview_start=self.total

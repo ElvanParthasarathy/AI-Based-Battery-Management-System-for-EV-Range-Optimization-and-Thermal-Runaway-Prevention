@@ -200,5 +200,18 @@ class DataTests(unittest.TestCase):
             self.assertEqual(len(b.runs()),2)
             b.close()
 
+    def test_port_classification_and_rom_banner(self):
+        import hardware
+        self.assertEqual(hardware.classify_port('Silabser0'), ('usb', 'CP210x USB-UART', True))
+        self.assertEqual(hardware.classify_port('BthModem0'), ('bluetooth', 'Bluetooth Serial', False))
+        self.action('source','hardware')
+        with patch('lab.hardware.connect'):
+            self.action('connect','COM3')
+            self.l.receive(b'ets Jul 29 2019 12:21:46\nrst:0x1 (POWERON_RESET),boot:0x13\n' + packet())
+            state=self.l.state()
+            self.assertEqual(state['total'],1)
+            self.assertEqual(state['bad'],0)
+            self.assertEqual(state['current']['v'],3.91)
+
 if __name__=='__main__':unittest.main()
 

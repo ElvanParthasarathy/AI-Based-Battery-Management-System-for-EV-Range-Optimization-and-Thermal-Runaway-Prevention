@@ -209,6 +209,19 @@ export const APP_TEXT = {
     refreshPorts: 'Refresh ports',
     disconnectPort: (p: string) => `Disconnect ${p}`,
     connectBoard: 'Connect board',
+    autoConnectUsb: 'Auto-connect USB ESP32',
+    autoScanning: 'Scanning USB…',
+    stepUsbDetect: 'USB serial port',
+    stepSerialOpen: '115200 baud link',
+    stepTelemetry: 'Verified JSON frames',
+    hwGuideTitle: 'Setup & plug-and-play guide',
+    hwGuideHint: 'Steps for when your hardware arrives',
+    hwGuideSteps: [
+      'Flash firmware once: Open firmware/BMS_Monitor/BMS_Monitor.ino in Arduino IDE, install OneWire, DallasTemperature, Adafruit GFX & SSD1306, select ESP32 Dev Module (CP2102), and upload.',
+      'Wire & plug in USB: Connect INA219 + OLED (GPIO 21/22), DS18B20 probes (GPIO 14/13), TB6612FNG (GPIO 25/26/27), and ARM/ECO buttons (GPIO 32/33), then plug in the USB data cable.',
+      'Auto-connect & test: Keep Auto-connect USB enabled—as soon as the CP210x/CH340 port appears, live readings stream automatically. Check Analysis → Thermal AI and export CSV/JSON in History.'
+    ],
+    hwPinSummary: 'Classic 30-pin ESP32 · I2C 21/22 · Probes 14/13 · TB6612 25/26/27 · Buttons 32/33',
     hwNoteConnect: 'Connect the ESP32 with a data cable. Load the included BMS_Monitor firmware first.',
     hwNoteStale: 'No fresh BMS readings. Check the cable, firmware and serial port.',
     hwNoteLive: 'Receiving real readings. No simulator values are used.',
@@ -434,6 +447,19 @@ export const APP_TEXT = {
     refreshPorts: 'போர்ட்களைப் புதுப்பி',
     disconnectPort: (p: string) => `${p} துண்டி`,
     connectBoard: 'பலகையை இணை',
+    autoConnectUsb: 'USB ESP32 தானாக இணை',
+    autoScanning: 'USB தேடுகிறது…',
+    stepUsbDetect: 'USB சீரியல் போர்ட்',
+    stepSerialOpen: '115200 baud இணைப்பு',
+    stepTelemetry: 'சரிபார்க்கப்பட்ட JSON தரவு',
+    hwGuideTitle: 'அமைப்பு & Plug-and-Play வழிகாட்டி',
+    hwGuideHint: 'வன்பொருள் வந்ததும் சோதிக்க',
+    hwGuideSteps: [
+      'நிரலை ஒருமுறை பதிவேற்றவும்: Arduino IDE-இல் firmware/BMS_Monitor/BMS_Monitor.ino ஐத் திறந்து OneWire, DallasTemperature, Adafruit GFX & SSD1306 நிறுவி, ESP32 Dev Module (CP2102) இல் Upload செய்யவும்.',
+      'கம்பி இணைத்து USB செருகவும்: INA219 + OLED (GPIO 21/22), DS18B20 (GPIO 14/13), TB6612FNG (GPIO 25/26/27), ARM/ECO (GPIO 32/33) இணைத்து USB தரவுக் கம்பியைச் செருகவும்.',
+      'தானியங்கி இணைப்பு & சோதனை: USB தானியங்கி இணைப்பு இயக்கத்தில் இருக்கும்போது போர்ட் தெரிந்தவுடன் நேரடி அளவீடுகள் தானாக வரும். பகுப்பாய்வு → வெப்ப AI மற்றும் பதிவுகள் CSV/JSON ஐச் சரிபார்க்கவும்.'
+    ],
+    hwPinSummary: '30-பின் ESP32 · I2C 21/22 · உணரிகள் 14/13 · TB6612 25/26/27 · பொத்தான்கள் 32/33',
     hwNoteConnect: 'தரவுக் கம்பியுடன் ESP32 ஐ இணைக்கவும். முதலில் BMS_Monitor நிரலைப் பதிவேற்றவும்.',
     hwNoteStale: 'புதிய BMS அளவீடுகள் இல்லை. கம்பி, நிரல் மற்றும் சீரியல் போர்ட்டைச் சரிபார்க்கவும்.',
     hwNoteLive: 'உண்மையான அளவீடுகள் பெறப்படுகின்றன. உருவக மதிப்புகள் எதுவும் பயன்படுத்தப்படவில்லை.',
@@ -735,7 +761,8 @@ const EXACT_MESSAGES_TA: Record<string, string> = {
   'ECO needs an active run, connected button and no heat warning.': 'ECO க்கு இயங்கும் ஓட்டம், இணைந்த பொத்தான் மற்றும் வெப்ப எச்சரிக்கை இல்லாதிருத்தல் தேவை.',
   'Run a motor first.': 'முதலில் ஒரு மோட்டாரை இயக்கவும்.',
   'Run changed. Refresh and try again.': 'ஓட்டம் மாறியது. புதுப்பித்து மீண்டும் முயற்சிக்கவும்.',
-  'Hardware monitoring is read-only.': 'வன்பொருள் கண்காணிப்பு படிக்க மட்டும்.'
+  'Hardware monitoring is read-only.': 'வன்பொருள் கண்காணிப்பு படிக்க மட்டும்.',
+  'ESP32 booting at 115200 baud. Waiting for first frame.': 'ESP32 115200 baud இல் தொடங்குகிறது. முதல் சட்டத்திற்காகக் காத்திருக்கிறது.'
 }
 
 export function translateBackendText(text: string, lang: Language): string {

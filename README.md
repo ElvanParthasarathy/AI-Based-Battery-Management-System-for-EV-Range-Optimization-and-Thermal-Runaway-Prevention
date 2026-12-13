@@ -1,77 +1,122 @@
 # AI-Based Battery Management System for EV Range Optimization and Thermal Runaway Prevention
 
-An interactive **ESP32 BMS Lab** workbench for exploring battery telemetry, load-reduction ("ECO") EV range modeling, thermal runaway advisory patterns, circuit wiring diagnostics, and optional USB serial monitoring from a classic ESP32.
+**ESP32 BMS Lab** is an interactive battery telemetry, EV range optimization, circuit fault-diagnostics, and AI thermal-advisory workbench built around a classic 30-pin **ESP32 (CP2102)** hardware prototype and a matching local-first Windows / web simulation environment.
 
-> **Important Safety Notice**
-> - **Keep physical lithium cells disconnected.** The circuit diagram and Arduino sketch are unverified prototypes and do not constitute certified battery protection.
-> - **Advisory only:** The included Random Forest thermal model trains on fictional trajectories and **never controls hardware loads** or diagnoses real thermal runaway.
-> - **Monitor-only firmware:** `BENCH_OUTPUTS` defaults to `0` in [`firmware/BMS_Monitor/BMS_Monitor.ino`](firmware/BMS_Monitor/BMS_Monitor.ino), and no commands are accepted from the laptop.
-> - Read [`START-HERE.md`](START-HERE.md) carefully before connecting any physical hardware.
-
----
-
-## Open the lab
-
-The website runs the simulation entirely in the browser. Choose **Hardware** for the [Windows x64 installer](https://github.com/ElvanParthasarathy/AI-Based-Battery-Management-System-for-EV-Range-Optimization-and-Thermal-Runaway-Prevention/releases/latest). In the installed app, open **Hardware** to select an ESP32. The Python monitor is bundled. The About page shows the installed version and lets you check for updates.
-
-Open **Analysis → Thermal AI** to inspect the trend, vote count, temperature slope, missed cases and false alerts. The live monitor requires opt-in for the experimental preview. The range planner uses energy divided by consumption and remains a virtual EV example.
-
-[Releasing the desktop app and updating existing installations](desktop/README.md) · [Evaluating new data locally](RESEARCH.md)
-
-## Features
-
-- **Interactive BMS Simulator (`simulator.py`)**
-  - Models a 1S 2.5 Ah cell (starting at 80% SoC, piecewise voltage approximation with 0.11 Ω source resistance, 0.100 Ω INA219 shunt model) with 1-second simulated ticks.
-  - Supports **Normal**, **ECO** (disables Motor B to demonstrate load reduction), **Heat rise** (warns / drops Motor B at 40 °C and latches a fault at 45 °C), **Wiring faults** (interactive pin disconnect/re-route), and **Virtual USB unplug/restore**.
-  - **Analysis** compares estimated range against an editable trip distance. The default example uses a 40 kWh pack, 160 vs. 130 Wh/km and a 220 km trip. The browser remembers your settings.
-- **AI Thermal Advisory (`advisory.py`)**
-  - Shared **100-tree Random Forest** trained with fixed seeds on 80 fictional temperature trajectories and evaluated on 20 holdout runs.
-  - Uses 7 inputs (`[V, I, T_cell, T_ambient, T_cell - T_ambient, dT_cell, V * I]`) to surface rising thermal pattern votes without controlling loads.
-- **Interactive Circuit & Pin Guide (`circuit.js`, `connections.js`)**
-  - Interactive SVG schematic for a 30-pin classic ESP32 CP2102, two DS18B20 probes, INA219, 128×64 OLED, TB6612FNG driver, dual 300 RPM BO motors, rocker/push buttons, 8-pixel WS2812 strip, and visual alarm.
-  - Select a connection to inspect it or test a simulated disconnection. Bench and Pins share the same circuit viewport. Use the zoom controls, drag to pan, select the percentage to reset or expand the view. The pin guide also supports printing.
-- **Session Recording & Analysis (`lab.py`, `server.py`)**
-  - Loopback-only Python HTTP server (`127.0.0.1:8765`) serving the prebuilt React/TypeScript UI (`dist/`).
-  - Persists runs and telemetry in SQLite (`data/bms.sqlite3`) with **Analysis**, **History**, **CSV**, **JSON**, and **Print / PDF** export.
-- **USB Hardware Monitor Mode (`hardware.py`, `firmware/BMS_Monitor/BMS_Monitor.ino`)**
-  - Reads validated newline-delimited JSON over serial at **115200 baud** (uses Windows built-in serial support when PySerial is absent; other OSes use PySerial).
-  - Rejects malformed frames, clears stale values after 3 seconds, and opens a fresh run on board reset without substituting simulated values.
+> [!WARNING]
+> **Safety & Validation Notice**
+> - **Keep physical lithium cells disconnected** until hardware wiring, shunt limits, fuses, and bench power protection are reviewed by a qualified supervisor.
+> - **AI is advisory only:** The 100-tree Random Forest thermal model runs read-only on the laptop/browser, trains on synthetic trajectories, and **never controls physical loads** or overrides controller limits.
+> - **Monitor-only firmware:** [`firmware/BMS_Monitor/BMS_Monitor.ino`](firmware/BMS_Monitor/BMS_Monitor.ino) ships with `BENCH_OUTPUTS 0` and ignores incoming serial commands—no software action can energize hardware motors.
+> - Review [`START-HERE.md`](START-HERE.md) before connecting physical hardware.
 
 ---
 
-## Quick Start
+## Why This Project Exists
 
-### Prerequisites
-- **Python 3.10+** with SQLite (no external Python packages required for simulation mode on Windows; PySerial recommended for non-Windows USB hardware mode).
-- **Node.js** is **not** required to run the app—the compiled frontend is already included in [`dist/`](dist/).
+Electric vehicle packs face two coupled operational challenges:
 
-### Run on Windows
-1. Double-click **`Start-BMS.bat`** (or run `python server.py --open` from the repository root).
-2. Keep the console window open and visit `http://127.0.0.1:8765/` if your browser does not open automatically.
-3. Press `Ctrl+C` in the console window when finished.
+1. **Range Optimization under Variable Load:** High continuous discharge draws extra current and increases $I^2R$ / voltage sag losses. Switching non-essential or secondary loads to an **ECO** profile lowers current draw and extends remaining usable driving range.
+2. **Early Thermal Runaway Warning:** Static cutoffs (such as `45 °C`) trip only *after* a dangerous temperature threshold is crossed. Combining voltage, current, cell temperature, ambient temperature, thermal gap ($\Delta T = T_{\text{cell}} - T_{\text{amb}}$), causal temperature slope ($dT_{\text{cell}}/dt$), and electrical power ($V \times I$) enables earlier anomaly alerts than a fixed cutoff alone, while keeping deterministic fail-off protection strictly independent of AI.
 
-### Run in Temporary Demo Mode
-Run without writing persistent records to `data/bms.sqlite3`:
+**ESP32 BMS Lab** lets you study, test, and demonstrate every part of this system:
+- **Without hardware yet:** Run the full physics + fault + 100-tree Random Forest simulation in your browser or desktop app.
+- **When hardware arrives:** Plug the ESP32 in over USB for automatic COM port detection, live sensor streaming, SQLite logging, and CSV/JSON export to evaluate real-world data.
 
+---
+
+## Core Architecture & Features
+
+- **1S Bench BMS Physics Simulator (`simulator.py` & browser mirror `src/browserLab.ts`)**
+  - Models a 1S 2.5 Ah cell (default 80% SoC, piecewise OCV curve, 0.11 Ω internal impedance, 0.100 Ω INA219 shunt drop) at 1 s resolution.
+  - Compares **Normal** (both Motor A + B active) vs **ECO** (Motor B off to cut load), plus **Heat rise** (`40 °C` `LIMITED` warning drops Motor B; `45 °C` latches `FAULT`), **Overcurrent**, **Low voltage**, **Probe loss**, and **Virtual USB disconnect**.
+- **EV Range & Energy Comparison (`Analysis`)**
+  - Compares measured Normal vs ECO energy and translates remaining pack SoC into virtual EV range (default 40 kWh pack, 160 Wh/km Normal vs 130 Wh/km ECO, editable trip distance).
+- **100-Tree Random Forest Thermal AI (`advisory.py`, `src/forestData.json`)**
+  - Uses 7 causal features: `[V, A, cell_C, ambient_C, delta_C, slope_C_s, W]`.
+  - Trained deterministically on 80 whole synthetic trajectories (1,120 samples) and benchmarked on 20 separate holdout runs (280 samples: **138/140** rapid-rise detections, **1** false positive vs **127/140** for the simple `Slope > 0.15 °C/s` rule).
+  - Exact same JSON tree ensemble runs identically in Python (`advisory.py`) and browser TypeScript (`src/browserLab.ts`).
+- **Interactive 30-Pin Circuit & Printable Pin Guide (`circuit.js`, `connections.js`)**
+  - Interactive SVG schematic for the classic 30-pin ESP32 CP2102, INA219, 0.96" OLED, dual DS18B20 probes, TB6612FNG dual motor driver, ARM/ECO push buttons, 8-pixel WS2812 strip, and buzzer.
+  - Supports pan/zoom, part inspection, simulated open-wire fault injection, and A4 Print/PDF pin-book export.
+- **Plug-and-Play USB Hardware Monitor (`hardware.py`, `lab.py`, `server.py`)**
+  - Automatically prioritizes USB-UART bridges (`CP210x`, `CH340`, `FTDI`, `USB Serial`) ahead of Bluetooth COM ports.
+  - Live port auto-scanning, optional **Auto-connect USB ESP32**, clean ESP32 ROM boot-banner handling, 115200 baud strict JSON frame validation, 3 s stale-sample detection, automatic new-run creation on board reset, SQLite logging (`data/bms.sqlite3`), and CSV/JSON/Print export.
+- **Bilingual UI (English / தமிழ்) & Studio Shell**
+  - Supports Light, Dark, and System themes across web, Windows desktop app, and mobile views.
+
+---
+
+## Ways to Run & Install
+
+### 1. Online Browser Simulation (Zero Install)
+Open the hosted web workbench (`https://finalyearproject-alpha-three.vercel.app/`) to run the full simulation, virtual range planner, 100-tree Thermal AI, and interactive pin guide directly in the browser. Choosing **Hardware** online offers the Windows desktop installer download while keeping your simulation active.
+
+### 2. Windows Desktop App (Recommended for Hardware Mode)
+1. Download **`BMS-Lab-Setup-x64.exe`** from [GitHub Releases](https://github.com/ElvanParthasarathy/AI-Based-Battery-Management-System-for-EV-Range-Optimization-and-Thermal-Runaway-Prevention/releases/latest).
+2. Run the installer—it includes Electron and an isolated Python 3.11 monitor runtime (no Python/Node setup needed).
+3. Launch **ESP32 BMS Lab**; built-in release checks keep your installation up to date automatically.
+
+### 3. Local Python Server (From Source)
+**Prerequisites:** Python 3.10+ (built-in SQLite & Windows serial support; PySerial recommended on macOS/Linux for USB mode). Node.js is not required because [`dist/`](dist/) is prebuilt.
+
+- **Windows:** Double-click **`Start-BMS.bat`** or run:
+  ```bash
+  python server.py --open
+  ```
+- **Temporary demo mode** (in-memory database without writing to `data/bms.sqlite3`):
+  ```bash
+  python server.py --demo --port 8766
+  ```
+
+### 4. Dev Electron Setup (Live UI + Local Backend Without Rebuilding)
+Run an isolated Dev desktop window (**ESP32 BMS Lab Dev**, separate `userData` and lock so your main installed **ESP32 BMS Lab** app is untouched) with live Vite HMR proxying `/api/*` directly to workspace `server.py`:
 ```bash
-python server.py --demo --port 8766
+npm install
+npm run electron:dev
 ```
+Or launch the installed **`ESP32 BMS Lab Dev`** shortcut directly on Windows—edits in `src/` reload live inside the Dev window.
 
 ---
 
-## Hardware Pin Map (Proposed Prototype)
+## Hardware Setup & Plug-and-Play Guide (When Hardware Arrives)
 
+### 1. Proposed Bill of Materials & Pin Map
 Defined in [`firmware/BMS_Monitor/BMS_Monitor.ino`](firmware/BMS_Monitor/BMS_Monitor.ino) for a **classic 30-pin ESP32 (CP2102)** (not ESP32-S3):
 
-| Function | ESP32 Pin / Address | Notes |
+| Module / Signal | ESP32 Pin / Address | Notes |
 | --- | --- | --- |
-| I²C SDA / SCL | `GPIO21` / `GPIO22` | INA219 (`0x40`, 0.100 Ω shunt) & SSD1306 128×64 OLED |
-| Cell Temp Probe (DS18B20) | `GPIO14` | OneWire bus (`CELL_PIN`) |
-| Ambient Temp Probe (DS18B20) | `GPIO13` | OneWire bus (`AIR_PIN`) |
-| TB6612FNG Control | `GPIO25` (`AIN1`), `GPIO26` (`BIN1`), `GPIO27` (`STBY`) | Gated by `BENCH_OUTPUTS` (`0` by default) |
-| Local Push Buttons | `GPIO32` (`ARM`), `GPIO33` (`ECO`) | Debounced input buttons |
+| I²C SDA / SCL | `GPIO21` / `GPIO22` | INA219 (`0x40`, `0.100 Ω` shunt) & SSD1306 128×64 OLED (`0x3C`) |
+| Cell Temp Probe (DS18B20) | `GPIO14` | OneWire (`CELL_PIN`) with 4.7 kΩ pull-up |
+| Ambient Temp Probe (DS18B20) | `GPIO13` | OneWire (`AIR_PIN`) with 4.7 kΩ pull-up |
+| TB6612FNG Motor Driver | `GPIO25` (`AIN1`), `GPIO26` (`BIN1`), `GPIO27` (`STBY`) | Held off when `BENCH_OUTPUTS = 0` |
+| Local Push Buttons | `GPIO32` (`ARM`), `GPIO33` (`ECO`) | Debounced `INPUT_PULLUP` |
 
-> See [`ESP32-Pin-Guide.pdf`](ESP32-Pin-Guide.pdf) and [`START-HERE.md`](START-HERE.md) for wiring review steps before uploading firmware.
+See [`ESP32-Pin-Guide.pdf`](ESP32-Pin-Guide.pdf) or the in-app **Pins** page for full net details and printable checklists.
+
+### 2. Flash the Firmware (Once)
+1. Open [`firmware/BMS_Monitor/BMS_Monitor.ino`](firmware/BMS_Monitor/BMS_Monitor.ino) in **Arduino IDE**.
+2. Install required libraries via Library Manager: **OneWire**, **DallasTemperature**, **Adafruit GFX Library**, **Adafruit SSD1306**.
+3. Select **Board → ESP32 Dev Module** (classic ESP32, 115200 baud).
+4. Connect the ESP32 over USB and click **Upload**. (If no COM port appears on Windows, install the Silicon Labs **CP210x Universal Windows Driver**.)
+
+### 3. Plug-and-Play Live Monitoring
+1. Open **ESP32 BMS Lab** (Windows app or `python server.py --open`) and switch to **Hardware**.
+2. Leave **Auto-connect USB ESP32** checked and plug in the ESP32 USB data cable.
+3. The lab scans COM ports every 1.5 s, filters out Bluetooth modems, detects your `CP210x / CH340 / USB Serial` port, and opens it automatically at **115200 baud**.
+4. Confirm all three readiness checks turn green inside the Hardware panel:
+   - **USB serial port** detected
+   - **115200 baud link** connected
+   - **Verified JSON frames** streaming (`Accepted frames` incrementing once per second)
+
+### 4. Serial Frame Format (`schema: 1`)
+The desktop backend (`hardware.py`) accepts newline-delimited JSON at `115200 baud` with strict sanity bounds (`-55..125 °C` excluding `85 °C` power-on reset sentinel, `0..26 V`, `|I| <= 4 A`, INA219 bus+shunt agreement within `15 mV`):
+
+```json
+{"schema":1,"source":"hardware","seq":12,"ms":12000,"valid":true,"state":"MONITOR","reason":"","v":3.948,"i":0.182,"tc":27.4,"ta":26.8,"ah":0.0012,"wh":0.0047,"bus":3.930,"shunt_mV":18.2,"warn":false,"eco":false,"motor_a":false,"motor_b":false}
+```
+
+### 5. Benchmarking With Real Hardware Data
+Once you record real hardware sessions in **History**, export them as JSON and follow [`RESEARCH.md`](RESEARCH.md) (`train_hardware.py`) to train and evaluate an independent `research.json` Random Forest model locally without mixing synthetic and experimental numbers.
 
 ---
 
@@ -79,44 +124,38 @@ Defined in [`firmware/BMS_Monitor/BMS_Monitor.ino`](firmware/BMS_Monitor/BMS_Mon
 
 ```text
 ESP32-BMS-Lab/
-├── Start-BMS.bat                        # Windows one-click launcher
-├── START-HERE.md                        # Detailed walkthrough, assumptions & safety notes
-├── ESP32-Pin-Guide.pdf                  # Hardware pin and wiring reference diagram
+├── Start-BMS.bat                        # Windows one-click Python workbench launcher
+├── START-HERE.md                        # Hardware review walkthrough & safety notes
+├── RESEARCH.md                          # Real-data evaluation workflow (research.json)
+├── ESP32-Pin-Guide.pdf                  # Printable wiring & pinout diagram
 ├── server.py                            # Loopback HTTP server & /api/* endpoints
-├── lab.py                               # Session state, SQLite storage & CSV/JSON export
-├── simulator.py                         # BMS battery, load, thermal & fault simulator
-├── advisory.py                          # 100-tree Random Forest thermal advisory model
-├── hardware.py                          # Validated USB serial JSON telemetry reader
-├── firmware/BMS_Monitor/BMS_Monitor.ino # Classic ESP32 Arduino monitor sketch
-├── src/                                 # React + TypeScript UI source (app.tsx, style.css)
-├── circuit.js & connections.js          # SVG circuit graphics & proposed net definitions
-├── dist/                                # Prebuilt production frontend bundle
-├── project_check.py                     # Independent power and thermal demonstration
-├── tests/test_project.py                # Mode, advisory, fault and wire regression checks
-├── tests/test_lab.py                    # Unit tests for simulator, persistence & serial parser
-├── package.json & build.mjs             # Frontend build configuration (Vite + TypeScript)
-└── THIRD-PARTY-NOTICES.txt              # Bundled frontend dependency licenses
+├── lab.py                               # Run state machine, SQLite storage & CSV/JSON export
+├── simulator.py                         # BMS battery, ECO load, thermal & fault simulator
+├── advisory.py                          # 100-tree Random Forest thermal advisory trainer/runner
+├── hardware.py                          # USB COM classifier & validated 115200-baud JSON parser
+├── project_check.py                     # Automated deterministic simulation check
+├── firmware/BMS_Monitor/BMS_Monitor.ino # Classic 30-pin ESP32 read-only USB monitor sketch
+├── desktop/                             # Electron main/preload, Inno Setup, updater & dev launcher
+├── src/                                 # React + TypeScript UI, Studio shell, bilingual i18n, circuit
+├── dist/                                # Prebuilt static frontend assets
+└── tests/                               # Python backend, advisory, lifecycle & Node updater tests
 ```
 
 ---
 
-## Testing & Development
+## Testing & Verification
 
-Open **About → Run simulation check** for a repeatable test of Normal and ECO power, the thermal advisory, motor cutoff and recovery. It runs on its own simulator without affecting stored runs or hardware.
-
-### Run Unit Tests
 ```bash
+# Run Python backend, simulator, serial parser & advisory tests (26 tests)
 python -m unittest discover -s tests -v
-```
 
-### Run Thermal Advisory Holdout Check
-```bash
+# Run Electron auto-updater security & state tests (5 tests)
+node --test tests/updater.test.cjs
+
+# Check synthetic holdout Random Forest evaluation
 python advisory.py
-```
 
-### Rebuild the Frontend UI (Optional)
-```bash
-npm install
+# Rebuild production frontend bundle
 npm run build
 ```
 
@@ -124,4 +163,4 @@ npm run build
 
 ## License & Third-Party Notices
 
-Bundled frontend dependency licenses (`react`, `react-dom`, `scheduler`, `lucide-react`) are documented in [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt).
+Frontend bundled dependency notices (`react`, `react-dom`, `scheduler`, `lucide-react`) are documented in [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt). Studio shell components and Elvan Sans fonts include their respective [`LICENSE`](src/studio/LICENSE), [`NOTICE`](src/studio/NOTICE), and [`OFL.txt`](src/studio/fonts/OFL.txt) notices.

@@ -273,6 +273,19 @@ html[data-theme=dark] .bms {
 .bms .hardware .port {flex:1}
 .bms .hardware .row button {flex-shrink:0}
 .bms .hardware {gap:16px}
+.bms .hw-head {gap:8px}
+.bms .hw-auto {display:flex;align-items:center;gap:10px;min-height:36px;cursor:pointer;font-size:.9rem;font-weight:500;color:var(--text-main)}
+.bms .hw-auto input {width:18px;height:18px;accent-color:var(--text-main);cursor:pointer}
+.bms .hw-steps {list-style:none;display:grid;gap:8px;padding:12px 14px;border-radius:16px;background:var(--alt)}
+.bms .hw-steps li {display:flex;align-items:center;gap:9px;font-size:.88rem;color:var(--muted)}
+.bms .hw-steps li svg.lucide {width:16px;height:16px;opacity:.45}
+.bms .hw-steps li.done {color:var(--text-main);font-weight:600}
+.bms .hw-steps li.done svg.lucide {opacity:1;color:#067052}
+[data-theme=dark] .bms .hw-steps li.done svg.lucide {color:#60dbaf}
+.bms .hw-guide {border-top:1px solid var(--line);padding-top:6px}
+.bms .hw-guide summary span {color:var(--muted);font-size:.82rem;font-weight:450;margin-left:auto}
+.bms .hw-guide summary .lucide-chevron-down {margin-left:6px}
+.bms .hw-guide-list {display:grid;gap:8px;padding-left:20px;margin:0;color:var(--muted);font-size:.88rem;line-height:1.52}
 /* The circuit uses one viewport at every zoom, on both pages and for both sources. */
 .bms .side-panel {min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-content:start}
 .bms .circuit {

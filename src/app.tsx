@@ -16,10 +16,10 @@ import {ABOUT_SUITE_TEXT,APP_TEXT,CASES_TEXT,PARTS_TA,SHELL_TEXT,SIGNAL_LABELS,W
 import './style.css'
 const developerAvatar = new URL('./studio/profile.png', import.meta.url).href
 const REPO_URL = 'https://github.com/ElvanParthasarathy/AI-Based-Battery-Management-System-for-EV-Range-Optimization-and-Thermal-Runaway-Prevention'
-function Disclosure({className,label,hint,children}:{
- className?:string,label:React.ReactNode,hint?:string,children:React.ReactNode
+function Disclosure({className,label,hint,defaultOpen,children}:{
+ className?:string,label:React.ReactNode,hint?:string,defaultOpen?:boolean,children:React.ReactNode
 }){
- return <details className={className}>
+ return <details className={className} open={defaultOpen}>
    <summary>{label}<ChevronDown aria-hidden="true"/>{hint&&<span>{hint}</span>}</summary>
    <div className="fold-content">{children}</div>
  </details>
@@ -357,21 +357,76 @@ function Control({s,act,reset}:{s:Lab,act:Command,reset:()=>void}){
 function Hardware({s,act}:{s:Lab,act:Command}){
  const lang=useLang(),t=APP_TEXT[lang]
  const [list,ports]=useState<any[]>([]),[port,pick]=useState('')
- const scan=()=>fetch('/api/ports').then(r=>r.json()).then(p=>{ports(p);pick(p.find((a:any)=>a.port===s.port)?.port||'')}).catch(()=>ports([]))
- useEffect(()=>{scan()},[s.port])
+ const [autoUsb,setAutoUsb]=useState(()=>localStorage.getItem('bms-hw-auto')!=='0')
+ const skipAuto=useRef('')
+ const connecting=useRef(false)
+ const toggleAuto=(next:boolean)=>{
+   setAutoUsb(next)
+   localStorage.setItem('bms-hw-auto',next?'1':'0')
+   if(next) skipAuto.current=''
+ }
+ const scan=()=>{
+   fetch('/api/ports').then(r=>r.json()).then(p=>{
+     ports(p)
+     if(skipAuto.current && !p.some((a:any)=>a.port===skipAuto.current)) skipAuto.current=''
+     const usb=p.filter((a:any)=>a.usb)
+     const preferred=p.find((a:any)=>a.port===s.port)?.port || usb[0]?.port || ''
+     pick(cur=>s.port ? preferred : (cur && p.some((a:any)=>a.port===cur) ? cur : preferred))
+     if(autoUsb && !s.port && !connecting.current && usb.length>=1){
+       const candidate=usb[0].port
+       if(candidate && candidate!==skipAuto.current){
+         connecting.current=true
+         void act('connect',candidate).finally(()=>{connecting.current=false})
+       }
+     }
+   }).catch(()=>ports([]))
+ }
+ useEffect(()=>{
+   scan()
+   if(s.port) return
+   const timer=window.setInterval(scan,1500)
+   return ()=>window.clearInterval(timer)
+ },[s.port,autoUsb])
+ const usbDetected=Boolean(s.port||list.some((a:any)=>a.usb))
+ const linkOpen=Boolean(s.port&&s.link)
+ const framesLive=Boolean(s.port&&!s.stale&&s.total>0)
+ const steps:[string,boolean][]=[
+   [t.stepUsbDetect,usbDetected],
+   [t.stepSerialOpen,linkOpen],
+   [t.stepTelemetry,framesLive]
+ ]
  return <section className="category-card static-card panel control">
  <div className="panelhead"><h2 className="cat-title"><Usb/>{t.usbMonitor}</h2><span className={'status '+(!s.stale?'green':'')}><i/>{s.port?s.stale?t.waiting:t.live:t.offline}</span></div>
  <div className="inside hardware">
- <label htmlFor="choose-port">{t.serialPortLabel}</label>
+ <div className="between hw-head">
+   <label htmlFor="choose-port">{t.serialPortLabel}</label>
+   {!s.port&&<span className="subtle">{t.autoScanning}</span>}
+ </div>
  <div className="row"><Picker className="port" id="choose-port" label={t.serialPortLabel} disabled={!!s.port||!list.length}
    value={port} onChange={pick} options={[{value:'',label:list.length?t.selectPort:t.noPorts},
-   ...list.map(p=>({value:p.port,label:p.port+' · '+p.name}))]}/>
+   ...list.map(p=>({value:p.port,label:p.port+' · '+(p.label||p.name)}))]}/>
  <button title={t.refreshPorts} aria-label={t.refreshPorts} onClick={scan}><RefreshCw/></button></div>
- <button className="primary full connect" disabled={!port&&!s.port} onClick={()=>act(s.port?'disconnect':'connect',port)}><PlugZap/>{s.port?t.disconnectPort(s.port):t.connectBoard}</button>
+ <button className="primary full connect" disabled={!port&&!s.port} onClick={()=>{
+   if(s.port){ skipAuto.current=s.port; void act('disconnect',s.port) }
+   else { skipAuto.current=''; void act('connect',port) }
+ }}><PlugZap/>{s.port?t.disconnectPort(s.port):t.connectBoard}</button>
+ <label className="hw-auto">
+   <input type="checkbox" checked={autoUsb} onChange={e=>toggleAuto(e.target.checked)}/>
+   <span>{t.autoConnectUsb}</span>
+ </label>
+ <ul className="hw-steps" aria-label={t.hwGuideTitle}>
+   {steps.map(([label,done])=><li key={label} className={done?'done':''}>
+     <CheckCircle aria-hidden="true"/><span>{label}</span>
+   </li>)}
+ </ul>
  <p>{translateBackendText(s.note,lang)||(!s.port?t.hwNoteConnect:s.stale?t.hwNoteStale:t.hwNoteLive)}</p>
  <div className="notice"><Info/>{t.hwReadOnlyNotice}</div>
  <dl><dt>{t.controller}</dt><dd>{s.current?.state?stateLabel(s.current.state,lang):'—'}</dd><dt>{t.motorCommand}</dt><dd>{s.current?.mode?stateLabel(s.current.mode,lang):'—'}</dd><dt>{t.acceptedFrames}</dt><dd>{s.total}</dd><dt>{t.rejectedLines}</dt><dd>{s.bad}</dd></dl>
  <p>{s.current?.reason?translateBackendText(s.current.reason,lang):t.hwReasonFallback}</p>
+ <Disclosure className="hw-guide" defaultOpen={!s.port} label={<><Cable aria-hidden="true"/>{t.hwGuideTitle}</>} hint={t.hwGuideHint}>
+   <ol className="hw-guide-list">{t.hwGuideSteps.map((step,i)=><li key={i}>{step}</li>)}</ol>
+   <p className="footnote">{t.hwPinSummary}</p>
+ </Disclosure>
  </div></section>
 }
 

@@ -1,6 +1,24 @@
 """Read-only local serial transport. Only a user-selected enumerated port is opened."""
 import json,math,os,re
 
+def classify_port(name, hwid=''):
+    raw = f'{name} {hwid}'.lower()
+    if any(k in raw for k in ('bth', 'bluetooth', 'rfcomm')):
+        return 'bluetooth', 'Bluetooth Serial', False
+    if any(k in raw for k in ('silab', 'cp210')):
+        return 'usb', 'CP210x USB-UART', True
+    if 'ch34' in raw:
+        return 'usb', 'CH340 USB-UART', True
+    if any(k in raw for k in ('ftdi', 'vcp')):
+        return 'usb', 'FTDI USB-UART', True
+    if any(k in raw for k in ('usbser', 'usb', 'esp32', 'ttyacm', 'ttyusb')):
+        return 'usb', 'USB Serial', True
+    return 'serial', name, False
+
+def port_sort_key(item):
+    parts = [int(s) if s.isdigit() else s for s in re.split(r'(\d+)', item['port'])]
+    return (0 if item['usb'] else 1 if item['kind']!='bluetooth' else 2, parts)
+
 def ports():
     if os.name=='nt':
         import winreg
@@ -10,13 +28,23 @@ def ports():
                 for i in range(winreg.QueryInfoKey(key)[1]):
                     name,port,_=winreg.EnumValue(key,i)
                     if re.fullmatch('COM[0-9]+',port):
-                        result.append({'port':port,'name':name.split(chr(92))[-1]})
+                        short=name.split(chr(92))[-1]
+                        kind,label,usb=classify_port(short)
+                        result.append({'port':port,'name':short,'label':label,'kind':kind,'usb':usb})
         except OSError:
             pass
+        result.sort(key=port_sort_key)
         return result
     try:
         from serial.tools.list_ports import comports
-        return [dict(port=x.device,name=x.description) for x in comports()]
+        result=[]
+        for x in comports():
+            desc=x.description or x.device
+            hwid=getattr(x,'hwid','') or ''
+            kind,label,usb=classify_port(desc,hwid)
+            result.append({'port':x.device,'name':desc,'label':desc if label==desc else label,'kind':kind,'usb':usb})
+        result.sort(key=port_sort_key)
+        return result
     except ImportError: return []
 
 class WindowsPort:
