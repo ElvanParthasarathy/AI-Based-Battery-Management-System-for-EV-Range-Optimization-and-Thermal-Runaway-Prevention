@@ -56,6 +56,9 @@ export function initializeNavilShell() {
       : next;
     doc.documentElement.setAttribute('data-theme', effective);
     doc.documentElement.setAttribute('data-theme-mode', next);
+    if (doc === document && window.bmsDesktop && typeof window.bmsDesktop.syncTheme === 'function') {
+      window.bmsDesktop.syncTheme(effective);
+    }
 
     if (doc === document && configuration?.embeddedAppId && window.parent !== window) {
       window.parent.postMessage({ type: 'IFRAMETHEMECHANGE', appId: configuration.embeddedAppId, isDark: effective === 'dark' }, '*');

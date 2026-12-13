@@ -1,5 +1,5 @@
 import React, {useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode} from 'react'
-import {Activity, Cpu, ChartNoAxesCombined, History, Info, type LucideIcon} from 'lucide-react'
+import {Activity, Cpu, ChartNoAxesCombined, History, Info, RefreshCw, Download, type LucideIcon} from 'lucide-react'
 const avatar = new URL('./studio/profile.png', import.meta.url).href
 import {glyphs} from './studio/glyphs'
 import {ripple} from './motion'
@@ -152,13 +152,25 @@ interface ShellProps {
   children:ReactNode
 }
 
+type UpdateBanner={installed:string,status:string,version?:string,percent?:number}
+
 export function StudioShell({tab,go,language,onLanguageChange,description,session,children}: ShellProps) {
   const shell = useRef<HTMLDivElement>(null)
   const previous = useRef(tab)
+  const isElectron = typeof window !== 'undefined' && Boolean((window as any).bmsDesktop?.isElectron)
+  const [updateInfo,setUpdateInfo] = useState<UpdateBanner|null>(null)
   const t = SHELL_TEXT[language]
   const page = PAGE_COPY[tab]
   const pageTitle = page[language]
   const preferences = {language, change:onLanguageChange}
+  useEffect(()=>{
+    const service = (window as any).bmsUpdates
+    if (!isElectron || !service) return
+    let live = true
+    service.status?.().then((s:UpdateBanner|null)=>{if(live&&s)setUpdateInfo(s)}).catch(()=>{})
+    const unsub = service.onStatus?.((s:UpdateBanner)=>{if(live&&s)setUpdateInfo(s)})
+    return ()=>{live=false;if(typeof unsub==='function')unsub()}
+  },[isElectron])
   useLayoutEffect(()=>{
     // Initialize only after React has mounted the rail, menus and pill.
     const previousTheme = localStorage.getItem('bms-theme')
@@ -169,6 +181,7 @@ export function StudioShell({tab,go,language,onLanguageChange,description,sessio
   },[])
   useLayoutEffect(()=>{
     localStorage.setItem('lab-language',language)
+    ;(window as any).bmsDesktop?.syncLanguage?.(language)
     document.documentElement.lang = language
     document.documentElement.setAttribute('data-language-order',language)
     document.title = t.pageDocTitle(pageTitle)
@@ -212,8 +225,34 @@ export function StudioShell({tab,go,language,onLanguageChange,description,sessio
     </a>
   }
   const links = PAGE_COPY.map(p=>({href:p.path,label:p[language]}))
-  return <div id="app-shell" ref={shell} className="app-shell" onClick={follow}
-      data-root-paths={paths} style={{display:'flex'}}>
+  const ta = language === 'ta'
+  return <div id="app-shell" ref={shell} className={'app-shell'+(isElectron?' is-electron':'')} onClick={follow}
+      data-desktop={isElectron?'electron':undefined} data-root-paths={paths} style={{display:'flex'}}>
+    {isElectron && <header className="electron-topbar" role="banner">
+      <div className="electron-topbar-left">
+        <svg className="electron-topbar-logo" viewBox="0 0 82 82" fill="none" aria-hidden="true">
+          <rect x="4" y="4" width="74" height="74" rx="20" fill="currentColor" fillOpacity="0.1"/>
+          <rect x="19" y="26" width="38" height="30" rx="6" stroke="currentColor" strokeWidth="4"/>
+          <path d="M57 35H61C62.1046 35 63 35.8954 63 37V45C63 46.1046 62.1046 47 61 47H57" stroke="currentColor" strokeWidth="4" strokeLinecap="round"/>
+          <path d="M26 41H32L35.5 34L40.5 48L44 41H50" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>
+        </svg>
+        <span className="electron-topbar-title">{t.brand}</span>
+        <span className="electron-topbar-page">{pageTitle}</span>
+      </div>
+      <div className="electron-topbar-right">
+        {updateInfo?.status==='downloading' && <button type="button" className="electron-update-pill downloading" onClick={()=>go(4)}>
+          <RefreshCw size={13} className="spin"/><span>{(ta?'பதிவிறக்கம் ':'Downloading ')+(updateInfo.percent??0)+'%'}</span>
+        </button>}
+        {updateInfo?.status==='ready' && <button type="button" className="electron-update-pill ready"
+            onClick={()=>(window as any).bmsUpdates?.restartAndInstall?.()}>
+          <Download size={13}/><span>{ta?'மீண்டும் திறந்து புதுப்பி':'Restart to update'}</span>
+        </button>}
+        {updateInfo?.status==='available' && <button type="button" className="electron-update-pill"
+            onClick={()=>(window as any).bmsUpdates?.check?.()}>
+          <Download size={13}/><span>{(ta?'புதுப்பிப்பு ':'Update ')+'v'+(updateInfo.version||'')}</span>
+        </button>}
+      </div>
+    </header>}
     <nav id="app-sidebar" className="sidebar" aria-label={t.navLabel}>
       <div className="sidebar-backdrop"/>
       <div className="sidebar-top">

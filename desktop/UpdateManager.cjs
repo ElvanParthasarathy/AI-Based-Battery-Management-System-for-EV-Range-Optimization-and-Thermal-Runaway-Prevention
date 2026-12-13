@@ -73,16 +73,24 @@ async function download(info,dir,progress,request=fetch){
 function createUpdater({app,view,dialog,ipcMain,home,request=fetch,clock=Date.now}){
   const installed=app.getVersion()
   let state={installed,status:'idle'},lastCheck=null,busy=false,ready=null,dismissed='',restart=false
-  const update=(status,fields={})=>{state={installed,status,...fields}}
+  const update=(status,fields={})=>{
+    state={installed,status,...fields}
+    if(view && !view.isDestroyed()) view.webContents?.send?.('bms:update-status-changed',state)
+  }
   const ask=async (message,detail,buttons)=>(await dialog.showMessageBox(view,{
     title:'ESP32 BMS Lab',type:'info',message,detail,buttons,noLink:true,defaultId:0,cancelId:1
   })).response===0
+  function restartAndInstall(){
+    if(!ready)return false
+    restart=true
+    app.quit()
+    return true
+  }
   async function promptRestart(){
     if(await ask('BMS Lab '+ready.info.version+' is ready.',
         'Restart now or install when you close the app. Restarting ends USB monitoring. Your runs will be saved.',
         ['Restart & Install','Later'])){
-      restart=true
-      app.quit()
+      restartAndInstall()
     }
   }
   async function check(manual=false){
@@ -138,6 +146,7 @@ function createUpdater({app,view,dialog,ipcMain,home,request=fetch,clock=Date.no
     }
     ipcMain.handle('bms:update-status',event=>trusted(event)?state:null)
     ipcMain.handle('bms:update-check',event=>trusted(event)?check(true):null)
+    ipcMain.on('bms:restart-and-install',event=>{if(trusted(event))restartAndInstall()})
   }
   async function applyOnExit(launch=spawn){
     if(!ready)return

@@ -50,7 +50,7 @@ for name in ['THIRD-PARTY-NOTICES.txt','src/studio/LICENSE','src/studio/NOTICE',
              'src/studio/fonts/OFL.txt','src/studio/material-symbols-license.txt']:
     shutil.copy2(root/name,base/Path(name).name)
 (resources/'app').mkdir()
-for name in ('main.cjs','preload.cjs','UpdateManager.cjs','package.json'):
+for name in ('main.cjs','preload.cjs','UpdateManager.cjs','splash.html','package.json'):
     shutil.copy2(root/'desktop'/name,resources/'app'/name)
 subprocess.run([runtime/'python.exe','-E','-s','-B','-c',
     'import server, ctypes, hardware; lab=server.Lab(":memory:");assert server.project_check(lab.forest)["passed"];lab.close()'],
