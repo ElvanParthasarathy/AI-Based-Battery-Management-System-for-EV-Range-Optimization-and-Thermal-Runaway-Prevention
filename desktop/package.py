@@ -7,6 +7,7 @@ parser=argparse.ArgumentParser()
 parser.add_argument('electron',type=Path)
 parser.add_argument('--out',type=Path,default=root/'release')
 parser.add_argument('--iscc',type=Path)
+parser.add_argument('--dev-workspace',type=Path,help='Build an isolated Dev Electron app wired to live workspace source')
 parser.add_argument('--smoke-test',action='store_true',help='Run the complete desktop before creating a public release')
 args=parser.parse_args()
 if os.name!='nt' or sys.version_info[:2]!=(3,11) or sys.maxsize<=2**32:
@@ -25,7 +26,8 @@ for name in ('LICENSE','LICENSES.chromium.html','chrome_100_percent.pak','chrome
              'libGLESv2.dll','resources.pak','snapshot_blob.bin','v8_context_snapshot.bin',
              'vk_swiftshader_icd.json','vk_swiftshader.dll','vulkan-1.dll'):
     shutil.copy2(src/name,app/name)
-shutil.copy2(src/'electron.exe',app/'BMS Lab.exe')
+exe_name='BMS Lab Dev.exe' if args.dev_workspace else 'BMS Lab.exe'
+shutil.copy2(src/'electron.exe',app/exe_name)
 shutil.copytree(src/'locales',app/'locales')
 resources=app/'resources'
 runtime=resources/'python'
@@ -52,18 +54,30 @@ for name in ['THIRD-PARTY-NOTICES.txt','src/studio/LICENSE','src/studio/NOTICE',
 (resources/'app').mkdir()
 for name in ('main.cjs','preload.cjs','UpdateManager.cjs','splash.html','package.json'):
     shutil.copy2(root/'desktop'/name,resources/'app'/name)
+if args.dev_workspace:
+    pkg=json.loads((resources/'app'/'package.json').read_text(encoding='utf-8'))
+    pkg['name']='esp32-bms-lab-dev'
+    pkg['productName']='ESP32 BMS Lab Dev'
+    (resources/'app'/'package.json').write_text(json.dumps(pkg,indent=2),encoding='utf-8')
+    node_bin=shutil.which('node') or 'node'
+    (resources/'app'/'dev-config.json').write_text(json.dumps({
+        'workspace':str(args.dev_workspace.resolve()),
+        'node':node_bin
+    },indent=2),encoding='utf-8')
 subprocess.run([runtime/'python.exe','-E','-s','-B','-c',
     'import server, ctypes, hardware; lab=server.Lab(":memory:");assert server.project_check(lab.forest)["passed"];lab.close()'],
     cwd=base,check=True,timeout=35)
 print('Bundled Python and project checks passed.')
 if args.smoke_test:
-    subprocess.run([app/'BMS Lab.exe','--smoke-test'],cwd=app,timeout=55,check=True)
+    env={k:v for k,v in os.environ.items() if k!='ELECTRON_RUN_AS_NODE'}
+    subprocess.run([app/exe_name,'--smoke-test'],cwd=app,env=env,timeout=55,check=True)
     print('Electron startup passed.')
 else:
     print('Local build only. Electron startup has not been verified.')
 if args.iscc:
     version=json.loads((resources/'app'/'package.json').read_text(encoding='utf-8'))['version']
-    script=dest/'installer.iss'
-    shutil.copy2(root/'desktop'/'installer.iss',script)
+    iss_src='installer-dev.iss' if args.dev_workspace else 'installer.iss'
+    script=dest/iss_src
+    shutil.copy2(root/'desktop'/iss_src,script)
     subprocess.run([args.iscc,'/Q','/DBuildVersion='+version,'/DStage='+str(app),'/O'+str(dest),script],check=True)
-    print(dest/'BMS-Lab-Setup-x64.exe')
+    print(dest/('BMS-Lab-Dev-Setup-x64.exe' if args.dev_workspace else 'BMS-Lab-Setup-x64.exe'))

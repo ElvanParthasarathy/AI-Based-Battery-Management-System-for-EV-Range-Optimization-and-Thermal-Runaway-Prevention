@@ -56,6 +56,10 @@ export function bindStudioMobile(normPath) {
       if (window.scrollY > 24) {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
+      var mainEl = document.getElementById('app-main-content');
+      if (mainEl && mainEl.scrollTop > 24) {
+        mainEl.scrollTo({ top: 0, behavior: 'smooth' });
+      }
       syncPill();
       return;
     }
@@ -221,6 +225,10 @@ export function bindStudioMobile(normPath) {
       event.stopPropagation();
       if (window.scrollY > 24) {
         window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      var mainEl = document.getElementById('app-main-content');
+      if (mainEl && mainEl.scrollTop > 24) {
+        mainEl.scrollTo({ top: 0, behavior: 'smooth' });
       }
       syncPill();
     }

@@ -274,9 +274,12 @@ export function initializeNavilShell() {
   function canHideScrollChrome(shell) {
     if (!shell || !mobileChrome.matches) return false;
     if (shell.classList.contains('is-tab-swapping')) return false;
-    if (window.scrollY <= 36) return false;
-    if ((document.documentElement.scrollHeight - window.innerHeight) <= 48) return false;
-    if (document.body.style.overflow === 'hidden') return false;
+    var scrollEl = getScrollEl();
+    var scrollY = scrollEl ? scrollEl.scrollTop : window.scrollY;
+    var scrollSpace = scrollEl ? (scrollEl.scrollHeight - scrollEl.clientHeight) : (document.documentElement.scrollHeight - window.innerHeight);
+    if (scrollY <= 36) return false;
+    if (scrollSpace <= 48) return false;
+    if (!scrollEl && document.body.style.overflow === 'hidden') return false;
     var drop = document.getElementById('mobile-menu-dropdown');
     if (drop && (drop.classList.contains('is-open') || drop.classList.contains('is-entering') || drop.classList.contains('is-closing'))) return false;
     if (shell.querySelector(':scope > .writing-search-dock:not([hidden])')) return false;

@@ -16,12 +16,25 @@ const allowedExternal = [
   'https://github.com/ElvanParthasarathy/AI-Based-Battery-Management-System-for-EV-Range-Optimization-and-Thermal-Runaway-Prevention',
   'mailto:elvanpartha@gmail.com'
 ]
+function readDevConfig() {
+  try { return JSON.parse(fs.readFileSync(join(__dirname, 'dev-config.json'), 'utf8')) || null } catch { return null }
+}
+const devConfig = readDevConfig()
+const explicitDevUrl = process.env.VITE_DEV_SERVER_URL || ''
+const workspaceDir = process.env.BMS_DEV_WORKSPACE || devConfig?.workspace || ''
+const isDev = Boolean(explicitDevUrl || workspaceDir)
 const resources = app.isPackaged ? process.resourcesPath : join(__dirname, '..')
-const backend = app.isPackaged ? join(resources, 'backend') : resources
+const backend = workspaceDir && fs.existsSync(join(workspaceDir, 'server.py'))
+  ? workspaceDir
+  : (app.isPackaged ? join(resources, 'backend') : resources)
 const python = app.isPackaged ? join(resources, 'python', 'python.exe') : 'python'
-let child, view, updates, quitting = false
-app.setName('ESP32 BMS Lab')
-const folder = smoke ? join(app.getPath('temp'), 'BMS-smoke-' + process.pid) : join(app.getPath('appData'), app.getName())
+let child, devServer, view, updates, quitting = false
+const appName = isDev ? 'ESP32 BMS Lab Dev' : 'ESP32 BMS Lab'
+app.setName(appName)
+if (process.platform === 'win32') {
+  app.setAppUserModelId(isDev ? 'com.elvannavil.bmslab.dev' : 'com.elvannavil.bmslab')
+}
+const folder = smoke ? join(app.getPath('temp'), 'BMS-smoke-' + process.pid) : join(app.getPath('appData'), appName)
 fs.mkdirSync(folder, { recursive: true })
 app.setPath('userData', folder)
 const prefsFile = join(folder, 'desktop-prefs.json')
@@ -58,7 +71,8 @@ function fail(reason) {
   quitting = true
   const message = String(reason?.message || reason)
   if (smoke) console.error(message)
-  else dialog.showErrorBox('BMS Lab', message)
+  else dialog.showErrorBox(appName, message)
+  devServer?.stdin?.end()
   child?.stdin?.end()
   app.exit(1)
 }
@@ -145,7 +159,32 @@ async function start() {
       if (match) { clearTimeout(timer); resolve(match[1]) }
     })
   })
-  const local = url => url.startsWith(home)
+  let uiUrl = home
+  if (explicitDevUrl) {
+    uiUrl = explicitDevUrl
+  } else if (isDev && fs.existsSync(join(backend, 'desktop', 'dev-server.mjs'))) {
+    const nodeBin = devConfig?.node || 'node'
+    devServer = spawn(nodeBin, [join(backend, 'desktop', 'dev-server.mjs')], {
+      cwd: backend,
+      windowsHide: true,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      env: { ...process.env, BMS_BACKEND_URL: home }
+    })
+    let devOut = '', devErr = ''
+    devServer.stderr.on('data', data => { devErr = (devErr + data).slice(-2000) })
+    devServer.on('exit', () => { if (!quitting) fail(devErr || 'The dev UI server stopped. Please restart BMS Lab Dev.') })
+    devServer.stdin.on('error', e => { if (!quitting) fail(e) })
+    uiUrl = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(devErr || 'The dev UI server did not start.')), 25000)
+      devServer.once('error', reject)
+      devServer.stdout.on('data', data => {
+        devOut = (devOut + data).slice(-1024)
+        const match = devOut.match(/BMS Dev UI ready at (http:\/\/127\.0\.0\.1:\d+\/)/)
+        if (match) { clearTimeout(timer); resolve(match[1]) }
+      })
+    })
+  }
+  const local = url => url.startsWith(home) || (uiUrl && url.startsWith(uiUrl))
   const splashFile = 'file://'
   const ses = session.defaultSession
   ses.setPermissionCheckHandler(() => false)
@@ -158,9 +197,13 @@ async function start() {
     if (!local(url) && !url.startsWith(splashFile)) event.preventDefault()
   })
 
-  if (app.isPackaged) {
+  if (app.isPackaged && !isDev) {
     updates = require('./UpdateManager.cjs').createUpdater({ app, view, dialog, ipcMain, home })
     if (!smoke) updates.start()
+  } else {
+    ipcMain.handle('bms:update-status', () => ({ installed: app.getVersion(), status: 'idle' }))
+    ipcMain.handle('bms:update-check', () => ({ installed: app.getVersion(), status: 'idle' }))
+    ipcMain.handle('bms:update-restart', () => false)
   }
 
   if (!smoke) {
@@ -168,39 +211,50 @@ async function start() {
     if (elapsed < 750) await new Promise(r => setTimeout(r, 750 - elapsed))
   }
 
-  await view.loadURL(home)
+  await view.loadURL(uiUrl)
   if (smoke) {
     const status = await view.webContents.executeJavaScript("fetch('/api/project-check').then(r=>r.json())")
     const page = await view.webContents.executeJavaScript(`(async()=>{
       for(let n=0;n<80;n++){
-        if(document.querySelector('.source-switch')&&document.querySelector('#arm')&&document.querySelector('.electron-topbar')&&window.bmsUpdates&&window.bmsDesktop)return true
+        if(document.querySelector('.source-switch')&&document.querySelector('#arm')&&document.querySelector('.electron-topbar')&&window.bmsDesktop&&(isDev||window.bmsUpdates))return true
         await new Promise(r=>setTimeout(r,100))
       }
       return false
-    })()`)
+    })()`.replace('isDev', JSON.stringify(isDev)))
     if (!page || !status.passed) throw Error('Desktop startup test failed')
-    console.log('BMS desktop check passed')
+    console.log(isDev ? 'BMS dev desktop check passed' : 'BMS desktop check passed')
     app.quit()
   } else if (!view.isVisible()) {
     view.show()
   }
 }
 
-if (!smoke && !app.requestSingleInstanceLock()) app.quit()
+if (!smoke && !app.requestSingleInstanceLock({ mode: isDev ? 'dev' : 'release' })) app.quit()
 else {
   app.on('second-instance', () => { if (view) { if (view.isMinimized()) view.restore(); view.show(); view.focus() } })
   app.on('window-all-closed', () => app.quit())
   app.on('before-quit', event => {
-    if (quitting || !child || child.exitCode !== null) return
+    const hasChild = child && child.exitCode === null
+    const hasDev = devServer && devServer.exitCode === null
+    if (quitting || (!hasChild && !hasDev)) return
     event.preventDefault()
     quitting = true
-    once(child, 'exit').then(async () => {
+    const waiters = []
+    if (hasChild) {
+      waiters.push(once(child, 'exit'))
+      child.stdin.end()
+      setTimeout(() => child.kill(), 3000).unref()
+    }
+    if (hasDev) {
+      waiters.push(once(devServer, 'exit'))
+      devServer.stdin.end()
+      setTimeout(() => devServer.kill(), 3000).unref()
+    }
+    Promise.allSettled(waiters).then(async () => {
       try { await updates?.applyOnExit() }
-      catch { dialog.showErrorBox('BMS Lab', 'Update failed verification or could not start. Your installation is unchanged.') }
+      catch { dialog.showErrorBox(appName, 'Update failed verification or could not start. Your installation is unchanged.') }
       app.quit()
     })
-    child.stdin.end()
-    setTimeout(() => child.kill(), 3000).unref()
   })
   app.whenReady().then(start).catch(fail)
 }
