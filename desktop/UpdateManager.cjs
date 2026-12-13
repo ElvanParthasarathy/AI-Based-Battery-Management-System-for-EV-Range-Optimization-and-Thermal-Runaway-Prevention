@@ -78,7 +78,7 @@ function createUpdater({app,view,dialog,ipcMain,home,request=fetch,clock=Date.no
     if(view && !view.isDestroyed()) view.webContents?.send?.('bms:update-status-changed',state)
   }
   const ask=async (message,detail,buttons)=>(await dialog.showMessageBox(view,{
-    title:'ESP32 BMS Lab',type:'info',message,detail,buttons,noLink:true,defaultId:0,cancelId:1
+    title:'EJK BMS',type:'info',message,detail,buttons,noLink:true,defaultId:0,cancelId:1
   })).response===0
   function restartAndInstall(){
     if(!ready || !canUpdate())return false
@@ -88,7 +88,7 @@ function createUpdater({app,view,dialog,ipcMain,home,request=fetch,clock=Date.no
   }
   async function promptRestart(){
     if(!canUpdate())return
-    if(await ask('BMS Lab '+ready.info.version+' is ready.',
+    if(await ask('EJK BMS '+ready.info.version+' is ready.',
         'Restart now or install when you close the app. Restarting ends USB monitoring. Your runs will be saved.',
         ['Restart & Install','Later'])){
       restartAndInstall()
@@ -110,8 +110,8 @@ function createUpdater({app,view,dialog,ipcMain,home,request=fetch,clock=Date.no
       const version=info.version
       update('available',{version})
       if(!manual && dismissed===version)return state
-      if(!await ask('BMS Lab '+version+' is available.',
-          'Download the Windows update from GitHub now? It will install on restart or when you close BMS Lab.',
+      if(!await ask('EJK BMS '+version+' is available.',
+          'Download the Windows update from GitHub now? It will install on restart or when you close EJK BMS.',
           ['Update Now','Later'])){
         dismissed=version
         return state
@@ -133,7 +133,7 @@ function createUpdater({app,view,dialog,ipcMain,home,request=fetch,clock=Date.no
         if(manual || wasDownloading)await dialog.showMessageBox(view,{
           type:'warning',
           message:'Update unavailable',
-          detail:'BMS Lab could not download or verify the update from GitHub (release-assets.githubusercontent.com timed out or could not be verified). Your current version is unchanged. Check your network/VPN or try again from About.'
+          detail:'EJK BMS could not download or verify the update from GitHub (release-assets.githubusercontent.com timed out or could not be verified). Your current version is unchanged. Check your network/VPN or try again from About.'
         })
       }
     } finally {busy=false}

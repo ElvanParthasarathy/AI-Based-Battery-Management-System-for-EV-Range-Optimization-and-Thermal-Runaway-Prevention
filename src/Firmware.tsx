@@ -507,7 +507,7 @@ export function Firmware({
   const compileHint = !tool
     ? 'Install the Windows app to compile, emulate, and flash ESP32 firmware.'
     : busy
-    ? 'Keep BMS Lab open while this task runs.'
+    ? 'Keep EJK BMS open while this task runs.'
     : !compiled
     ? 'Sketch has not been compiled for the active target/profile yet. Compile before flashing.'
     : target === 'virtual'
@@ -971,7 +971,7 @@ export function Firmware({
                 : 'Prepare compiler & compile'}
             </button>
           ) : (
-            <p className="subtle">Compile and flash tools run inside the Windows ESP32 BMS Lab desktop app.</p>
+            <p className="subtle">Compile and flash tools run inside the Windows EJK BMS desktop app.</p>
           )}
 
           {tool && (

@@ -29,12 +29,25 @@ const backend = workspaceDir && fs.existsSync(join(workspaceDir, 'server.py'))
   : (app.isPackaged ? join(resources, 'backend') : resources)
 const python = app.isPackaged ? join(resources, 'python', 'python.exe') : 'python'
 let child, devServer, view, updates, quitting = false, board = { isBusy: () => false, isQemuRunning: () => false, cleanup: async () => {} }
-const appName = isDev ? 'ESP32 BMS Lab Dev' : 'ESP32 BMS Lab'
+const appName = isDev ? 'EJK BMS Dev' : 'EJK BMS'
+const legacyAppName = isDev ? 'ESP32 BMS Lab Dev' : 'ESP32 BMS Lab'
 app.setName(appName)
 if (process.platform === 'win32') {
-  app.setAppUserModelId(isDev ? 'com.elvannavil.bmslab.dev' : 'com.elvannavil.bmslab')
+  app.setAppUserModelId(isDev ? 'com.elvannavil.ejkbms.dev' : 'com.elvannavil.ejkbms')
 }
-const folder = smoke ? join(app.getPath('temp'), 'BMS-smoke-' + process.pid) : join(app.getPath('appData'), appName)
+const appDataRoot = app.getPath('appData')
+const legacyFolder = join(appDataRoot, legacyAppName)
+const folder = smoke ? join(app.getPath('temp'), 'BMS-smoke-' + process.pid) : join(appDataRoot, appName)
+if (!smoke && fs.existsSync(legacyFolder)) {
+  fs.mkdirSync(folder, { recursive: true })
+  for (const item of ['bms.sqlite3', 'desktop-prefs.json', 'studio.json', 'qemu-runtime', 'tools', 'virtual-esp32']) {
+    const srcPath = join(legacyFolder, item)
+    const dstPath = join(folder, item)
+    if (fs.existsSync(srcPath) && !fs.existsSync(dstPath)) {
+      try { fs.cpSync(srcPath, dstPath, { recursive: true }) } catch {}
+    }
+  }
+}
 fs.mkdirSync(folder, { recursive: true })
 app.setPath('userData', folder)
 const prefsFile = join(folder, 'desktop-prefs.json')
@@ -161,7 +174,7 @@ async function start() {
   })
   let output = '', errors = ''
   child.stderr.on('data', data => { errors = (errors + data).slice(-2000) })
-  child.on('exit', () => { if (!quitting) fail(errors || 'The local monitor stopped. Please restart BMS Lab.') })
+  child.on('exit', () => { if (!quitting) fail(errors || 'The local monitor stopped. Please restart EJK BMS.') })
   child.stdin.on('error', e => { if (!quitting) fail(e) })
   const home = await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(errors || 'The local monitor did not start.')), 20000)
@@ -185,7 +198,7 @@ async function start() {
     })
     let devOut = '', devErr = ''
     devServer.stderr.on('data', data => { devErr = (devErr + data).slice(-2000) })
-    devServer.on('exit', () => { if (!quitting) fail(devErr || 'The dev UI server stopped. Please restart BMS Lab Dev.') })
+    devServer.on('exit', () => { if (!quitting) fail(devErr || 'The dev UI server stopped. Please restart EJK BMS Dev.') })
     devServer.stdin.on('error', e => { if (!quitting) fail(e) })
     uiUrl = await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error(devErr || 'The dev UI server did not start.')), 25000)

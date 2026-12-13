@@ -1,5 +1,5 @@
 {
-  "name": "esp32-bms-lab",
+  "name": "ejk-bms",
   "private": true,
   "version": "1.1.0",
   "type": "module",

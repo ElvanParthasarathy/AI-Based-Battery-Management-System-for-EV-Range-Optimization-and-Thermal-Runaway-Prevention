@@ -408,7 +408,7 @@ async function bindBoardTools({
       (
         await dialog.showMessageBox(view, {
           type: 'warning',
-          title: 'ESP32 Studio',
+          title: 'EJK Studio',
           message,
           detail,
           buttons: ['Cancel', accept],
@@ -488,7 +488,7 @@ async function bindBoardTools({
     if (rt.available) return rt
     const ok = await ask(
       'Install Virtual ESP32 Runtime?',
-      'BMS Lab will download Espressif QEMU 9.2.2 and esptool 5.7.0 from official Espressif GitHub releases, verify SHA-256 checksums, and install them in your private app data folder.',
+      'EJK BMS will download Espressif QEMU 9.2.2 and esptool 5.7.0 from official Espressif GitHub releases, verify SHA-256 checksums, and install them in your private app data folder.',
       'Install Virtual ESP32'
     )
     if (!ok) return null

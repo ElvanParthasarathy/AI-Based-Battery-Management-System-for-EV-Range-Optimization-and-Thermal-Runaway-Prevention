@@ -229,9 +229,9 @@ export function StudioShell({tab,go,description,session,children}: ShellProps) {
         <div className="writings-page page-view bms" onPointerDownCapture={ripple} onClickCapture={ripple}>
           {children}
         </div>
-        <SiteFooter brand={t.brand} description={description} navigationLabel={t.footerNav}
+        <SiteFooter brand={t.brand} alternateBrand="Powered by Elvan Navil AI" description={description} navigationLabel={t.footerNav}
           groups={[{heading:t.groupLab,links:links.slice(0,2)},{heading:t.groupData,links:links.slice(2,4)},{heading:t.groupProject,links:links.slice(4)}]}
-          copyright={'Elvan Navil · '+session}/>
+          copyright={'Elvan Navil AI · '+session}/>
       </div>
     </main>
   </div>

@@ -27,7 +27,7 @@ for name in ('LICENSE','LICENSES.chromium.html','chrome_100_percent.pak','chrome
              'libGLESv2.dll','resources.pak','snapshot_blob.bin','v8_context_snapshot.bin',
              'vk_swiftshader_icd.json','vk_swiftshader.dll','vulkan-1.dll'):
     shutil.copy2(src/name,app/name)
-exe_name='BMS Lab Dev.exe' if args.dev_workspace else 'BMS Lab.exe'
+exe_name='EJK BMS Dev.exe' if args.dev_workspace else 'EJK BMS.exe'
 shutil.copy2(src/'electron.exe',app/exe_name)
 shutil.copytree(src/'locales',app/'locales')
 resources=app/'resources'
@@ -65,8 +65,8 @@ if args.version:
     (resources/'app'/'package.json').write_text(json.dumps(pkg,indent=2),encoding='utf-8')
 if args.dev_workspace:
     pkg=json.loads((resources/'app'/'package.json').read_text(encoding='utf-8'))
-    pkg['name']='esp32-bms-lab-dev'
-    pkg['productName']='ESP32 BMS Lab Dev'
+    pkg['name']='ejk-bms-dev'
+    pkg['productName']='EJK BMS Dev'
     (resources/'app'/'package.json').write_text(json.dumps(pkg,indent=2),encoding='utf-8')
     node_bin=shutil.which('node') or 'node'
     (resources/'app'/'dev-config.json').write_text(json.dumps({

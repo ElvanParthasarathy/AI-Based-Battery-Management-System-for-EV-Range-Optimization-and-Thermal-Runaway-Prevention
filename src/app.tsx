@@ -663,7 +663,7 @@ function RangePlan({s}:{s:Lab}){
 
 const aiText={
  en:{
-  overview:'Overview',title:'Thermal AI',data:'Simulated training',local:'Local research model',
+  overview:'Overview',title:'Thermal AI',data:'Elvan Navil AI · Simulated training',local:'Elvan Navil AI · Local model',
   live:'Live trend',off:'Preview is off',start:'Enable read-only preview',stop:'Turn off preview',
   connect:'Connect the board on Bench to preview live readings.',demo:'This model learned from simulated runs. It can miss real hazards and cannot control the board.',
   research:'Experimental model from your local dataset. It cannot confirm battery safety or control the board.',
@@ -690,7 +690,7 @@ function Insights({s,act}:{s:Lab,act:Command}){
     <div className="vote-scale" aria-hidden="true"><i style={{width:100*ai.votes/ai.trees+'%'}}/></div></>:<p>{!isInteractive(s)&&!s.link?a.connect:previewOn(s)?a.waiting:a.about}</p>}
    <dl><dt>{a.slope}</dt><dd>{ai?fmt(ai.slope,3)+' °C/s':'—'}</dd>
     <dt>{a.difference}</dt><dd>{r?fmt(r.tc-r.ta,2)+' °C':'—'}</dd></dl>
-   <p>{local?a.research:a.demo}</p>
+   <p>{local?a.research:a.demo} Powered by Elvan Navil AI.</p>
    {isInteractive(s)?<div className="row">
     {sim(s)&&s.paused&&<button onClick={()=>act('pause',false)}><Play/>{a.pause}</button>}
     {s.scenario==='normal'?<button disabled={!s.link} onClick={()=>act('fault','heat')}><Thermometer/>{a.test}</button>:<button onClick={()=>act('restore')}><RotateCcw/>{t.restoreInputs}</button>}
@@ -854,6 +854,10 @@ function AboutSuite({supportsHardware}:{supportsHardware:boolean}){
      <section className="category-card static-card panel">
       <div className="panelhead"><h2 className="cat-title"><Info/>{a.appSummaryTitle}</h2></div>
       <p style={{whiteSpace:'pre-line'}}>{a.appSummaryBody}</p>
+      <h3>{a.teamTitle}</h3>
+      <div className="about-features">
+       {a.team.map(([name,role])=><div className="about-feature" key={name}><strong>{name}</strong><p>{role}</p></div>)}
+      </div>
       <h3>{a.featuresTitle}</h3>
       <div className="about-features">
        {a.features.map(([title,desc])=><div className="about-feature" key={title}><strong>{title}</strong><p>{desc}</p></div>)}
@@ -906,7 +910,7 @@ function AboutSuite({supportsHardware}:{supportsHardware:boolean}){
      <div className="about-row static"><span className="about-row-icon"><Info size={18}/></span><span className="about-row-text"><strong>{a.disclaimerTitle}</strong><span>{a.disclaimerDesc}</span></span></div>
     </div>
    </section>
-   <p className="about-brand-footer">{a.brandName} · {sh.brand}{ver?' '+ver:''}</p>
+   <p className="about-brand-footer">Elvan Navil AI · {sh.brand}{ver?' · '+ver:''}</p>
   </div>}
  </div>
 }
@@ -1129,7 +1133,7 @@ function PinBook(){
  const idsList=[[],['ina','oled','cell','air'],['esp','buttons','driver'],['motors','power','strip','buzz']] as const
  const staticSvg=diagram.__html.replaceAll(/id="screen(\d)"><\/text>/g,(_:string,j:string)=>'id="book'+j+'">'+['READY','3.95 V','0 mA','29.0 °C'][Number(j)]+'</text>').replaceAll('id="','id="print-').replaceAll('url(#','url(#print-').replaceAll('filter="url(#print-soft)"','')
  return <div className="pinbook">{t.pinBookChapters.map(([heading,intro],i)=>{const ids=idsList[i];return <section key={heading}>
- <div className="booktop"><b>BMS LAB  /  ESP32</b><span>{t.pinBookTop}　·　0{i+1} / 04</span></div>
+ <div className="booktop"><b>EJK BMS  /  ESP32</b><span>{t.pinBookTop}　·　0{i+1} / 04</span></div>
  <h1>{heading}</h1><p>{intro}</p>
  {!i?<><div className="bookdrawing"><svg className="circuitSvg" viewBox="0 0 1080 594" dangerouslySetInnerHTML={{__html:staticSvg}}/></div>
  <h2>{t.signalReference}</h2>

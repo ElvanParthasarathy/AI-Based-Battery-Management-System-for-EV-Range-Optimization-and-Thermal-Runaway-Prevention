@@ -1,13 +1,13 @@
 [Setup]
 AppId={{5B389569-7842-4ABC-B804-B433ADCA7551}
-AppName=ESP32 BMS Lab
+AppName=EJK BMS
 #ifndef BuildVersion
   #define BuildVersion "1.1.0"
 #endif
 AppVersion={#BuildVersion}
-AppPublisher=Elvan Navil
-DefaultDirName={localappdata}\Programs\ESP32 BMS Lab
-DefaultGroupName=ESP32 BMS Lab
+AppPublisher=Elvan Navil AI
+DefaultDirName={localappdata}\Programs\EJK BMS
+DefaultGroupName=EJK BMS
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
@@ -16,20 +16,20 @@ OutputBaseFilename=BMS-Lab-Setup-x64
 Compression=lzma2/normal
 SolidCompression=yes
 WizardStyle=modern
-UninstallDisplayIcon={app}\BMS Lab.exe
+UninstallDisplayIcon={app}\EJK BMS.exe
 CloseApplications=yes
 RestartApplications=no
-SetupMutex=ESP32BMSLabSetupMutex
+SetupMutex=EJKBmsSetupMutex
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 [Files]
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 [Icons]
-Name: "{autoprograms}\ESP32 BMS Lab"; Filename: "{app}\BMS Lab.exe"
-Name: "{autodesktop}\ESP32 BMS Lab"; Filename: "{app}\BMS Lab.exe"; Tasks: desktopicon
+Name: "{autoprograms}\EJK BMS"; Filename: "{app}\EJK BMS.exe"
+Name: "{autodesktop}\EJK BMS"; Filename: "{app}\EJK BMS.exe"; Tasks: desktopicon
 [Run]
-Filename: "{app}\BMS Lab.exe"; Description: "Open ESP32 BMS Lab"; Flags: nowait postinstall skipifsilent
-Filename: "{app}\BMS Lab.exe"; Flags: nowait skipifnotsilent; Check: RestartRequested
+Filename: "{app}\EJK BMS.exe"; Description: "Open EJK BMS"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\EJK BMS.exe"; Flags: nowait skipifnotsilent; Check: RestartRequested
 
 [Code]
 function RestartRequested: Boolean;

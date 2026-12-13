@@ -1,14 +1,16 @@
 <div align="center">
 
-# ESP32 BMS Lab
+# EJK BMS
 
 **AI-Based Battery Management System for EV Range Optimization and Thermal Runaway Prevention**
+
+*Powered by Elvan Navil AI · Team E · J · K (Elvan Parthasarathy · Jeswanth · Kavin)*
 
 [![Windows App](https://img.shields.io/badge/Windows_x64-Electron_App-1f6feb?style=for-the-badge)](https://github.com/ElvanParthasarathy/AI-Based-Battery-Management-System-for-EV-Range-Optimization-and-Thermal-Runaway-Prevention/releases/latest)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10+-3776ab?style=for-the-badge&logo=python&logoColor=white)](server.py)
 [![ESP32 30-Pin](https://img.shields.io/badge/Hardware-ESP32_30--Pin-e7352c?style=for-the-badge&logo=espressif&logoColor=white)](firmware/BMS_Monitor/BMS_Monitor.ino)
 
-*Windows Electron BMS workbench combining Virtual ESP32 firmware emulation (Espressif QEMU 9.2.2), ECO load-reduction range planning, 30-pin wiring diagnostics, synthesized bench audio, 100-tree Thermal AI advisory, and read-only USB ESP32 hardware monitoring.*
+*Windows Electron BMS workbench combining Virtual ESP32 firmware emulation (Espressif QEMU 9.2.2), ECO load-reduction range planning, 30-pin wiring diagnostics, synthesized bench audio, 100-tree Elvan Navil AI thermal advisory, and read-only USB ESP32 hardware monitoring.*
 
 <br/>
 
@@ -119,7 +121,7 @@ flowchart LR
 ### 1. Windows Desktop App (Primary Distribution)
 1. Download **`BMS-Lab-Setup-x64.exe`** from [GitHub Releases](https://github.com/ElvanParthasarathy/AI-Based-Battery-Management-System-for-EV-Range-Optimization-and-Thermal-Runaway-Prevention/releases/latest).
 2. Run the Inno Setup installer—it bundles Electron and a private Python 3.11 runtime (zero Python or Node setup required).
-3. Launch **ESP32 BMS Lab**; built-in release checks keep your desktop install updated automatically.
+3. Launch **EJK BMS**; built-in release checks keep your desktop install updated automatically.
 
 ### 2. Local Python Server (From Source)
 Requires **Python 3.10+** (Node is optional because [`dist/`](dist/) is prebuilt):
@@ -133,7 +135,7 @@ python server.py --default-source qemu --demo --port 8766
 ```
 
 ### 3. Dev Electron Workspace (Live Vite HMR + Local Python)
-Run an isolated Dev window (**ESP32 BMS Lab Dev**) wired to your workspace source without touching the main installed app:
+Run an isolated Dev window (**EJK BMS Dev**) wired to your workspace source without touching the main installed app:
 
 ```bash
 npm install

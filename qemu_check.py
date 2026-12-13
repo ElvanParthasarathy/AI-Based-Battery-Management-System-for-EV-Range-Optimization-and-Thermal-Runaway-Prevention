@@ -21,8 +21,11 @@ from qemu_runner import (
     verify_runtime,
 )
 RUNTIME = ROOT.parent / 'Espressif-QEMU'
-APP = Path.home() / 'AppData/Local/Programs/ESP32 BMS Lab/resources'
-TOOLS = Path(os.environ['APPDATA']) / 'ESP32 BMS Lab/tools'
+APP = Path.home() / 'AppData/Local/Programs/EJK BMS/resources'
+TOOLS = Path(os.environ['APPDATA']) / 'EJK BMS/tools'
+if not TOOLS.is_dir() and (Path(os.environ['APPDATA']) / 'ESP32 BMS Lab/tools').is_dir():
+    APP = Path.home() / 'AppData/Local/Programs/ESP32 BMS Lab/resources'
+    TOOLS = Path(os.environ['APPDATA']) / 'ESP32 BMS Lab/tools'
 QEMU = RUNTIME / 'qemu/bin/qemu-system-xtensa.exe'
 UPLOADER = RUNTIME / 'esptool-windows-amd64/esptool.exe'
 OUTPUT = RUNTIME / 'Last-test.json'
@@ -117,13 +120,13 @@ def run() -> int:
     try:
         with tempfile.TemporaryDirectory(prefix='bms-esp32-') as name:
             folder = Path(name)
-            print('1/3  Checking BMS Lab and the compiled monitor')
+            print('1/3  Checking EJK BMS and the compiled monitor')
             source_sha, frozen = snapshot(folder)
             result['source_sha256'] = source_sha
             result['version'] = json.loads((APP / 'app/package.json').read_text(encoding='utf-8-sig'))['version']
             print('2/3  Writing four files to a blank 4 MB virtual ESP32. Allow about a minute.')
             result['verified'] = flash(folder, frozen)
-            print('3/3  Booting the firmware and reading six frames through BMS Lab')
+            print('3/3  Booting the firmware and reading six frames through EJK BMS')
             result.update(boot(folder))
         result['passed'] = True
         print('\nPASS  Flash, boot and telemetry verified.')

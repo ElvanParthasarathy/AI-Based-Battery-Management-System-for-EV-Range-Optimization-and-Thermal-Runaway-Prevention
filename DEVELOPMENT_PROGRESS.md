@@ -1,7 +1,7 @@
-# Development Progress — ESP32 BMS Lab (Electron-Only: Virtual ESP32 + USB ESP32)
+# Development Progress — EJK BMS (Powered by Elvan Navil AI)
 
 ## Current Phase
-- **Final Release (`v1.1.21`):** Electron-only Windows workbench (`Virtual ESP32` + `USB ESP32`), live flashing `%` progress + terminal output, local production & Dev installers upgraded, and GitHub Actions release published.
+- **Final Release (`v1.1.23`):** Rebranded to **EJK BMS** (Elvan · Jeswanth · Kavin), **Powered by Elvan Navil AI**, organized cleanly under `D:\Things\Padaippugal\Nadappil\EJK BMS\`, built & upgraded both Production (`EJK BMS.exe`) and Dev (`EJK BMS Dev.exe`) installers, and verified all automated & QEMU suites.
 
 ## Completed Work
 - **Real-Time Flashing Progress & Live Terminal:**
