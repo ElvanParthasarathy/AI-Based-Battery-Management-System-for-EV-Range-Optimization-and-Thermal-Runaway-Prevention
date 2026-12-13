@@ -90,8 +90,10 @@ for name in ['THIRD-PARTY-NOTICES.txt','src/studio/LICENSE','src/studio/NOTICE',
 (resources/'app').mkdir()
 for name in ('main.cjs','preload.cjs','BoardTools.cjs','QemuManager.cjs','TerminalManager.cjs','UpdateManager.cjs','splash.html','package.json'):
     shutil.copy2(root/'desktop'/name,resources/'app'/name)
-if (root/'desktop'/'node_modules').is_dir():
-    shutil.copytree(root/'desktop'/'node_modules',resources/'app'/'node_modules',ignore=shutil.ignore_patterns('.bin'))
+# Never follow npm's project link back into the workspace.
+for dependency in ('node-pty', 'node-pty-win32-x64'):
+    module = Path('node_modules') / '@lydell' / dependency
+    shutil.copytree(root / 'desktop' / module, resources / 'app' / module)
 if args.version:
     pkg=json.loads((resources/'app'/'package.json').read_text(encoding='utf-8'))
     pkg['version']=args.version

@@ -43,7 +43,8 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           if ($LASTEXITCODE -ne 0) { throw 'Dependency install failed' }
-          npm --prefix desktop install --no-audit --no-fund --omit=dev
+          Push-Location desktop
+          try { npm ci --no-audit --no-fund --omit=dev } finally { Pop-Location }
           if ($LASTEXITCODE -ne 0) { throw 'Desktop PTY dependency install failed' }
           npm run build
           if ($LASTEXITCODE -ne 0) { throw 'UI build failed' }
