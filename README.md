@@ -157,6 +157,8 @@ python desktop/package.py ..\electron-clean --out release\dev-build --iscc "<pat
 
 ## Build and test before the board arrives
 
+[![Virtual ESP32 running in ECO with all six simulated checks passing](docs/VirtualLab.png)](https://finalyearproject-alpha-three.vercel.app/lab)
+
 - [Build](https://finalyearproject-alpha-three.vercel.app/lab) opens a completed example. Choose **Build from scratch** for eight guided stages, 14 draggable parts and 41 connections. Tap a part and select terminals to wire it yourself. The breadboard models logical signals, not the electrical properties of every hole.
 - **Run six checks** runs the supplied sketch against virtual peripherals. **Preview USB monitor** keeps the outputs disabled. **Try virtual motors** exercises the load logic in a separate virtual configuration. The interactive bench and EV planner remain independent reference simulations.
 - [Studio](https://finalyearproject-alpha-three.vercel.app/studio) lets you inspect, edit and save the sketch. The virtual runtime uses a WebAssembly build of the bundled sketch, with emulated Arduino timing, GPIO, INA219 registers and temperature probes. It does not execute arbitrary editor changes or emulate the ESP32 CPU, RF stack or analog component failures.
@@ -209,8 +211,15 @@ ESP32-BMS-Lab/
 # Run Python backend, simulator, serial parser, lifecycle & advisory tests (27 tests)
 python -m unittest discover -s tests -v
 
-# Run Electron auto-updater security & state tests (5 tests)
-node --test tests/updater.test.cjs
+# Test the virtual sketch, wiring, practice model, desktop storage, upload checks and updates
+node --test tests/updater.test.cjs tests/studio.test.mjs
+
+# Check the source hash against the virtual build
+node firmware/verify.cjs
+
+# After changing the supplied .ino, rebuild its virtual copy with clang++ and wasm-ld
+python firmware/virtual/build.py
+# Then repeat verification, run the tests and rebuild the production bundle.
 
 # Print synthetic holdout Random Forest evaluation
 python advisory.py
