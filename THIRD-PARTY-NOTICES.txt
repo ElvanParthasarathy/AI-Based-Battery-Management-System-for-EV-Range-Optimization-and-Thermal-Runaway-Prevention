@@ -120,7 +120,7 @@ Bundled or on-demand verified tools (verified by SHA-256):
    Corresponding upstream source archive / tree:
    https://github.com/espressif/qemu/archive/refs/tags/esp-develop-9.2.2-20261109.tar.gz
    https://github.com/espressif/qemu/tree/esp-develop-9.2.2-20261109
-   Written source offer (GPL-2.0 Section 3): Unmodified Espressif QEMU binaries; complete corresponding source is available at the upstream tag above or upon request via https://github.com/ElvanParthasarathy/EJK-BMS.
+   Written source offer (GPL-2.0 Section 3): Unmodified Espressif QEMU binaries; complete corresponding source is available at the upstream tag above or upon request via https://github.com/ElvanParthasarathy/JekelBMS.
 
 2. Espressif esptool v5.7.0 (esptool-v5.7.0-windows-amd64)
    License: GNU General Public License v2.0 or later (GPL-2.0-or-later)

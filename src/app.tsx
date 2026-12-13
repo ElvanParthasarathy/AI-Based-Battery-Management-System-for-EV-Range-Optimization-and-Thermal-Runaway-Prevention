@@ -18,7 +18,7 @@ import {LabTabs,Workshop,Guide} from './Workshop'
 import {Firmware,FlashTerminal} from './Firmware'
 import {Training} from './Training'
 const developerAvatar = new URL('./studio/profile.png', import.meta.url).href
-const REPO_URL = 'https://github.com/ElvanParthasarathy/EJK-BMS'
+const REPO_URL = 'https://github.com/ElvanParthasarathy/JekelBMS'
 function Disclosure({className,label,hint,defaultOpen,children}:{
  className?:string,label:React.ReactNode,hint?:string,defaultOpen?:boolean,children:React.ReactNode
 }){

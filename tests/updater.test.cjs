@@ -7,7 +7,7 @@ const {createHash}=require('node:crypto')
 const {EventEmitter}=require('node:events')
 const {candidate,createUpdater,newer,download}=require('../desktop/UpdateManager.cjs')
 const bytes=Buffer.from('simulated release artifact')
-const repo='ElvanParthasarathy/EJK-BMS'
+const repo='ElvanParthasarathy/JekelBMS'
 const asset={name:'BMS-Lab-Setup-x64.exe',state:'uploaded',size:bytes.length,
   digest:'sha256:'+createHash('sha256').update(bytes).digest('hex'),
   browser_download_url:'https://github.com/'+repo+'/releases/download/v1.2.10/BMS-Lab-Setup-x64.exe'}

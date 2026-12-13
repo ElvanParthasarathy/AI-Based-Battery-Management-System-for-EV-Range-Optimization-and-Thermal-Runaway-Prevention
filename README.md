@@ -6,7 +6,7 @@
 
 *Powered by Elvan Navil AI · Team Jekel (Jaiprakash · Jeswanth · Kavin · Elvan Parthasarathy)*
 
-[![Windows App](https://img.shields.io/badge/Windows_x64-Electron_App-1f6feb?style=for-the-badge)](https://github.com/ElvanParthasarathy/EJK-BMS/releases/latest)
+[![Windows App](https://img.shields.io/badge/Windows_x64-Electron_App-1f6feb?style=for-the-badge)](https://github.com/ElvanParthasarathy/JekelBMS/releases/latest)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10+-3776ab?style=for-the-badge&logo=python&logoColor=white)](server.py)
 [![ESP32 30-Pin](https://img.shields.io/badge/Hardware-ESP32_30--Pin-e7352c?style=for-the-badge&logo=espressif&logoColor=white)](firmware/BMS_Monitor/BMS_Monitor.ino)
 
@@ -119,7 +119,7 @@ flowchart LR
 ## Ways to Run & Install
 
 ### 1. Windows Desktop App (Primary Distribution)
-1. Download **`BMS-Lab-Setup-x64.exe`** from [GitHub Releases](https://github.com/ElvanParthasarathy/EJK-BMS/releases/latest).
+1. Download **`BMS-Lab-Setup-x64.exe`** from [GitHub Releases](https://github.com/ElvanParthasarathy/JekelBMS/releases/latest).
 2. Run the Inno Setup installer—it bundles Electron, Python 3.11, Espressif QEMU 9.2.2 (`esptool 5.7.0`), and precompiled default Virtual ESP32 firmware for instant offline flash & boot.
 3. Launch **Jekel BMS**; built-in release checks keep your desktop install updated automatically. The Arduino ESP32 compiler downloads only once into `Jekel BMS Shared\tools` if you compile custom C++ sketches.
 
