@@ -824,7 +824,10 @@ html[data-theme='dark'] .electron-update-pill.ready {
     line-height: 1.2;
     color: var(--text-main);
   }
-  #app-shell.is-electron > :is(.mobile-controls-glass, .mobile-header-controls) {
+  #app-shell.is-electron {
+    --mobile-controls-top: 56px;
+  }
+  #app-shell.is-electron > :is(.mobile-controls-glass, .mobile-header-controls, #mobile-menu-dropdown) {
     top: 56px;
   }
   #app-shell.is-electron > #app-main-content {
