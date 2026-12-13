@@ -1,9 +1,13 @@
 # AI-Based Battery Management System for EV Range Optimization and Thermal Runaway Prevention
 
-## Start on Windows
+## Choose a version
+
+The website simulates all controls in your browser. Hardware opens the GitHub download page. Install the x64 Windows app for the USB monitor. The app starts Python automatically and checks GitHub for public updates. Open About for a manual check.
+
+## Start from source on Windows
 
 1. Extract the entire ZIP if using the download. Open the ESP32-BMS-Lab folder.
-2. Double-click **Start-BMS.bat**. The launcher uses Python 3.10+ with SQLite. This PC already has Python 3.11. The compiled interface is included, so no Node.js or downloads are needed to run it.
+2. Double-click **Start-BMS.bat**. The launcher uses Python 3.10+ with SQLite. The compiled interface is included, so no Node.js or downloads are needed to run it.
 3. Keep the console open. The dashboard opens at http://127.0.0.1:8765/ in your default browser. If the browser does not open, paste that address into Edge or Chrome.
 4. When finished, press Ctrl+C in the launcher window. Closing the tab alone leaves the recording active. Relaunching while the server is running opens the existing session.
 
@@ -36,7 +40,7 @@ The drawing uses the 30-pin ESP32 CP2102 board, two DS18B20 probes, INA219, OLED
 - The battery starts at 80% of an assumed 2.5 Ah. Voltage is a piecewise approximation with an assumed 0.11 Ω source resistance. Current comes from illustrative load curves. The INA219 model assumes a 0.100 Ω shunt. The current excludes USB electronics. Animated speed is illustrative. Starting transients, mechanical torque, actual cell protection and charging are outside this model.
 - The graph leaves a gap for invalid or missing samples. The triggering sample can still show current at the instant of a cutoff. The motor indicators show the resulting output state.
 - The virtual EV uses a separate adjustable 40 kWh example with 160 and 130 Wh/km. Range in km is pack Wh times charge fraction divided by Wh/km. The assumed consumption is independent of the motor load. An uncalibrated cell cannot establish battery health.
-- The thermal advisory is a 21-tree Random Forest implemented in Python. It classifies rising temperature patterns using seven inputs and a fixed seed. It trains on 80 fictional runs and checks 20 separate fictional runs against a simple slope rule. The vote count is not a calibrated risk probability. It cannot diagnose or prevent real thermal runaway. It never controls a load.
+- The thermal advisory is a 100-tree Random Forest shared by Python and the browser. It classifies rising temperature patterns using seven inputs and a fixed seed. It trains on 80 fictional runs and checks 20 separate fictional runs against a simple slope rule. The vote count is not a calibrated risk probability. It cannot diagnose or prevent real thermal runaway. It never controls a load.
 
 ## USB hardware mode
 
@@ -45,7 +49,7 @@ The included Arduino sketch is an unverified monitor for the classic ESP32. It n
 1. Review ESP32-Pin-Guide.pdf against the markings of the actual modules. Start with USB power and keep the battery and motor power disconnected. Review 3.3 V logic, both probe pull-ups, INA219 shunt, sensor leads, I²C addresses and the display controller. Later bench checks require a supervised current-limited supply.
 2. Open **firmware/BMS_Monitor/BMS_Monitor.ino** in Arduino IDE with the Espressif ESP32 board support, OneWire, DallasTemperature, Adafruit GFX and Adafruit SSD1306 libraries. Choose a matching classic ESP32 target, typically ESP32 Dev Module after checking the module. If the display differs, set USE_OLED to 0 before compiling. Verify and upload once the sensor-only circuit is reviewed.
 3. Close other serial monitors. Switch to Hardware, select the ESP32 serial port and connect. The browser never selects a port for you. Opening serial may reset the board. The Python reader accepts newline-delimited hardware JSON at 115200 baud. It rejects malformed records, hides stale values after three seconds, and opens a fresh run on a detected reset. It never silently substitutes simulated readings.
-4. Charge, virtual range and synthetic AI advice remain unavailable for physical sessions. The board reports sensed values and command states. There is no feedback sensor to prove wheel motion. Monitoring and one-second sampling cannot replace independently rated protection.
+4. Charge and virtual EV range remain unavailable with hardware. Analysis → Thermal AI offers a read-only preview after connection. It is off by default. It requires two fresh consecutive readings and uses the simulated model unless you install an experimental local model. See RESEARCH.md. The board reports sensed values and command states. There is no feedback sensor to prove wheel motion. Monitoring and one-second sampling cannot replace independently rated protection.
 
 **Keep the physical lithium cell disconnected.** The diagram is a proposed signal map. The orders do not include a verified DC fuse and holder. A protection board does not establish a safe assembly. The battery, charger, protection pads, switch DC rating, motor startup and stall current, LED level shifting, logic supply and buzzer input need review. Do not use loose cells or reproduce fault tests with a real battery. Never short, heat or overload a cell. The demonstration thresholds are provisional examples.
 

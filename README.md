@@ -10,6 +10,14 @@ An interactive **ESP32 BMS Lab** workbench for exploring battery telemetry, load
 
 ---
 
+## Open the lab
+
+The website runs the simulation entirely in the browser. Choose **Hardware** for the [Windows x64 installer](https://github.com/ElvanParthasarathy/AI-Based-Battery-Management-System-for-EV-Range-Optimization-and-Thermal-Runaway-Prevention/releases/latest). In the installed app, open **Hardware** to select an ESP32. The Python monitor is bundled. The About page shows the installed version and lets you check for updates.
+
+Open **Analysis → Thermal AI** to inspect the trend, vote count, temperature slope, missed cases and false alerts. The live monitor requires opt-in for the experimental preview. The range planner uses energy divided by consumption and remains a virtual EV example.
+
+[Releasing the desktop app and updating existing installations](desktop/README.md) · [Evaluating new data locally](RESEARCH.md)
+
 ## Features
 
 - **Interactive BMS Simulator (`simulator.py`)**
@@ -17,7 +25,7 @@ An interactive **ESP32 BMS Lab** workbench for exploring battery telemetry, load
   - Supports **Normal**, **ECO** (disables Motor B to demonstrate load reduction), **Heat rise** (warns / drops Motor B at 40 °C and latches a fault at 45 °C), **Wiring faults** (interactive pin disconnect/re-route), and **Virtual USB unplug/restore**.
   - **Analysis** compares estimated range against an editable trip distance. The default example uses a 40 kWh pack, 160 vs. 130 Wh/km and a 220 km trip. The browser remembers your settings.
 - **AI Thermal Advisory (`advisory.py`)**
-  - Pure-Python **21-tree Random Forest** trained with a fixed seed (`1977`) on 80 fictional temperature trajectories and evaluated on 20 holdout runs.
+  - Shared **100-tree Random Forest** trained with fixed seeds on 80 fictional temperature trajectories and evaluated on 20 holdout runs.
   - Uses 7 inputs (`[V, I, T_cell, T_ambient, T_cell - T_ambient, dT_cell, V * I]`) to surface rising thermal pattern votes without controlling loads.
 - **Interactive Circuit & Pin Guide (`circuit.js`, `connections.js`)**
   - Interactive SVG schematic for a 30-pin classic ESP32 CP2102, two DS18B20 probes, INA219, 128×64 OLED, TB6612FNG driver, dual 300 RPM BO motors, rocker/push buttons, 8-pixel WS2812 strip, and visual alarm.
@@ -77,7 +85,7 @@ ESP32-BMS-Lab/
 ├── server.py                            # Loopback HTTP server & /api/* endpoints
 ├── lab.py                               # Session state, SQLite storage & CSV/JSON export
 ├── simulator.py                         # BMS battery, load, thermal & fault simulator
-├── advisory.py                          # 21-tree Random Forest thermal advisory model
+├── advisory.py                          # 100-tree Random Forest thermal advisory model
 ├── hardware.py                          # Validated USB serial JSON telemetry reader
 ├── firmware/BMS_Monitor/BMS_Monitor.ino # Classic ESP32 Arduino monitor sketch
 ├── src/                                 # React + TypeScript UI source (app.tsx, style.css)

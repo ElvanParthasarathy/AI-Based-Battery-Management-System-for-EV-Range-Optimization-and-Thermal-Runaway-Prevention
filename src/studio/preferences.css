@@ -5,7 +5,9 @@
     grid-template-columns: repeat(var(--preference-count), minmax(0, 1fr));
     padding: 2px;
     border-radius: 999px;
-    background: var(--bg-panel);
+    background: var(--mobile-glass-fill, var(--floating-glass-pill));
+    box-shadow: var(--mobile-glass-shadow, var(--floating-glass-shadow));
+    backdrop-filter: var(--desktop-glass-filter, blur(26px) saturate(190%));
     touch-action: pan-y;
     user-select: none;
   }
@@ -15,18 +17,10 @@
     inset: 2px auto 2px 2px;
     width: calc((100% - 4px) / var(--preference-count));
     border-radius: inherit;
-    background: var(--floating-pill-active, var(--bg-card));
+    background: var(--mobile-pill-active, var(--floating-pill-active));
     transform: translateX(var(--segment-offset, var(--selected-offset, 0%)));
     transition: transform 285ms cubic-bezier(.22, 1.15, .36, 1), scale 180ms ease-out;
     pointer-events: none;
-  }
-  html[data-theme='light'] .preference-pill {
-    background: #f0f0f0;
-    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
-  }
-  html[data-theme='light'] .preference-pill::before {
-    background: #dcdcdc;
-    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
   }
   .preference-pill:has(> button:nth-of-type(2)[aria-pressed="true"]) {
     --selected-offset: 100%;

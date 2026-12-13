@@ -974,6 +974,7 @@ html[data-theme='dark'] #app-shell,
     --mobile-card-radius: 20px;
     --mobile-content-start: calc(var(--mobile-content-gutter) + var(--mobile-card-inset));
     --mobile-glass-fill: rgba(24, 24, 28, 0.78);
+    --mobile-pill-active: color-mix(in srgb, var(--text-main) 12%, transparent);
     --mobile-glass-shadow: 0 6px 24px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 0 1px rgba(255, 255, 255, 0.10);
   }
 
@@ -1381,7 +1382,7 @@ html[data-theme='dark'] #app-shell,
     inset: 0 auto 0 0;
     width: var(--pill-width, 0);
     border-radius: 999px;
-    background: color-mix(in srgb, var(--text-main) 12%, transparent);
+    background: var(--mobile-pill-active);
     opacity: 0;
     will-change: transform, width;
     transform: translate3d(var(--pill-x, 0px), 0, 0) scale(var(--pill-scale-x, 1), var(--pill-scale-y, 1));

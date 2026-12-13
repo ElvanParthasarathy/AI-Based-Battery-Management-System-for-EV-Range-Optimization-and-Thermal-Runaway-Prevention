@@ -1,6 +1,7 @@
 import React,{useId,useLayoutEffect,useRef,useState} from 'react'
 import {createPortal} from 'react-dom'
 import {Check,ChevronDown} from 'lucide-react'
+import {usePresence} from './motion'
 
 type Option = {value:string,label:string,disabled?:boolean}
 type Props = {
@@ -15,7 +16,8 @@ export function Picker({id,label,value,options,onChange,disabled,className=''}:P
   const selected=options.findIndex(o=>o.value===value)
   const [open,show]=useState(false)
   const [cursor,setCursor]=useState(0)
-  const button=useRef<HTMLButtonElement>(null),list=useRef<HTMLDivElement>(null)
+  const button=useRef<HTMLButtonElement>(null)
+  const [list,visible]=usePresence(open)
   const search=useRef({chars:'',time:0})
   const active=options[cursor]&&!options[cursor].disabled?cursor:options.findIndex(o=>!o.disabled)
   const close=()=>{show(false);search.current.chars=''}
@@ -43,11 +45,12 @@ export function Picker({id,label,value,options,onChange,disabled,className=''}:P
       const up=under<Math.min(menu.scrollHeight,322)&&above>under
       const w=Math.min(width-2*pad,Math.max(186,r.width))
       const left=Math.max(pad,Math.min(width-w-pad,r.left))
+      menu.dataset.side=up?'above':'below'
       Object.assign(menu.style,{
         minWidth:w+'px',maxWidth:Math.min(width-2*pad,Math.max(308,w))+'px',
         maxHeight:Math.max(48,Math.min(322,up?above:under))+'px',
         top:up?'auto':r.bottom+margin+'px',bottom:up?height-r.top+margin+'px':'auto',
-        transformOrigin:up?'bottom':'top',left:left+'px'
+        left:left+'px'
       })
       menu.style.left=Math.max(pad,Math.min(left,width-menu.offsetWidth-pad))+'px'
     }
@@ -117,7 +120,8 @@ export function Picker({id,label,value,options,onChange,disabled,className=''}:P
       onKeyDown={keyboard} onClick={()=>open?close():reveal()}>
       <span>{display}</span><ChevronDown aria-hidden="true"/>
     </button>
-    {open&&createPortal(<div className="bms picker-menu" id={listId} role="listbox" aria-label={label}
+    {visible&&createPortal(<div className="bms picker-menu" id={listId} role="listbox" aria-label={label}
+      data-open={open} aria-hidden={!open}
       ref={list} onMouseDown={e=>e.preventDefault()}>
       {options.map((option,i)=><div key={option.value} id={listId+'-'+i} role="option"
         data-value={option.value} aria-selected={i===selected} aria-disabled={!!option.disabled}

@@ -1,6 +1,8 @@
 import React, {useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode} from 'react'
 import {Activity, Cpu, ChartNoAxesCombined, History, Info, type LucideIcon} from 'lucide-react'
+const avatar = new URL('./studio/profile.png', import.meta.url).href
 import {glyphs} from './studio/glyphs'
+import {ripple} from './motion'
 import {initializeNavilShell} from './studio/shell-runtime.js'
 import {PAGE_COPY, SHELL_TEXT, type Language} from './i18n'
 import './studio/pages.css'
@@ -38,6 +40,7 @@ export function useLabPages() {
   return {tab,go}
 }
 
+const mobileGlyphs = ['House','Draw','Wrench','SquaresFour'] as const
 function NavIcon({IconComponent}:{IconComponent:LucideIcon}) {
   return <>
     <IconComponent className="nav-svg-reg" strokeWidth={1.65} aria-hidden="true"/>
@@ -190,10 +193,17 @@ export function StudioShell({tab,go,language,onLanguageChange,description,sessio
   function navigationItem(item:typeof PAGE_COPY[number], index:number) {
     const title = item[language]
     const compact = language==='ta' ? item.compactTa : item.compactEn
+    const symbol = mobileGlyphs[index]
     return <a key={item.key} href={item.path} data-nav-key={item.key}
         aria-label={title} aria-current={index===tab?'page':undefined}
         className={'nav-item'+(index===tab?' active':'')}>
-      <span className="nav-icon" aria-hidden="true">
+      <span className="nav-icon studio-mobile" aria-hidden="true">
+        {symbol ? <>
+          <Icon name={symbol} weight="light" size="100%" className="nav-svg-reg"/>
+          <Icon name={symbol} weight="fill" size="100%" className="nav-svg-fill"/>
+        </> : <img className="nav-profile-avatar" src={avatar} alt="" draggable="false"/>}
+      </span>
+      <span className="nav-icon studio-desktop" aria-hidden="true">
         <NavIcon IconComponent={pageIcons[item.key]}/>
       </span>
       <div className="nav-text-container">
@@ -227,7 +237,7 @@ export function StudioShell({tab,go,language,onLanguageChange,description,sessio
     <MobilePreferences {...preferences}/>
     <main id="app-main-content" className="main-content" style={{flexGrow:1,minHeight:'100vh'}}>
       <div className="main-content-body">
-        <div className="writings-page page-view bms">
+        <div className="writings-page page-view bms" onPointerDownCapture={ripple} onClickCapture={ripple}>
           {children}
         </div>
         <SiteFooter brand={t.brand} description={description} navigationLabel={t.footerNav}

@@ -3,6 +3,8 @@ import argparse,json,os,re,threading,time,webbrowser,http.client
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
+import hmac,sys
+from advisory import Forest
 import hardware
 from lab import Lab
 from project_check import project_check
@@ -12,6 +14,8 @@ STATIC=ROOT/'dist'
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
     def trusted(self):
+        if self.server.secret and not hmac.compare_digest(self.headers.get('X-Lab-Session',''),self.server.secret):
+            return False
         h=self.headers.get('Host','')
         origin=self.headers.get('Origin')
         return h in (f'127.0.0.1:{self.server.server_port}',f'localhost:{self.server.server_port}') and (not origin or origin=='http://'+h)
@@ -46,7 +50,10 @@ class Handler(BaseHTTPRequestHandler):
         if path=='/index.html' or re.fullmatch(r'/assets/[a-zA-Z0-9_.-]+\.(js|css|svg|png|woff|woff2)',path):
             f=STATIC/path.lstrip('/')
             if f.is_file() and f.resolve().is_relative_to(STATIC):
-                return self.reply(f.read_bytes(),{'.html':'text/html','.css':'text/css','.js':'text/javascript','.svg':'image/svg+xml','.png':'image/png','.woff':'font/woff','.woff2':'font/woff2'}[f.suffix])
+                payload=f.read_bytes()
+                if path=='/index.html':
+                    payload=payload.replace(b'<html ',b'<html data-runtime="python" ',1)
+                return self.reply(payload,{'.html':'text/html','.css':'text/css','.js':'text/javascript','.svg':'image/svg+xml','.png':'image/png','.woff':'font/woff','.woff2':'font/woff2'}[f.suffix])
         self.reply({},code=404)
     def do_POST(self):
         if not self.trusted() or self.path!='/api/action' or self.headers.get('Content-Type')!='application/json' or self.headers.get('X-BMS')!='local':
@@ -62,6 +69,7 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     args=argparse.ArgumentParser()
     args.add_argument('--open',action='store_true')
+    args.add_argument('--desktop-data',type=Path,help='Electron private data directory')
     args.add_argument('--port',type=int,default=8765)
     args.add_argument('--demo',action='store_true',help='Use an in-memory database.')
     opt=args.parse_args()
@@ -78,8 +86,24 @@ def main():
                 return
         except Exception:pass
         raise SystemExit('Port unavailable. Start with python server.py --open --port 8766')
-    if not opt.demo:(ROOT/'data').mkdir(exist_ok=True)
-    server.lab=Lab(':memory:' if opt.demo else ROOT/'data'/'bms.sqlite3')
+    url=f'http://127.0.0.1:{server.server_port}/'
+    server.secret=os.environ.pop('BMS_SESSION','') if opt.desktop_data else ''
+    if opt.desktop_data and not server.secret:raise SystemExit('Missing desktop session')
+    folder=opt.desktop_data or ROOT/'data'
+    if not opt.demo:folder.mkdir(exist_ok=True,parents=True)
+    research=None
+    model=folder/'research.json'
+    if not opt.demo and model.is_file():
+        try: research=Forest(model)
+        except (OSError,ValueError,TypeError,KeyError,OverflowError,RecursionError):
+            print('Research model rejected. Synthetic model only.',file=sys.stderr)
+    server.lab=Lab(':memory:' if opt.demo else folder/'bms.sqlite3',research)
+    if opt.desktop_data:
+        def watch_parent():
+            # EOF on exit or crash, including an interrupted installer upgrade.
+            sys.stdin.buffer.read(1)
+            server.shutdown()
+        threading.Thread(target=watch_parent,daemon=True).start()
     done=threading.Event()
     def clock():
         while not done.wait(.015):

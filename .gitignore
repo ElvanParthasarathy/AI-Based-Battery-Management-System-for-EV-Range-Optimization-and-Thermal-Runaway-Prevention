@@ -11,6 +11,9 @@ node_modules/
 
 # Local runtime data
 data/
+release/
+research.json
+private-runs/
 *.sqlite3
 *.sqlite3-journal
 

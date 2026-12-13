@@ -28,7 +28,7 @@ def project_check(forest):
         sample = rig.latest
         advice = forest.advise(prev, sample)
         elapsed = rig.sec - start
-        if alert is None and advice and advice['votes'] > 10:
+        if alert is None and advice and advice['votes'] > advice['trees']/2:
             alert = elapsed
         if limited is None and sample['mode'] == 'LIMITED' and rig.outputs() == (True, False):
             limited = elapsed

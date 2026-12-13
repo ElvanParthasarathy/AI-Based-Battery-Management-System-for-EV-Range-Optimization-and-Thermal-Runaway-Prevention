@@ -10,7 +10,7 @@ def clean_cell(x):
     return "'"+x if isinstance(x,str) and x.lstrip().startswith(('=','+','-','@')) else x
 
 class Lab:
-    def __init__(self,path):
+    def __init__(self,path,research=None):
         self.lock=threading.RLock()
         self.db=sqlite3.connect(path,check_same_thread=False)
         self.db.executescript('''
@@ -21,6 +21,7 @@ class Lab:
           CREATE INDEX IF NOT EXISTS by_run ON events(run);
         ''')
         self.forest=Forest()
+        self.research=research or self.forest
         self.device=None
         self.port=''
         self.speed=1
@@ -29,6 +30,8 @@ class Lab:
         self.sim=Simulator(initial) if sim else None
         self.source='synthetic' if sim else 'hardware'
         self.paused=False
+        self.preview=False
+        self.preview_start=0
         self.buf=b''
         self.total=0
         self.bad=0
@@ -59,7 +62,13 @@ class Lab:
 
     def record(self,row):
         last=self.history[-1] if self.history else None
-        row['ai']=self.forest.advise(last,row) if self.sim else None
+        # Serial observations never feed the controller. Start a fresh pair
+        # after opt-in, reconnect, a rejected frame or a stale interval.
+        row['ai']=None
+        if self.sim:
+            row['ai']=self.forest.advise(last,row)
+        elif self.preview and self.total>self.preview_start and time.monotonic()-self.seen<3:
+            row['ai']=self.research.advise(last,row)
         # A control action is logged in the same second. It is not a new
         # temperature interval and should not erase the last valid trend.
         if (self.sim and last and last['valid'] and row['valid'] and
@@ -87,6 +96,7 @@ class Lab:
             try: row=hardware.decode(line)
             except (ValueError,TypeError,OverflowError,RecursionError):
                 self.bad+=1
+                self.preview_start=self.total
                 continue
             last=self.history[-1] if self.history else None
             if last and row['seq']<=last['seq']:
@@ -98,18 +108,23 @@ class Lab:
                     last=None
                 else:
                     self.bad+=1
+                    self.preview_start=self.total
                     continue
             if last and row['ms']<=last['ms']:
                 self.bad+=1
+                self.preview_start=self.total
                 continue
             if not last or (row['state'],row['reason'],row['mode'])!=(last['state'],last['reason'],last['mode']):
                 self.event(row['ms']//1000,' '.join([row['state'],row['mode'],row['reason']]))
             self.record(row)
         if len(self.buf)>1500:
             self.bad+=1
+            self.preview_start=self.total
             self.buf=b''
 
     def disconnect(self):
+        self.preview=False
+        self.preview_start=self.total
         if self.device:
             try:self.device.close()
             except OSError:pass
@@ -157,6 +172,12 @@ class Lab:
             elif cmd=='disconnect' and not self.sim:
                 self.disconnect()
                 self.event(self.elapsed(),'Serial port closed.')
+            elif cmd=='preview' and not self.sim:
+                if type(value) is not bool or not self.device:
+                    raise ValueError('Connect a monitor first.')
+                self.preview=value
+                self.preview_start=self.total
+                self.event(self.elapsed(),'Research overlay enabled.' if value else 'Research overlay disabled.')
             elif not self.sim: raise ValueError('Hardware monitoring is read-only.')
             elif cmd=='reset':
                 if type(value) not in (int,float) or not 1<=value<=100: raise ValueError('Invalid initial charge.')
@@ -186,13 +207,15 @@ class Lab:
             last=self.history[-1] if self.history else None
             link=bool('usb' not in s.open) if s else bool(self.device)
             stale=not link or not last or (s.sec-last['ms']/1000>=3 if s else time.monotonic()-self.seen>=3)
+            if not s and last and (not self.preview or self.total<=self.preview_start):
+                last=dict(last,ai=None)
             local=s.latest if s else (None if stale else last)
             return dict(id=self.id,source=self.source,port=self.port,note=self.note,bad=self.bad,link=link,stale=stale,
                 current=None if stale else last,local=local,sec=self.elapsed(),total=self.total,
                 speed=self.speed,paused=self.paused,load=s.load if s else None,
                 initial=s.initial if s else None,scenario=s.fault if s else 'hardware',
                 wires=sorted(s.open) if s else [],nets=sorted(NETS),
-                ready=s.ready() if s else False,report=self.forest.report,totals=self.totals,
+                ready=s.ready() if s else False,report=(self.forest if s else self.research).report,preview=bool(self.preview and link),totals=self.totals,
                 events=self.events[-30:][::-1],history=[{k:r[k] for k in ('v','i','w','tc','ta','ms','seq','valid','state','mode','soc')} for r in self.history[-125:]])
 
     def runs(self):
@@ -212,11 +235,11 @@ class Lab:
         buf=io.StringIO(newline='')
         out=csv.writer(buf)
         keys='source seq ms valid state reason mode warn motor_a motor_b scenario disconnected load v i tc ta w soc ah wh bus shunt_mV'.split()
-        out.writerow(['run','received_utc','initial_pct',*keys,'heat_votes_of_21','slope_C_s'])
+        out.writerow(['run','received_utc','initial_pct',*keys,'heat_votes','trees','slope_C_s','training_source'])
         for t,raw in rows:
             d=json.loads(raw)
             ai=d['ai'] or {}
-            out.writerow([run,t,header[2],*[clean_cell(d[k]) for k in keys],ai.get('votes'),ai.get('slope')])
+            out.writerow([run,t,header[2],*[clean_cell(d[k]) for k in keys],ai.get('votes'),ai.get('trees',21 if ai else None),ai.get('slope'),ai.get('origin','synthetic' if ai else '')])
         return buf.getvalue().encode('utf-8-sig')
     def close(self):
         with self.lock:

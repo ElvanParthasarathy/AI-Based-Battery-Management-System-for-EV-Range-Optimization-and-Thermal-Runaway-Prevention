@@ -65,13 +65,13 @@ function voteForest(x: number[]): number {
   return votes
 }
 
-function adviseForest(a: any, b: any): { votes: number; slope: number } | null {
+function adviseForest(a: any, b: any) {
   if (!a || !a.valid || !b || !b.valid || b.seq !== a.seq + 1) return null
   const dt = (b.ms - a.ms) / 1000
   if (dt < 0.5 || dt > 1.6) return null
   const slope = (b.tc - a.tc) / dt
   const x = [b.v, b.i, b.tc, b.ta, b.tc - b.ta, slope, b.w]
-  return { votes: voteForest(x), slope: roundTo(slope, 3) }
+  return { votes: voteForest(x), trees: TREES.length, origin: REPORT.origin, slope: roundTo(slope, 3) }
 }
 
 class Simulator {
@@ -519,11 +519,11 @@ export class BrowserLab {
       return new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' })
     }
     const keys = 'source seq ms valid state reason mode warn motor_a motor_b scenario disconnected load v i tc ta w soc ah wh bus shunt_mV'.split(' ')
-    const header = ['run', 'received_utc', 'initial_pct', ...keys, 'heat_votes_of_21', 'slope_C_s']
+    const header = ['run', 'received_utc', 'initial_pct', ...keys, 'heat_votes', 'trees', 'slope_C_s', 'training_source']
     const lines = [header.map(csvEscape).join(',')]
     for (const d of data.samples) {
       const ai = d.ai || {}
-      const row = [runId, d.received, data.initial, ...keys.map(k => d[k]), ai.votes ?? '', ai.slope ?? '']
+      const row = [runId, d.received, data.initial, ...keys.map(k => d[k]), ai.votes ?? '', ai.trees ?? (d.ai ? 21 : ''), ai.slope ?? '', ai.origin ?? (d.ai ? 'synthetic' : '')]
       lines.push(row.map(csvEscape).join(','))
     }
     return new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' })
@@ -559,7 +559,7 @@ export class BrowserLab {
       const sample = rig.latest
       const advice = adviseForest(prev, sample)
       const elapsed = rig.sec - startSec
-      if (alert === null && advice && advice.votes > 10) alert = elapsed
+      if (alert === null && advice && advice.votes > TREES.length / 2) alert = elapsed
       const [oa, ob] = rig.outputs()
       if (limited === null && sample.mode === 'LIMITED' && oa && !ob) limited = elapsed
       if (rig.state === 'FAULT' && rig.reason === 'Temperature limit' && !oa && !ob) {

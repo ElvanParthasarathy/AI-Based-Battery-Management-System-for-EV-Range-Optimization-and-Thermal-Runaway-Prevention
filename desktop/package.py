@@ -1,0 +1,67 @@
+"""Build on Win64 with an unpacked official Electron distribution and CPython 3.11."""
+from pathlib import Path
+import json, argparse, shutil, subprocess, sys, os
+
+root=Path(__file__).resolve().parents[1]
+parser=argparse.ArgumentParser()
+parser.add_argument('electron',type=Path)
+parser.add_argument('--out',type=Path,default=root/'release')
+parser.add_argument('--iscc',type=Path)
+parser.add_argument('--smoke-test',action='store_true',help='Run the complete desktop before creating a public release')
+args=parser.parse_args()
+if os.name!='nt' or sys.version_info[:2]!=(3,11) or sys.maxsize<=2**32:
+    raise SystemExit('Build on Windows x64 with 64-bit Python 3.11')
+src=args.electron.resolve()
+if (src/'version').read_text().strip().lstrip('v')!='43.2.0':
+    raise SystemExit('Use the pinned Electron 43.2.0 win32-x64 release')
+dest=args.out.resolve()
+app=dest/'win-x64'
+if app.exists():
+    raise SystemExit('Choose a fresh folder with --out')
+app.mkdir(parents=True)
+# Copy runtime files only. Collect no previous builds, user data, or site-packages.
+for name in ('LICENSE','LICENSES.chromium.html','chrome_100_percent.pak','chrome_200_percent.pak',
+             'd3dcompiler_47.dll','dxcompiler.dll','dxil.dll','ffmpeg.dll','icudtl.dat','libEGL.dll',
+             'libGLESv2.dll','resources.pak','snapshot_blob.bin','v8_context_snapshot.bin',
+             'vk_swiftshader_icd.json','vk_swiftshader.dll','vulkan-1.dll'):
+    shutil.copy2(src/name,app/name)
+shutil.copy2(src/'electron.exe',app/'BMS Lab.exe')
+shutil.copytree(src/'locales',app/'locales')
+resources=app/'resources'
+runtime=resources/'python'
+runtime.mkdir(parents=True)
+py=Path(sys.base_prefix)
+for name in ('python.exe','python311.dll','python3.dll','LICENSE.txt','vcruntime140.dll','vcruntime140_1.dll'):
+    shutil.copy2(py/name,runtime/name)
+(runtime/'DLLs').mkdir()
+for name in ('_sqlite3.pyd','sqlite3.dll','_ctypes.pyd','_socket.pyd','_decimal.pyd','_queue.pyd',
+             '_overlapped.pyd','_multiprocessing.pyd','_bz2.pyd','_lzma.pyd','select.pyd','unicodedata.pyd',
+             '_uuid.pyd','libffi-8.dll','pyexpat.pyd'):
+    if (py/'DLLs'/name).exists():shutil.copy2(py/'DLLs'/name,runtime/'DLLs'/name)
+shutil.copytree(py/'Lib',runtime/'Lib',ignore=shutil.ignore_patterns(
+    'site-packages','test','tests','idlelib','ensurepip','tkinter','turtledemo','__pycache__',
+    '*.pyc','*.pyo','*.pth','sitecustomize.py','usercustomize.py','venv','lib2to3','distutils'))
+base=resources/'backend'
+(base/'src').mkdir(parents=True)
+for name in ['server.py','hardware.py','advisory.py','lab.py','simulator.py','project_check.py','src/forestData.json']:
+    shutil.copy2(root/name,base/name)
+shutil.copytree(root/'dist',base/'dist')
+for name in ['THIRD-PARTY-NOTICES.txt','src/studio/LICENSE','src/studio/NOTICE',
+             'src/studio/fonts/OFL.txt','src/studio/material-symbols-license.txt']:
+    shutil.copy2(root/name,base/Path(name).name)
+(resources/'app').mkdir()
+for name in ('main.cjs','preload.cjs','UpdateManager.cjs','package.json'):
+    shutil.copy2(root/'desktop'/name,resources/'app'/name)
+subprocess.run([runtime/'python.exe','-E','-s','-B','-c',
+    'import server, ctypes, hardware; lab=server.Lab(":memory:");assert server.project_check(lab.forest)["passed"];lab.close()'],
+    cwd=base,check=True,timeout=35)
+print('Bundled Python and project checks passed.')
+if args.smoke_test:
+    subprocess.run([app/'BMS Lab.exe','--smoke-test'],cwd=app,timeout=55,check=True)
+    print('Electron startup passed.')
+else:
+    print('Local build only. Electron startup has not been verified.')
+if args.iscc:
+    version=json.loads((resources/'app'/'package.json').read_text(encoding='utf-8'))['version']
+    subprocess.run([args.iscc,'/Qp','/DBuildVersion='+version,'/DStage='+str(app),'/O'+str(dest),root/'desktop'/'installer.iss'],check=True)
+    print(dest/'BMS-Lab-Setup-x64.exe')

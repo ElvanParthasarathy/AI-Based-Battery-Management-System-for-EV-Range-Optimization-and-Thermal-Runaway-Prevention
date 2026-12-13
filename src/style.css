@@ -5,6 +5,8 @@
   --inset:clamp(20px,1.8vw,26px);
   --group:12px;
   --target:44px;
+  --pill:999px;
+  --glide:cubic-bezier(.22,.8,.28,1);
   --muted:#55555d;
   --line:var(--border-color);
   --soft:color-mix(in srgb,var(--text-main) 10%,transparent);
@@ -79,16 +81,18 @@ html[data-theme=dark] .bms {
 .bms .linknote {align-items:center;flex-wrap:wrap}
 .bms :where(button,.button,input:not([type=range])) {
   font:inherit;font-size:.9rem;font-weight:600;line-height:1.35;color:var(--text-main);
-  border:0;border-radius:999px;min-height:var(--target);max-width:100%;padding:10px 16px;
+  border:0;border-radius:var(--pill);min-height:var(--target);max-width:100%;padding:10px 16px;
   background:var(--alt);outline-offset:3px
 }
 .bms :is(button,.button,summary) {
-  cursor:pointer;text-decoration:none;touch-action:manipulation;
-  transition:background-color .15s,transform .18s ease-out,color .15s,opacity .15s;
+  position:relative;cursor:pointer;text-decoration:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+  transition:background-color .15s,color .15s,opacity .15s;
   scroll-margin-block:90px 108px;
 }
 .bms :is(button,.button) {display:flex;align-items:center;justify-content:center;gap:7px}
-.bms :is(button:not(:disabled),.button):active {transform:scale(.975);transition-duration:75ms}
+.bms .press-wave {
+  position:absolute;inset:0;border-radius:inherit;background:currentColor;pointer-events:none;opacity:0
+}
 .bms :is(button:disabled) {opacity:.48;cursor:default}
 .bms :is(button.icon,button.text) {background:transparent;padding:6px 0}
 .bms button.text {font-size:.87rem;gap:5px}
@@ -102,37 +106,55 @@ html[data-theme=dark] .bms {
 }
 .bms input {min-width:0;scroll-margin-block:100px}
 .bms button.picker {
-  min-width:0;justify-content:space-between;gap:10px;border-radius:15px;
-  text-align:left;padding:10px 13px 10px 15px;line-height:1.4
+  min-width:0;justify-content:space-between;gap:10px;
+  text-align:left;padding:10px 16px 10px 18px;line-height:1.4
 }
 .bms .picker span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bms .picker svg.lucide {width:16px;height:16px;color:var(--muted);transition:transform .18s ease}
-.bms .picker[aria-expanded=true] svg {transform:rotate(180deg)}
+.bms .picker svg.lucide {width:16px;height:16px;color:var(--muted)}
 .bms .picker[aria-expanded=true] {background:var(--soft)}
-.bms .picker:active {transform:none}
+.bms :is(.picker,.connection,summary) .lucide-chevron-down {
+  transform-origin:center;transition:transform .24s var(--glide)
+}
+.bms :is(button[aria-expanded=true],details[open]>summary)>.lucide-chevron-down {transform:rotate(180deg)}
 .bms.picker-menu {
   position:fixed;z-index:2147483000;isolation:isolate;overflow:auto;overscroll-behavior:contain;
   padding:6px;width:max-content;scrollbar-width:thin;scrollbar-color:var(--track) transparent;
   border:1px solid var(--line);border-radius:19px;background:var(--bg-card);color:var(--ink);
   box-shadow:0 8px 36px #0002,0 2px 6px #0001;font-size:.91rem;font-weight:500;line-height:1.4;
-  animation:menu-in .16s ease-out
+  --offset:-7px;opacity:1;transform:translateY(0);
+  transition:opacity .18s ease,transform .22s var(--glide)
+}
+.bms.picker-menu[data-side=above] {--offset:7px}
+.bms.picker-menu[data-open=false] {opacity:0;transform:translateY(var(--offset));pointer-events:none}
+@starting-style {
+  .bms.picker-menu {opacity:0;transform:translateY(var(--offset))}
 }
 .bms.picker-menu [role=option] {
   display:flex;min-height:44px;align-items:center;justify-content:space-between;
-  gap:16px;border-radius:13px;padding:10px 12px;cursor:pointer;touch-action:manipulation;user-select:none
+  position:relative;gap:16px;border-radius:var(--pill);padding:10px 14px;cursor:pointer;touch-action:manipulation;user-select:none
 }
 .bms.picker-menu [role=option] span {overflow-wrap:anywhere;min-width:0}
 .picker-menu [aria-disabled=true] {opacity:.48;cursor:default!important}
 .picker-menu [data-active] {background:var(--soft)}
 .picker-menu [aria-selected=true] {font-weight:700}
-@keyframes menu-in {from{opacity:0;transform:translateY(-2px) scale(.98)}to{opacity:1;transform:none}}
-@media(prefers-reduced-motion:reduce){.bms.picker-menu{animation:none}}
-.bms input[type=number] {display:block;margin-top:8px;width:100%;font-size:1rem;border-radius:14px}
-.bms summary {display:flex;align-items:center;gap:9px;min-height:44px;list-style:none;font-size:.91rem;font-weight:600}
+.bms input[type=number] {display:block;margin-top:8px;width:100%;font-size:1rem}
+.bms summary {
+  display:flex;align-items:center;gap:9px;min-height:44px;list-style:none;
+  font-size:.91rem;font-weight:600;border-radius:var(--pill)
+}
 .bms summary::-webkit-details-marker {display:none}
-.bms summary svg:last-child,.bms .connection svg:last-child {margin-left:auto;transition:transform .18s ease}
-.bms details[open]>summary svg:last-child,.bms .chosen .connection svg.lucide-chevron-down {transform:rotate(180deg)}
-.bms details[open]>:not(summary) {margin-top:12px}
+.bms summary .lucide-chevron-down:last-of-type {margin-left:auto}
+.bms .fold-content>* {margin-top:12px}
+/* Keep native summary activation and keyboard behavior. The contents stay
+   visible during the closing transition and can reverse direction mid-flight. */
+@supports selector(details::details-content) {
+  .bms details::details-content {
+    display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:0fr;opacity:0;
+    transition:grid-template-rows .24s var(--glide),opacity .2s ease,content-visibility .24s allow-discrete
+  }
+  .bms .fold-content {min-height:0;overflow:clip;overflow-clip-margin:5px}
+  .bms details[open]::details-content {grid-template-rows:1fr;opacity:1}
+}
 @media(hover:hover) {
   .bms :is(.panel,dialog) :is(button:not(:disabled,.primary,.stop,.text,.preference-pill button),.button):hover {background-color:var(--soft)}
   .bms button.text:hover:not(:disabled) {text-decoration:underline;text-underline-offset:3px}
@@ -144,15 +166,20 @@ html[data-theme=dark] .bms {
   transition:opacity .14s ease,background-color .14s ease!important;
   scale:none!important;--pill-scale-x:1!important;--pill-scale-y:1!important
 }
-#app-sidebar .sidebar-nav .nav-item,
-#app-sidebar .sidebar-nav .nav-item:active,
-#app-sidebar .sidebar-nav .nav-item:active .nav-icon {transform:none!important}
+@media(min-width:769px) {
+  #app-sidebar .sidebar-nav .nav-item,
+  #app-sidebar .sidebar-nav .nav-item:active,
+  #app-sidebar .sidebar-nav .nav-item:active .nav-icon {transform:none!important}
+  #app-shell #app-sidebar .nav-item .studio-mobile {display:none!important}
+}
 #app-sidebar .sidebar-nav[data-motion-bound] .nav-item:not(.active,.nav-preview):is(:hover,[data-nav-pending]) {
   background:transparent!important
 }
 #app-sidebar .sidebar-nav[data-motion-bound][data-pressing] .nav-item::after {display:none}
 @media(max-width:768px) {
-  #app-shell:not([data-scroll-chrome-hidden]) #app-sidebar:has(.sidebar-nav[data-pressing]) {transform:none}
+  #app-shell #app-sidebar .nav-item .studio-desktop {display:none!important}
+  #app-sidebar .nav-profile-avatar {border-width:1px;padding:0}
+  #app-sidebar .sidebar-nav a { -webkit-user-drag:none }
 }
 .preference-pill[data-motion-bound] {
   touch-action:pan-y pinch-zoom;isolation:isolate;min-width:0;padding:3px;
@@ -169,11 +196,6 @@ html[data-theme=dark] .bms {
 .bms .preference-pill>button {display:flex;padding-inline:10px;font-size:.89rem;background:transparent}
 .bms .preference-pill>button:disabled {opacity:.66}
 .bms .preference-pill>button[aria-pressed=true]:disabled {opacity:1}
-.bms :is(.motor-mode,.source-switch) {background:var(--alt)}
-html[data-theme=light] .preference-pill[data-motion-bound] {background:#eaeaec;box-shadow:none}
-html[data-theme=light] .preference-pill[data-motion-bound]::before {background:#fff;box-shadow:0 1px 3px #0002,0 0 0 1px #00000005}
-html[data-theme=dark] .preference-pill[data-motion-bound] {background:#222225}
-html[data-theme=dark] .preference-pill[data-motion-bound]::before {background:#424247;box-shadow:0 1px 3px #0004}
 @media(prefers-reduced-motion:reduce) {
   #app-sidebar .sidebar-nav[data-motion-bound] .mobile-nav-pill,
   .preference-pill[data-motion-bound]::before {transition:none!important}
@@ -186,6 +208,7 @@ html[data-theme=dark] .preference-pill[data-motion-bound]::before {background:#4
 .bms .chargebar i {display:block;height:100%;background:var(--text-main);border-radius:inherit;transition:width .22s ease}
 /* Workbench */
 .bms #arm {min-height:48px;font-size:1rem}
+.bms .drive-controls {display:contents}
 .bms .message {min-height:1.5em}
 .bms .load-slider label {font-size:.95rem;font-weight:600}
 .bms .load-slider output {font-variant-numeric:tabular-nums}
@@ -205,16 +228,47 @@ html[data-theme=dark] .preference-pill[data-motion-bound]::before {background:#4
 .bms input[type=range]::-moz-range-track {background:var(--track);border-radius:99px;height:6px}
 .bms input[type=range]::-moz-range-progress {background:var(--text-main);border-radius:99px;height:6px}
 .bms input[type=range]::-moz-range-thumb {width:26px;height:26px;background:white;border:none;box-shadow:0 1px 4px #0003;border-radius:50%}
-.bms .playbar {gap:6px;flex-wrap:wrap;padding:4px 6px;background:var(--alt);border-radius:18px}
+.bms .playbar {gap:6px;padding:4px 6px;background:var(--alt);border-radius:var(--pill)}
 .bms .playbar b {font-size:1rem;font-weight:600;font-variant-numeric:tabular-nums}
-.bms .playbar .picker {margin-left:auto;padding:6px 10px;gap:6px;min-width:64px;border-radius:14px;font-variant-numeric:tabular-nums}
-.bms .test-tools {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:start;border-top:1px solid var(--line);padding-top:10px}
+.bms .playbar .picker {flex:none;margin-left:auto;padding:6px 8px;gap:5px;min-width:64px;font-variant-numeric:tabular-nums}
+.bms .test-tools {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:10px;
+  border-top:1px solid var(--line);padding-top:var(--section);container-type:inline-size
+}
+.bms:lang(ta) .test-tools {grid-template-columns:minmax(0,1.16fr) minmax(0,1fr)}
 .bms .tests {display:contents}
-.bms .tests summary {grid-column:1;grid-row:1;justify-self:start}
-.bms .test-tools .emergency {grid-column:2;grid-row:1}
-.bms .test-tools:not(:has(details[open])) {row-gap:0}
-.bms .tests .test-options {grid-column:1/-1;grid-row:2;margin:0}
-.bms .recovery {padding:12px 14px;background:var(--alt);border-radius:16px;font-size:.9rem}
+.bms .tests summary,.bms .test-tools .emergency {
+  grid-row:1;justify-content:center;padding:8px 12px;gap:6px;font-size:.87rem;
+  text-align:center;line-height:1.5;background:var(--alt)
+}
+.bms .tests summary {grid-column:1}
+.bms .tests summary .lucide-chevron-down {margin-left:0}
+.bms .test-tools .emergency {
+  grid-column:2;color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,transparent)
+}
+.bms .test-tools .emergency:hover:not(:disabled) {
+  background:color-mix(in srgb,var(--bad) 15%,transparent);text-decoration:none
+}
+.bms .tests::details-content {grid-column:1/-1;grid-row:2}
+.bms .tests .fold-content {grid-column:1/-1}
+.bms .recovery {
+  flex-wrap:nowrap;gap:10px;padding:5px 5px 5px 20px;background:var(--alt);
+  border-radius:var(--pill);font-size:.9rem
+}
+.bms .recovery span {flex:1;min-width:0;overflow-wrap:anywhere}
+.bms .recovery button {background:var(--soft)}
+@container (max-width:380px) {
+  .bms:lang(ta) .test-tools :is(.lucide-flask-conical,.lucide-shield-alert) {display:none}
+  .bms:lang(ta) .tests summary,.bms:lang(ta) .test-tools .emergency {padding-inline:6px;gap:4px;font-size:.83rem}
+}
+@container (max-width:325px) {
+  .bms .test-tools :is(.lucide-flask-conical,.lucide-shield-alert) {display:none}
+  .bms .tests summary,.bms .test-tools .emergency {padding-inline:8px;gap:4px}
+}
+@container (max-width:290px) {
+  .bms .tests summary,.bms .test-tools .emergency {grid-column:1/-1}
+  .bms .test-tools .emergency {grid-row:3;margin-top:8px}
+}
 .bms .hardware .port {flex:1}
 .bms .hardware .row button {flex-shrink:0}
 .bms .hardware {gap:16px}
@@ -236,15 +290,14 @@ html[data-theme=dark] .preference-pill[data-motion-bound]::before {background:#4
 .bms .board.zoomed .circuitSvg {touch-action:none;cursor:grab}
 .bms .board.zoomed .circuitSvg:active,.bms .board.zoomed .circuitSvg:active * {cursor:grabbing}
 .bms .board .circuitSvg:focus-visible {outline:2px solid var(--ink);outline-offset:-3px;border-radius:inherit}
-.bms .tight {border-radius:16px;background:var(--alt);padding-inline:2px}
+.bms .tight {border-radius:var(--pill);background:var(--alt);padding-inline:2px}
 .bms button.resetZoom {min-width:54px;padding:4px 6px;background:transparent;font-size:.87rem;font-weight:650;font-variant-numeric:tabular-nums}
 .bms .tight .expand {margin-left:4px;position:relative}
 .bms .tight .expand::before {position:absolute;left:-1px;width:1px;height:20px;background:var(--line);content:""}
 .bms .panelhead {min-height:44px}
 .bms .wire-key summary {gap:7px;font-size:.87rem}
 .bms .wire-key summary span {color:var(--muted);font-size:.835rem;font-weight:450;margin-left:auto;text-align:right}
-.bms .wire-key summary svg:last-of-type {margin-left:0;transition:transform .18s ease}
-.bms .wire-key[open] summary svg:last-of-type {transform:rotate(180deg)}
+.bms .wire-key summary .lucide-chevron-down {margin-left:0}
 .bms .circuit-dialog[open] {
   display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);
   width:calc(100vw - 40px);max-width:none;max-height:none;height:calc(100dvh - 40px);
@@ -254,13 +307,14 @@ html:has(.circuit-dialog[open]) {overflow:hidden}
 @media(min-width:1041px) {
   .bms .workgrid {--deck:clamp(572px,32vw,630px)}
   .bms .workgrid>.circuit {grid-template-rows:44px calc(var(--deck) - 2 * var(--inset) - 112px) auto}
-  .bms .pins {min-height:var(--deck)}
-  .bms .pins .hint {margin-top:auto}
-  .bms .pins .pin-row .connection {min-height:48px;padding-block:10px}
   .bms .control .panelhead {min-height:32px}
-  .bms .control {min-height:calc(var(--deck) - 66px)}
-  .bms .control .test-tools {margin-top:auto}
-  .bms .control .load-slider {margin-top:auto}
+  /* Reserve the closed controls' height so opening tests only grows downward. */
+  .bms .control {--panel-height:var(--deck);min-height:var(--panel-height)}
+  .bms .source-switch+.control {--panel-height:calc(var(--deck) - var(--target) - 6px - var(--section))}
+  .bms .drive-controls {
+    display:flex;flex-direction:column;gap:var(--section);justify-content:space-between;
+    min-height:calc(var(--panel-height) - 2 * var(--inset) - 2 * var(--section) - var(--target) - 1px)
+  }
   .bms .side-panel .control-col {gap:16px}
   .bms .message {min-height:3.04em}
   .bms:lang(ta) .message {min-height:3.3em}
@@ -293,23 +347,39 @@ html:has(.circuit-dialog[open]) {overflow:hidden}
 .bms .legend .dashed {height:0;border-top:2px dashed var(--muted)}
 .bms .footnote {align-items:start}
 .bms .footnote svg {margin-top:2px}
-/* Let every pin grow with its text. No height limits or nested scrolling. */
+/* Keep the selector together. Each route has its own surface and disclosure. */
+.bms .pins,.bms .pinlist {
+  display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:var(--group)
+}
 .bms .pins {scroll-margin-top:80px}
-.bms .component-row {display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:8px}
+.bms .pins .hint {padding-inline:var(--inset)}
+.bms .component-row {display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:8px;align-items:center}
 .bms .component-row button {background:var(--alt)}
-.bms .component-row .picker {width:100%;border-radius:16px}
+.bms .component-row .picker {width:100%}
 .bms .component-row .picker span {white-space:normal;overflow-wrap:anywhere}
 .bms .result strong {overflow-wrap:anywhere}
-.bms .pinlist {border-block:1px solid var(--line)}
-.bms .pin-row+.pin-row {border-top:1px solid var(--line)}
+.bms .pinlist {gap:10px}
+.bms .pin-row {
+  min-width:0;border-radius:20px;background:var(--bg-card);
+  box-shadow:0 3px 12px #00000008;transition:background-color .18s ease
+}
 .bms .pin-row .connection {
   display:grid;grid-template-columns:minmax(0,1fr) 16px minmax(0,1.22fr) 17px;gap:10px;width:100%;
-  text-align:left;min-height:52px;padding:12px 4px;line-height:1.45;background:transparent;border-radius:12px
+  text-align:left;min-height:56px;padding:12px var(--inset);line-height:1.45;background:transparent;border-radius:inherit
 }
 .bms .connection span {min-width:0;overflow-wrap:anywhere}
 .bms .connection svg.lucide {width:16px;height:16px;color:var(--muted)}
-.bms .pin-row.cut .connection,.bms .pin-row.cut .connection svg:last-child {color:var(--bad)}
-.bms .pin-row>div:not([hidden]) {padding:0 4px 16px}
+.bms .pin-row.cut .connection,.bms .pin-row.cut .connection svg.lucide {color:var(--bad)}
+.bms .pin-body {
+  display:grid;grid-template-rows:1fr;opacity:1;
+  transition:grid-template-rows .24s var(--glide),opacity .2s ease
+}
+.bms .pin-body[aria-hidden=true] {grid-template-rows:0fr;opacity:0}
+@starting-style {
+  .bms .pin-body {grid-template-rows:0fr;opacity:0}
+}
+.bms .pin-inner {min-height:0;overflow:clip;padding-inline:var(--inset)}
+.bms .pin-inner>:last-child {margin-bottom:18px}
 .bms .wireaction {margin-top:12px}
 .bms .wireaction .row {justify-content:space-between;flex-wrap:wrap}
 .bms .wireaction .full {background:var(--soft)}
@@ -431,6 +501,8 @@ html:has(.circuit-dialog[open]) {overflow:hidden}
   .bms .bench-grid .control:has(.motor-actions) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
   .bms .bench-grid .control .panelhead,.bms .test-tools,.bms .recovery {grid-column:1/-1}
   .bms .motor-actions {grid-row:2/4}
+  .bms .playbar {gap:2px;padding-inline:4px}
+  .bms .playbar b {font-size:.88rem}
 }
 @media (max-width:768px) {
   .bms {--inset:18px;--section:16px;--lab-gap:16px}
@@ -464,26 +536,28 @@ html:has(.circuit-dialog[open]) {overflow:hidden}
   .bms .triple:not(.result) {grid-template-columns:1fr;gap:8px}
   .bms .triple:not(.result) label {display:grid;grid-template-columns:1fr minmax(88px,35%);gap:10px;align-items:center}
   .bms .triple input[type=number] {margin:0}
-  .bms .pin-row .connection {gap:8px;padding-inline:1px;font-size:.88rem}
+  .bms .pin-row .connection {gap:8px;font-size:.88rem}
   .bms .table-scroll table {min-width:305px;font-size:.8rem}
   .bms .circuit .panelhead .cat-title svg {display:none}
   .bms .help li {gap:10px}
   .bms .playbar {gap:2px;justify-content:space-between;padding-inline:4px}
-  .bms .playbar .picker {padding:4px;margin-left:0}
+  .bms .playbar .picker {padding:4px 8px;margin-left:0}
+  .bms .recovery {flex-wrap:wrap;padding:0;background:none}
+  .bms .recovery span {flex-basis:100%;text-align:center}
+  .bms .recovery button {width:100%}
+  .bms .test-tools:has(.tests[open])+.recovery[data-fault=true] span {display:none}
 }
 @media(max-width:380px) {
   .bms .metric strong {font-size:1.08rem}
   .bms .metric>span {font-size:.8rem}
   .bms .panelhead .cat-title {font-size:1.08rem!important}
   .bms .playbar b {font-size:.88rem}
-  .bms .playbar .picker {max-width:64px}
-  .bms .test-tools {grid-template-columns:1fr;gap:4px}
-  .bms .test-tools .emergency {grid-column:1;grid-row:auto;justify-self:start}
-  .bms .playbar:has(button:nth-of-type(3)) b {order:-1;width:100%;text-align:center}
+}
+@media(max-width:355px) {
+  .bms .playbar {position:relative;margin-top:26px}
+  .bms .playbar b {position:absolute;bottom:calc(100% + 4px);width:100%;left:0;text-align:center}
 }
 .bms:lang(ta) .stats .metric>span {line-height:1.65}
-.bms:lang(ta) .test-tools {grid-template-columns:1fr;gap:6px}
-.bms:lang(ta) .test-tools .emergency {grid-column:1;grid-row:auto;justify-self:start}
 .bms:lang(ta) .preference-pill button {font-size:.84rem;padding-inline:6px}
 @media(max-width:600px) {
   .bms:lang(ta) .stats {grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -505,14 +579,17 @@ html:has(.circuit-dialog[open]) {overflow:hidden}
   .bms .bench-grid,.bms .pin-grid {reading-flow:grid-rows}
 }
 @media(prefers-reduced-motion:reduce) {
-  #app-shell *,#app-shell *::before,#app-shell *::after {transition:none!important;animation:none!important;scroll-behavior:auto!important}
+  #app-shell *,#app-shell *::before,#app-shell *::after,.bms.picker-menu {transition:none!important;animation:none!important;scroll-behavior:auto!important}
+  .bms details::details-content {transition:none!important}
+  .bms .press-wave {display:none}
   #app-sidebar .sidebar-nav[data-pressing] {--pill-scale-x:1;--pill-scale-y:1}
 }
 @media(prefers-reduced-transparency:reduce) {
-  #app-shell :is(#app-sidebar,.mobile-controls-glass,.settings-popup,.top-menu-dropdown) {background:var(--bg-panel)!important;backdrop-filter:none!important}
+  #app-shell :is(#app-sidebar,.sidebar-backdrop,.mobile-controls-glass,.settings-popup,.top-menu-dropdown,.preference-pill) {background:var(--bg-panel)!important;backdrop-filter:none!important}
 }
 @media(forced-colors:active) {
   .bms input[type=range] {appearance:auto}
+  .bms .pin-row {border:1px solid CanvasText}
   .preference-pill>button[aria-pressed=true],#app-sidebar a[aria-current=page] {outline:2px solid Highlight}
 }
 
@@ -573,3 +650,18 @@ html:has(.circuit-dialog[open]) {overflow:hidden}
 .bms:lang(ta) .bookwarn {margin:10px 0;padding:9px;font-size:11.5px}
 .pinbook .trace{opacity:1}.pinbook .trace .conductor{filter:none!important}
 }
+
+.bms .analysis-tabs {width:min(100%,360px);justify-self:start}
+.bms .model-report {grid-column:1/-1}
+.bms .insights .inside {align-items:stretch}
+.bms .trend .between {flex-wrap:wrap;gap:8px}
+.bms .trend .row {flex-wrap:wrap}
+.bms .vote-scale {height:8px;border-radius:20px;background:var(--soft);overflow:hidden}
+.bms .vote-scale i {display:block;height:100%;background:var(--text-main);border-radius:inherit;transition:width .35s ease}
+.bms .ai-scores {display:flex;flex-wrap:wrap;gap:10px}
+.bms .ai-scores>div {flex:1 1 130px;background:var(--soft);border-radius:20px;padding:16px}
+.bms .ai-scores strong {display:block;font-size:clamp(1.35rem,2.5vw,2rem);font-weight:550}
+.bms .ai-scores span {font-size:.88rem}
+.bms dialog .get-app {background:var(--text-main)!important;color:var(--bg-app);text-decoration:none;margin-block:14px 10px}
+.bms dialog p {overflow-wrap:anywhere}
+@media(prefers-reduced-motion:reduce){.bms .vote-scale i {transition:none}}

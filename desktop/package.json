@@ -1,0 +1,6 @@
+{
+  "name": "esp32-bms-lab",
+  "productName": "ESP32 BMS Lab",
+  "version": "1.1.0",
+  "main": "main.cjs"
+}

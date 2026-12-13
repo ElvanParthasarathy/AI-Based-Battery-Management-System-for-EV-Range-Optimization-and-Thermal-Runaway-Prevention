@@ -1,3 +1,4 @@
+import {bindStudioMobile} from './mobile-nav.js'
 import {bindChoiceMotion} from './choice-motion.js'
 // Adapted from ElvanNavilStudio packages/navil-ui/shell-runtime.js.
 // React handles page changes locally. See NOTICE and LICENSE.
@@ -69,7 +70,17 @@ export function initializeNavilShell() {
   }
 
   function bindFloatingNav() {
-    bindChoiceMotion(document.querySelector('#app-sidebar .sidebar-nav'), true)
+    const track = document.querySelector('#app-sidebar .sidebar-nav')
+    if (!track || track.dataset.adaptiveNav) return
+    track.dataset.adaptiveNav = '1'
+    const mobile = matchMedia('(max-width: 768px)')
+    let release
+    const mount = () => {
+      release?.()
+      release = mobile.matches ? bindStudioMobile(normPath) : bindChoiceMotion(track, true)
+    }
+    mobile.addEventListener('change', mount)
+    mount()
   }
 
   function bindSegmentDrag(track) {
