@@ -233,8 +233,10 @@ export function StudioShell({tab,go,language,onLanguageChange,description,sessio
           <path d="M57 35H61C62.1046 35 63 35.8954 63 37V45C63 46.1046 62.1046 47 61 47H57" stroke="currentColor" strokeWidth="4" strokeLinecap="round"/>
           <path d="M26 41H32L35.5 34L40.5 48L44 41H50" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>
         </svg>
-        <span className="electron-topbar-title">{t.brand}</span>
-        <span className="electron-topbar-page">{pageTitle}</span>
+        <div className="electron-topbar-labels">
+          <span className="electron-topbar-title">{t.brand}</span>
+          <span className="electron-topbar-page">{pageTitle}</span>
+        </div>
       </div>
       <div className="electron-topbar-right">
         {updateInfo?.status==='downloading' && <button type="button" className="electron-update-pill downloading" onClick={()=>go(4)}>

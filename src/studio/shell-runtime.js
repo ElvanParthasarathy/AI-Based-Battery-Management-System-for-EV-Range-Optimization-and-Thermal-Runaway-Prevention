@@ -291,12 +291,37 @@ export function initializeNavilShell() {
     shell.toggleAttribute('data-scroll-chrome-hidden', hidden);
   }
 
+  function getScrollEl() {
+    var main = document.getElementById('app-main-content');
+    if (main && getComputedStyle(main).overflowY === 'auto') return main;
+    return null;
+  }
+
+  function getScrollY() {
+    var el = getScrollEl();
+    return el ? el.scrollTop : window.scrollY;
+  }
+
+  var scrollHideTimer = 0;
+  function markScrolling() {
+    document.documentElement.setAttribute('data-scrolling', '');
+    var shell = document.getElementById('app-shell');
+    if (shell) shell.setAttribute('data-scrolling', '');
+    if (scrollHideTimer) clearTimeout(scrollHideTimer);
+    scrollHideTimer = window.setTimeout(function () {
+      scrollHideTimer = 0;
+      document.documentElement.removeAttribute('data-scrolling');
+      var sh = document.getElementById('app-shell');
+      if (sh) sh.removeAttribute('data-scrolling');
+    }, 900);
+  }
+
   function resetScrollChromeState(suppressMs) {
     if (chromeScrollStopTimer) {
       clearTimeout(chromeScrollStopTimer);
       chromeScrollStopTimer = 0;
     }
-    lastChromeScrollY = Math.max(0, window.scrollY);
+    lastChromeScrollY = Math.max(0, getScrollY());
     lastChromeScrollAt = performance.now();
     prevDownSpeed = 0;
     fastDownTravel = 0;
@@ -307,6 +332,7 @@ export function initializeNavilShell() {
   }
 
   function onChromeScroll() {
+    markScrolling();
     queueMobileChrome();
     var shell = document.getElementById('app-shell');
     if (!shell) {
@@ -320,7 +346,7 @@ export function initializeNavilShell() {
       return;
     }
     var now = performance.now();
-    var curY = Math.max(0, window.scrollY);
+    var curY = Math.max(0, getScrollY());
     var delta = curY - lastChromeScrollY;
     var dtMs = Math.max(8, now - lastChromeScrollAt);
     lastChromeScrollY = curY;
@@ -389,8 +415,9 @@ export function initializeNavilShell() {
   }
 
   function hasContentUnderTopHeader(shell) {
-    if (window.scrollY <= 4) return false;
-    var header = shell.querySelector(':scope > .mobile-topbar');
+    var scrollY = getScrollY();
+    if (scrollY <= 4) return false;
+    var header = shell.querySelector(':scope > .electron-topbar') || shell.querySelector(':scope > .mobile-topbar');
     var cutoff = (header ? header.getBoundingClientRect().bottom : 64) - 2;
     var body = document.querySelector('#app-main-content .main-content-body');
     if (!body) return false;
@@ -412,7 +439,10 @@ export function initializeNavilShell() {
     var hasBottom = (main && !main.classList.contains('no-bottom-nav')) || hasDock;
     if (!hasBottom) return false;
     var threshold = hasDock ? 2 : 10;
-    var moreBelow = (window.scrollY + window.innerHeight) < (document.documentElement.scrollHeight - threshold);
+    var scroller = getScrollEl();
+    var moreBelow = scroller
+      ? (scroller.scrollTop + scroller.clientHeight) < (scroller.scrollHeight - threshold)
+      : (window.scrollY + window.innerHeight) < (document.documentElement.scrollHeight - threshold);
     return moreBelow;
   }
 
@@ -420,16 +450,17 @@ export function initializeNavilShell() {
     chromeFrame = 0;
     var shell = document.getElementById('app-shell');
     if (!shell) return;
+    var scrollY = getScrollY();
     if (!mobileChrome.matches) {
       shell.removeAttribute('data-scroll-chrome-hidden');
       var desktopTopbar = shell.querySelector(':scope > .desktop-topbar');
       if (desktopTopbar) {
-        var dtProgress = Math.min(1, Math.max(0, (window.scrollY - 8) / 44));
+        var dtProgress = Math.min(1, Math.max(0, (scrollY - 8) / 44));
         desktopTopbar.style.setProperty('--desktop-title-opacity', String(1 - dtProgress));
         desktopTopbar.style.setProperty('--desktop-title-offset', (-8 * dtProgress) + 'px');
         desktopTopbar.classList.toggle('is-title-faded', dtProgress >= 0.85);
       }
-      shell.toggleAttribute('data-desktop-scrolled', window.scrollY > 4);
+      shell.toggleAttribute('data-desktop-scrolled', scrollY > 4);
       shell.removeAttribute('data-mobile-scrolled');
       shell.removeAttribute('data-mobile-bottom-fade');
       return;
@@ -437,7 +468,7 @@ export function initializeNavilShell() {
     shell.removeAttribute('data-desktop-scrolled');
     var header = shell.querySelector(':scope > .mobile-topbar');
     if (header) {
-      var progress = Math.min(1, Math.max(0, (window.scrollY - 12) / 64));
+      var progress = Math.min(1, Math.max(0, (scrollY - 12) / 64));
       header.style.setProperty('--mobile-title-opacity', String(1 - progress));
       header.style.setProperty('--mobile-title-offset', (-8 * progress) + 'px');
     }
@@ -466,6 +497,14 @@ export function initializeNavilShell() {
     syncMobileChrome();
   });
 
+  function bindMainScroll() {
+    var main = document.getElementById('app-main-content');
+    if (!main || main.dataset.scrollBound === '1') return;
+    main.dataset.scrollBound = '1';
+    main.addEventListener('scroll', onChromeScroll, { passive: true });
+    main.addEventListener('scrollend', onChromeScrollEnd, { passive: true });
+  }
+
   function refreshShell() {
     configuration = document.getElementById('app-shell')?.dataset;
     MAIN_LEVEL_PATHS = JSON.parse(configuration?.rootPaths || '[]');
@@ -473,6 +512,7 @@ export function initializeNavilShell() {
     applyTheme(getSavedTheme(), document);
     bindPersistentShellEvents();
     bindPerPageMobileMenuAndThemes();
+    bindMainScroll();
     syncMobileChrome();
     queueMobileChrome();
   }
