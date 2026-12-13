@@ -454,25 +454,25 @@ export function initializeNavilShell() {
     var scrollY = getScrollY();
     if (!mobileChrome.matches) {
       shell.removeAttribute('data-scroll-chrome-hidden');
-      var desktopTopbar = shell.querySelector(':scope > .desktop-topbar');
-      if (desktopTopbar) {
-        var dtProgress = Math.min(1, Math.max(0, (scrollY - 8) / 44));
-        desktopTopbar.style.setProperty('--desktop-title-opacity', String(1 - dtProgress));
-        desktopTopbar.style.setProperty('--desktop-title-offset', (-8 * dtProgress) + 'px');
-        desktopTopbar.classList.toggle('is-title-faded', dtProgress >= 0.85);
-      }
+      var dtProgress = Math.min(1, Math.max(0, (scrollY - 8) / 44));
+      [shell.querySelector(':scope > .desktop-topbar'), shell.querySelector(':scope > .electron-topbar')].forEach(function (bar) {
+        if (!bar) return;
+        bar.style.setProperty('--desktop-title-opacity', String(1 - dtProgress));
+        bar.style.setProperty('--desktop-title-offset', (-8 * dtProgress) + 'px');
+        bar.classList.toggle('is-title-faded', dtProgress >= 0.85);
+      });
       shell.toggleAttribute('data-desktop-scrolled', scrollY > 4);
       shell.removeAttribute('data-mobile-scrolled');
       shell.removeAttribute('data-mobile-bottom-fade');
       return;
     }
     shell.removeAttribute('data-desktop-scrolled');
-    var header = shell.querySelector(':scope > .mobile-topbar');
-    if (header) {
-      var progress = Math.min(1, Math.max(0, (scrollY - 12) / 64));
+    var progress = Math.min(1, Math.max(0, (scrollY - 12) / 64));
+    [shell.querySelector(':scope > .mobile-topbar'), shell.querySelector(':scope > .electron-topbar')].forEach(function (header) {
+      if (!header) return;
       header.style.setProperty('--mobile-title-opacity', String(1 - progress));
       header.style.setProperty('--mobile-title-offset', (-8 * progress) + 'px');
-    }
+    });
     var main = document.getElementById('app-main-content');
     var scrolledTop = hasContentUnderTopHeader(shell);
     var bottomNeeded = hasContentUnderBottomChrome(shell, main);

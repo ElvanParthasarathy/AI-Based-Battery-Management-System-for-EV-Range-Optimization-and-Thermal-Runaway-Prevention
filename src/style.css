@@ -725,6 +725,9 @@ body:has(#app-shell.is-electron) {
   align-items: center;
   gap: 9px;
   min-width: 0;
+  opacity: var(--desktop-title-opacity, 1);
+  translate: 0 var(--desktop-title-offset, 0px);
+  transition: opacity 180ms ease-out, translate 180ms ease-out;
 }
 .electron-topbar-labels {
   display: flex;
@@ -806,6 +809,10 @@ html[data-theme='dark'] .electron-update-pill.ready {
   #app-shell.is-electron > .electron-topbar {
     height: 54px;
     padding-inline: 18px 148px;
+  }
+  #app-shell.is-electron .electron-topbar-left {
+    opacity: var(--mobile-title-opacity, 1);
+    translate: 0 var(--mobile-title-offset, 0px);
   }
   #app-shell.is-electron .electron-topbar-labels {
     flex-direction: row;
