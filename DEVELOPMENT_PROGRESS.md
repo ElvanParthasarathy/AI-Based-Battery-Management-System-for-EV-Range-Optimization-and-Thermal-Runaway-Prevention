@@ -1,7 +1,7 @@
 # Development Progress — ESP32 BMS Lab (QEMU + Virtual Workbench + Studio)
 
 ## Current Phase
-- **Phase 13-16 (finalizing):** Packaging Windows installer, verifying standalone browser/UI responsiveness, updating documentation, and preparing GitHub release.
+- **Phase 16 (Completed):** Published verified Windows release `v1.1.20` from commit `2cdf466`, verified standalone Vercel deployment (`HTTP 200`), and upgraded the installed local Windows app to `v1.1.20`.
 
 ## Completed Phases
 - **Phase 1 & 2 (Inspection & Baseline):** Verified Git `c8c35c2`, baseline tests (27 Python, 15 Node, `verify.cjs`, `npm run build`, `Test-ESP32.bat --quiet`), QEMU `-M esp32` QOM tree, and GPLv2 compliance.
@@ -21,6 +21,10 @@
   - UI & Static Vercel audit (`ui_audit.mjs`): **PASS** across all 8 static routes (0 `/api/*` requests), all 11 viewport widths (`320..1920px`), Light & Dark themes, 0 runtime console errors, and inspected desktop/mobile screenshots.
 - **Phase 14-15 (Static Browser & Docs):** Verified static Vercel build and updated `README.md` and `.github/workflows/windows.yml`.
 
-## Pending Tasks
-- Finalize `release\final-pkg` verification (`BMS-Lab-Setup-x64.exe` + isolated clean-dir install test + `Test-ESP32.bat --quiet`).
-- Commit and push changes to `origin/main` so GitHub Actions builds and publishes the release.
+## Completed Packaging & Release Tasks
+- Verified `release\v1.1.20-local\BMS-Lab-Setup-x64.exe` (`--smoke-test` PASS, Inno Setup upgrade exit `0`, installed `BMS Lab.exe --smoke-test` exit `0`, `userData` preserved, packaged `QemuManager.discoverRuntime()` verified).
+- GitHub Actions `Windows release` run `49119800093` on commit `2cdf466` passed in `3m33s` and published `v1.1.20` (`BMS-Lab-Setup-x64.exe`, `SHA256SUMS.txt`).
+- Re-verified `Test-ESP32.bat --quiet` (`PASS  Flash, boot and telemetry verified.`), 32 Python tests, 19 Node tests, `firmware/verify.cjs`, `npx tsc --noEmit`, and `npm run build`.
+
+## Remaining Physical Hardware Validation
+- Physical USB ESP32 board flashing and live physical sensor telemetry remain `NOT TESTED` until a physical classic ESP32 and sensors are attached over USB.
