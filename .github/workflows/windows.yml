@@ -62,9 +62,22 @@ jobs:
           Expand-Archive -LiteralPath $zip -DestinationPath $unpacked
           $compiler = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
           if (!(Test-Path -LiteralPath $compiler)) { choco install innosetup --version=6.4.3 --yes --no-progress }
-          python -B desktop/package.py $unpacked --smoke-test --iscc $compiler
+          # Keep expanded Python paths short enough for the Windows installer compiler.
+          $stage = Join-Path $env:RUNNER_TEMP 'bms'
+          python -B desktop/package.py $unpacked --out $stage --smoke-test --iscc $compiler
           if ($LASTEXITCODE -ne 0) { throw 'Build or startup test failed' }
-          $hash = (Get-FileHash -LiteralPath release/BMS-Lab-Setup-x64.exe).Hash.ToLowerInvariant()
+          $installer = Join-Path $stage 'BMS-Lab-Setup-x64.exe'
+          $installed = Join-Path $env:RUNNER_TEMP 'installed'
+          foreach ($pass in 1,2) {
+            $setup = Start-Process -FilePath $installer -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=`"$installed`"" -WindowStyle Hidden -PassThru -Wait
+            if ($setup.ExitCode -ne 0) { throw "Installer test $pass failed" }
+            $lab = Start-Process -FilePath (Join-Path $installed 'BMS Lab.exe') -ArgumentList '--smoke-test' -WindowStyle Hidden -PassThru
+            if (!$lab.WaitForExit(60000) -or $lab.ExitCode -ne 0) { throw "Installed app test $pass failed" }
+            Write-Host "Installed app test $pass passed"
+          }
+          New-Item -ItemType Directory -Path release -Force | Out-Null
+          Copy-Item -LiteralPath $installer -Destination release
+          $hash = (Get-FileHash -LiteralPath $installer).Hash.ToLowerInvariant()
           "$hash  BMS-Lab-Setup-x64.exe" | Set-Content -Encoding ascii release/SHA256SUMS.txt
       - name: Publish tested installer
         env:

@@ -455,7 +455,7 @@ html:has(.circuit-dialog[open]) {overflow:hidden}
 .bms .chart .panelhead .picker {max-width:100%}
 @media screen and (min-width:1041px) {
   @supports (grid-template-rows:subgrid) {
-    .bms .analytics .chart {
+    .bms .analytics:not(.insights) .chart {
       display:grid!important;grid-row:span 4;grid-template-columns:minmax(0,1fr);
       grid-template-rows:subgrid;align-items:start;height:auto;align-self:stretch
     }
@@ -665,3 +665,8 @@ html:has(.circuit-dialog[open]) {overflow:hidden}
 .bms dialog .get-app {background:var(--text-main)!important;color:var(--bg-app);text-decoration:none;margin-block:14px 10px}
 .bms dialog p {overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){.bms .vote-scale i {transition:none}}
+
+@media screen and (min-width:1041px) {
+  .bms .insights .chart {display:grid!important;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(180px,1fr) auto;align-items:start}
+  .bms .insights .chart .plot,.bms .insights .chart .plot svg {height:100%}
+}

@@ -63,5 +63,7 @@ else:
     print('Local build only. Electron startup has not been verified.')
 if args.iscc:
     version=json.loads((resources/'app'/'package.json').read_text(encoding='utf-8'))['version']
-    subprocess.run([args.iscc,'/Qp','/DBuildVersion='+version,'/DStage='+str(app),'/O'+str(dest),root/'desktop'/'installer.iss'],check=True)
+    script=dest/'installer.iss'
+    shutil.copy2(root/'desktop'/'installer.iss',script)
+    subprocess.run([args.iscc,'/Q','/DBuildVersion='+version,'/DStage='+str(app),'/O'+str(dest),script],check=True)
     print(dest/'BMS-Lab-Setup-x64.exe')
