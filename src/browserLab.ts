@@ -309,6 +309,7 @@ export class BrowserLab {
   private totals: Record<string, { seconds: number; wh: number }> = {}
   private archive: StoredRun[] = []
   private activeRun!: StoredRun
+  private persistTimer = 0
 
   constructor() {
     try {
@@ -323,7 +324,11 @@ export class BrowserLab {
     this.newRun(80)
   }
 
-  private persist() {
+  private persistNow() {
+    if (this.persistTimer) {
+      window.clearTimeout(this.persistTimer)
+      this.persistTimer = 0
+    }
     try {
       const trimmed = this.archive.slice(-10).map(r => ({
         ...r,
@@ -333,6 +338,11 @@ export class BrowserLab {
     } catch {
       // Ignore quota errors in restricted browsing modes.
     }
+  }
+
+  private persist() {
+    if (this.persistTimer) return
+    this.persistTimer = window.setTimeout(() => this.persistNow(), 1200)
   }
 
   newRun(initial = 80) {
@@ -410,9 +420,9 @@ export class BrowserLab {
     }
   }
 
-  step() {
+  step(): boolean {
     const t = performance.now()
-    if (this.paused || t < this.nextMs) return
+    if (this.paused || t < this.nextMs) return false
     const count = Math.min(this.speed, Math.max(1, Math.floor(((t - this.nextMs) * this.speed) / 1000) + 1))
     for (let k = 0; k < count; k++) {
       this.sim.tick()
@@ -420,6 +430,7 @@ export class BrowserLab {
     }
     this.nextMs = Math.max(t, this.nextMs + (count * 1000) / this.speed)
     this.persist()
+    return true
   }
 
   action(cmd: string, value?: any, session?: number) {
@@ -447,7 +458,7 @@ export class BrowserLab {
       this.sim.action(cmd, value)
       this.sync()
     }
-    this.persist()
+    this.persistNow()
     return this.state()
   }
 

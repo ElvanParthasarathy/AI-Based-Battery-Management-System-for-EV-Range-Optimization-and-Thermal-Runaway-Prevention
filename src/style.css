@@ -178,6 +178,12 @@ html[data-theme=dark] .bms {
 }
 #app-sidebar .sidebar-nav[data-motion-bound][data-pressing] .nav-item::after {display:none}
 @media(max-width:768px) {
+  .bms .pin-row {contain:layout style}
+  .bms .circuitSvg [filter],.bms .circuitSvg .pixel,.bms .trace .conductor,.bms .part.selected {filter:none!important}
+  .bms .part {transition:none}
+  #app-shell #app-sidebar,#app-shell > .mobile-controls-glass,#app-shell .preference-pill {
+    backdrop-filter:blur(12px) saturate(140%)!important;-webkit-backdrop-filter:blur(12px) saturate(140%)!important
+  }
   #app-shell #app-sidebar .nav-item .studio-desktop {display:none!important}
   #app-sidebar .nav-profile-avatar {border-width:1px;padding:0}
   #app-sidebar .sidebar-nav a { -webkit-user-drag:none }
@@ -293,7 +299,7 @@ html[data-theme=dark] .bms {
   align-content:start;align-items:stretch;align-self:start;gap:12px!important
 }
 .bms .board {
-  position:relative;isolation:isolate;display:block;min-height:0;width:100%;overflow:hidden;
+  position:relative;isolation:isolate;display:block;min-height:0;width:100%;overflow:hidden;contain:layout paint style;
   border-radius:16px;background-color:var(--board);user-select:none;
   background-image:radial-gradient(var(--dots) 1px,transparent 1px);background-size:17px 17px
 }

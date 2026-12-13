@@ -173,7 +173,8 @@ function Circuit({s,select,selected,net,inspect,act}:{act:Command,s:Lab,select:(
    const p=el.closest('[data-part]')?.getAttribute('data-part'),n=el.closest('.trace,.pin[data-net]')?.getAttribute('data-net')
    if(n)inspect(n);else if(p)select(p)
  }
- useEffect(()=>{
+  const wiresKey=s.wires.join(',')
+  useEffect(()=>{
    const root=svg.current!
    const local=s.local
    const set=(id:string,txt:string)=>{root.querySelector('#'+id)!.textContent=txt}
@@ -204,7 +205,7 @@ function Circuit({s,select,selected,net,inspect,act}:{act:Command,s:Lab,select:(
       el.classList.toggle('flowing',!!local&&local.valid&&!s.paused&&lit(n)&&(n==='ma'?local.motor_a:n==='mb'?local.motor_b:local.motor_a||local.motor_b))
    })
    root.querySelectorAll<SVGElement>('[data-part]').forEach(el=>el.classList.toggle('selected',selected===el.dataset.part))
- },[s,net,selected,expanded])
+ },[s.id,s.local?.seq,s.local?.valid,s.local?.state,s.local?.mode,s.paused,wiresKey,net,selected,expanded])
  const toolbar=<div className="panelhead">
    <h2 className="cat-title"><Cpu/>{t.circuitView}</h2>
    <div className="row tight">
@@ -430,7 +431,7 @@ function Hardware({s,act}:{s:Lab,act:Command}){
  </div></section>
 }
 
-function PinCard({s,act,pin,index,expanded,toggle}:{
+const PinCard=React.memo(function PinCard({s,act,pin,index,expanded,toggle}:{
  s:Lab,act:Command,pin:[string,string,string,string],index:number,expanded:boolean,toggle:()=>void
 }){
  const lang=useLang(),t=APP_TEXT[lang],wireNames=WIRE_NAMES[lang]
@@ -463,7 +464,7 @@ function PinCard({s,act,pin,index,expanded,toggle}:{
      </div>
    </div>}
  </div>
-}
+},(prev,next)=>prev.index===next.index && prev.expanded===next.expanded && prev.pin===next.pin && prev.s.source===next.s.source && prev.s.wires.includes(prev.pin[0])===next.s.wires.includes(next.pin[0]) && prev.s.nets.includes(prev.pin[0])===next.s.nets.includes(next.pin[0]))
 
 function Pins({s,act,id,setPart,net,row,onSelect}:{s:Lab,act:Command,id:string,setPart:(id:string)=>void,net:string,row:number,onSelect:(net:string,row:number)=>void}){
  const lang=useLang(),t=APP_TEXT[lang]
@@ -936,8 +937,7 @@ function App(){
        offline(false)
        timer=window.setInterval(()=>{
          if(!alive)return
-         lab.step()
-         set(lab.state())
+         if(lab.step())set(lab.state())
        },250)
      }
    }
