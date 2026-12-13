@@ -27,6 +27,9 @@ const server = await createServer({
     host: '127.0.0.1',
     port: Number(process.env.BMS_DEV_PORT || 5173),
     strictPort: false,
+    watch: {
+      ignored: ['**/release/**', '**/data/**', '**/.git/**', '**/__pycache__/**']
+    },
     proxy: {
       '/api': {
         target: backendUrl,

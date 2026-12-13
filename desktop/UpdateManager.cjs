@@ -70,7 +70,7 @@ async function download(info,dir,progress,request=fetch){
   }
 }
 
-function createUpdater({app,view,dialog,ipcMain,home,request=fetch,clock=Date.now}){
+function createUpdater({app,view,dialog,ipcMain,home,request=fetch,clock=Date.now,canUpdate=()=>true}){
   const installed=app.getVersion()
   let state={installed,status:'idle'},lastCheck=null,busy=false,ready=null,dismissed='',restart=false
   const update=(status,fields={})=>{
@@ -81,12 +81,13 @@ function createUpdater({app,view,dialog,ipcMain,home,request=fetch,clock=Date.no
     title:'ESP32 BMS Lab',type:'info',message,detail,buttons,noLink:true,defaultId:0,cancelId:1
   })).response===0
   function restartAndInstall(){
-    if(!ready)return false
+    if(!ready || !canUpdate())return false
     restart=true
     app.quit()
     return true
   }
   async function promptRestart(){
+    if(!canUpdate())return
     if(await ask('BMS Lab '+ready.info.version+' is ready.',
         'Restart now or install when you close the app. Restarting ends USB monitoring. Your runs will be saved.',
         ['Restart & Install','Later'])){
@@ -94,7 +95,7 @@ function createUpdater({app,view,dialog,ipcMain,home,request=fetch,clock=Date.no
     }
   }
   async function check(manual=false){
-    if(busy || view.isDestroyed())return state
+    if(busy || view.isDestroyed() || !canUpdate())return state
     if(!manual && (ready || (lastCheck!==null && clock()-lastCheck<15*60*1000)))return state
     busy=true
     lastCheck=clock()
@@ -149,7 +150,7 @@ function createUpdater({app,view,dialog,ipcMain,home,request=fetch,clock=Date.no
     ipcMain.on('bms:restart-and-install',event=>{if(trusted(event))restartAndInstall()})
   }
   async function applyOnExit(launch=spawn){
-    if(!ready)return
+    if(!ready || !canUpdate())return
     const {file,info}=ready
     ready=null
     await verify(file,info)

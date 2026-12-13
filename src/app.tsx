@@ -33,9 +33,9 @@ function Disclosure({className,label,hint,defaultOpen,children}:{
 type Sample={seq:number,ms:number,v:number,i:number,w:number,tc:number,ta:number,soc:number|null,ah:number,wh:number,bus:number,shunt_mV:number,
   valid:boolean,state:string,mode:string,warn:boolean,eco:boolean,reason:string,motor_a:boolean,motor_b:boolean,ai:{votes:number,slope:number,trees:number,origin:string}|null}
 type HistoryPoint=Pick<Sample,Sig|'seq'|'ms'|'valid'|'state'|'mode'>
-type Lab={id:number,source:string,sec:number,total:number,port:string,bad:number,note:string,link:boolean,stale:boolean,
- current:Sample|null,local:Sample|null,history:HistoryPoint[],events:{sec:number,message:string}[],speed:number,paused:boolean,initial:number,
- scenario:string,ready:boolean,wires:string[],nets:string[],load:number,totals:Record<string,{seconds:number,wh:number}>,report:any,preview?:boolean}
+type Lab={id:number,source:string,qemuProfile?:string,drive?:boolean,oled?:{ok:boolean,lines:string[]}|null,serialLog?:string[],sec:number,total:number,port:string,bad:number,note:string,link:boolean,stale:boolean,
+ current:Sample|null,local:Sample|null,history:HistoryPoint[],events:{sec:number,message:string}[],speed:number,paused:boolean,initial:number|null,
+ scenario:string,ready:boolean,wires:string[],nets:string[],load:number|null,totals:Record<string,{seconds:number,wh:number}>,report:any,preview?:boolean}
 type Command=(cmd:string,value?:any)=>Promise<boolean>
 const useLang=()=>'en' as const
 const diagram={__html:drawCircuit()}
@@ -44,6 +44,10 @@ const fmt=(v:any,n=2)=>Number.isFinite(v)?v.toFixed(n):'—'
 const clock=(t:number)=>[Math.floor(t/3600),Math.floor(t/60)%60,Math.floor(t%60)].map(x=>String(x).padStart(2,'0')).join(':')
 const raw=(s:Lab)=>s.current?.valid?s.current:null
 const sim=(s:Lab)=>s.source==='synthetic'
+const isQemu=(s:Lab)=>s.source==='qemu'
+const isQemuCircuit=(s:Lab)=>s.source==='qemu'&&s.qemuProfile==='virtual'
+const isInteractive=(s:Lab)=>sim(s)||isQemuCircuit(s)
+const sourceLabel=(src:string,t:typeof APP_TEXT.en)=>src==='synthetic'?t.simulation:src==='qemu'?t.virtualEsp32:t.usbEsp32
 const date=(t:string,_lang?:string)=>new Date(t).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})
 const asNum=(value:string,min:number,max:number)=>Math.min(max,Math.max(min,Number(value)||min))
 const stateLabel=(s:string,_lang?:string)=>{
@@ -164,7 +168,7 @@ function Circuit({s,select,selected,net,inspect,act}:{act:Command,s:Lab,select:(
  const hit=(el:Element)=>{
    if(expanded&&el.closest('[data-part], [data-net]'))expand(false)
    const btn=el.closest('[data-press]')?.getAttribute('data-press')
-   if(btn&&sim(s)&&!selected){if(btn==='switch')act('wire','plus');else act(btn);return}
+   if(btn&&isInteractive(s)&&!selected){if(btn==='switch')act('wire','plus');else act(btn);return}
    const p=el.closest('[data-part]')?.getAttribute('data-part'),n=el.closest('.trace,.pin[data-net]')?.getAttribute('data-net')
    if(n)inspect(n);else if(p)select(p)
  }
@@ -179,7 +183,7 @@ function Circuit({s,select,selected,net,inspect,act}:{act:Command,s:Lab,select:(
      root.querySelector('#wheel'+side)?.classList.toggle('spin',!!on&&!s.paused)
      set('motor'+side,!local?'—':on?'ON':'OFF')
    }
-   const screen=!lit('sda')||!lit('scl')?['I²C OPEN']:!local?['NO DATA']:!local.valid?['FAULT','SENSOR LOST']:
+   const screen=!lit('sda')||!lit('scl')?['I²C OPEN']:s.oled&&!s.oled.ok?['OLED OFF']:!local?['NO DATA']:!local.valid?['FAULT',local.reason||'SENSOR LOST']:
     [local.state==='RUNNING'?local.mode:local.state,fmt(local.v)+' V',fmt(local.i*1000,0)+' mA',fmt(local.tc,1)+' °C']
    for(let j=0;j<4;j++)set('screen'+j,screen[j]||'')
    const fault=local?.state==='FAULT'
@@ -231,7 +235,7 @@ function Circuit({s,select,selected,net,inspect,act}:{act:Command,s:Lab,select:(
  </div>
  const guide=<Disclosure className="wire-key" label={t.wireKey} hint={zoom>1?t.dragDiagram:t.selectDiagram}>
    <div className="legend">{t.legendItems.map(([c,n])=><span key={n}><i style={{background:c}}/>{n}</span>)}<span><i className="dashed"/>{t.checkFirst}</span></div>
-   <div className="footnote"><MousePointer2/>{sim(s)&&!selected?t.footnoteSim:t.footnoteSelected}</div>
+   <div className="footnote"><MousePointer2/>{isInteractive(s)&&!selected?t.footnoteSim:t.footnoteSelected}</div>
  </Disclosure>
  return <section className="category-card static-card panel circuit">
    {!expanded&&<>{toolbar}{board}</>}{guide}
@@ -290,8 +294,10 @@ function LoadSlider({value,act}:{value:number,act:Command}){
 
 function Control({s,act,reset,soundOn,onToggleSound}:{s:Lab,act:Command,reset:()=>void,soundOn:boolean,onToggleSound:()=>void}){
  const lang=useLang(),t=APP_TEXT[lang],cases=CASES_TEXT[lang]
- const l=s.local!,run=l.state==='RUNNING',fault=l.state==='FAULT'
- const problem=s.scenario!=='normal'||s.load!==50
+ const l=s.local??{state:'READY',mode:'OFF',warn:false,eco:false,reason:'',motor_a:false,motor_b:false,valid:false}
+ const run=l.state==='RUNNING',fault=l.state==='FAULT'
+ const loadVal=s.load??50
+ const problem=s.scenario!=='normal'||loadVal!==50
  const canChoose=run&&!l.warn&&!s.wires.includes('eco')
  const [pending,setPending]=useState<boolean|null>(null)
  const desired=canChoose?(pending??l.eco):l.eco
@@ -309,7 +315,7 @@ function Control({s,act,reset,soundOn,onToggleSound}:{s:Lab,act:Command,reset:()
  return <section className="category-card static-card panel control">
    <div className="drive-controls">
      <div className="panelhead">
-       <h2 className="cat-title"><SlidersHorizontal/>{t.benchControls}</h2>
+       <h2 className="cat-title"><SlidersHorizontal/>{isQemu(s)?'Virtual ESP32 controls':t.benchControls}</h2>
        <span className={'status '+(fault?'red':l.warn?'amber':run?'green':'')}><i/>{fault?t.fault:l.warn?t.warning:run?stateLabel(l.mode,lang):stateLabel(l.state,lang)}</span>
      </div>
      <div className="motor-actions">
@@ -322,13 +328,13 @@ function Control({s,act,reset,soundOn,onToggleSound}:{s:Lab,act:Command,reset:()
          <button id="eco" disabled={!canChoose} aria-pressed={desired} onClick={()=>requestMode(true)}><Leaf/>{t.eco}</button>
        </Choices>
      </div>
-     <LoadSlider value={s.load} act={act} key={s.id}/>
+     <LoadSlider value={loadVal} act={act} key={s.id}/>
      <div className="playbar">
-       <button className="icon" aria-label={s.paused?t.resumeTime:t.pauseTime} title={s.paused?t.resumeTime:t.pauseTime} onClick={()=>act('pause')}>{s.paused?<Play/>:<Pause/>}</button>
+       {sim(s)&&<button className="icon" aria-label={s.paused?t.resumeTime:t.pauseTime} title={s.paused?t.resumeTime:t.pauseTime} onClick={()=>act('pause')}>{s.paused?<Play/>:<Pause/>}</button>}
        <b className="mono">{clock(s.sec)}</b>
-       <Picker label={t.simSpeed} value={String(s.speed)} onChange={v=>act('speed',Number(v))}
-         options={[1,5,20,60].map(n=>({value:String(n),label:n+'×'}))}/>
-       {s.paused&&<button className="icon" aria-label={t.advanceSec} title={t.advanceSec} onClick={()=>act('step')}><SkipForward/></button>}
+       {sim(s)&&<Picker label={t.simSpeed} value={String(s.speed)} onChange={v=>act('speed',Number(v))}
+         options={[1,5,20,60].map(n=>({value:String(n),label:n+'×'}))}/>}
+       {sim(s)&&s.paused&&<button className="icon" aria-label={t.advanceSec} title={t.advanceSec} onClick={()=>act('step')}><SkipForward/></button>}
        <button className="icon" aria-pressed={soundOn} title={soundOn?t.soundOn:t.soundOff} aria-label={soundOn?t.soundOn:t.soundOff} onClick={onToggleSound}>{soundOn?<Volume2/>:<VolumeX/>}</button>
        <button className="icon" title={t.newRun} aria-label={t.newRun} onClick={reset}><RotateCcw/></button>
      </div>
@@ -350,6 +356,70 @@ function Control({s,act,reset,soundOn,onToggleSound}:{s:Lab,act:Command,reset:()
 }
 
 
+
+function VirtualHardware({s,act,go,reset,soundOn,onToggleSound}:{s:Lab,act:Command,go:(i:number)=>void,reset:()=>void,soundOn:boolean,onToggleSound:()=>void}){
+ const tool=(window as any).bmsBoard
+ const [status,setStatus]=useState<any>(null)
+ const [working,setWorking]=useState(false)
+ const [err,setErr]=useState('')
+ useEffect(()=>{
+   if(!tool?.status)return
+   let live=true
+   const read=()=>tool.status().then((q:any)=>{if(live&&q)setStatus(q)}).catch(()=>{})
+   read()
+   const timer=window.setInterval(read,900)
+   return ()=>{live=false;clearInterval(timer)}
+ },[s.port,s.source])
+
+ const rt=status?.qemu?.runtime
+ const dev=status?.qemu?.device
+ const running=Boolean((s.source==='qemu'&&s.port)||dev?.running)
+ const busy=Boolean(status?.busy||working)
+
+ async function runQemu(action:string,options:Record<string,any>={}){
+   if(!tool?.run||busy)return
+   setErr('');setWorking(true)
+   try{
+     const res=await tool.run(action,'','',{profile:localStorage.getItem('bms-qemu-profile')==='production'?'production':'virtual',...options})
+     if(res){setStatus(res);if(res.error)setErr(res.error)}
+   }catch{setErr('Could not control Virtual ESP32. Check Studio.')}
+   finally{setWorking(false)}
+ }
+
+ return <>
+  <section className="category-card static-card panel control">
+   <div className="panelhead">
+     <h2 className="cat-title"><Cpu/>Virtual ESP32</h2>
+     <span className={'status '+(running?(!s.stale?'green':'amber'):'')}><i/>{running?(s.stale?'Booting':'Running'):'Offline'}</span>
+   </div>
+   {!tool?<div className="inside">
+     <p>Virtual ESP32 emulation (Espressif QEMU) runs inside the Windows desktop app.</p>
+     <p className="subtle">Use Studio in the Windows app to compile, flash, and boot ESP32 firmware without physical hardware.</p>
+   </div>:<div className="inside hardware">
+     <dl>
+       <dt>QEMU runtime</dt><dd>{rt?.available?'Espressif QEMU 9.2.2':'Not installed'}</dd>
+       <dt>Virtual flash</dt><dd>{dev?.flashCorrupt?'Corrupted':dev?.flashed?(dev.firmwareLabel||'Flashed'):'Blank'}</dd>
+       <dt>Mode</dt><dd>{s.qemuProfile==='production'?'Production bare board':dev?.flashed?'Virtual sensor circuit':'Not booted'}</dd>
+     </dl>
+     {!rt?.available?<button className="primary full" disabled={busy} onClick={()=>runQemu('qemu:install')}><Download/>{busy?'Installing…':'Install Virtual ESP32'}</button>:
+      !dev?.flashed?<button className="primary full" disabled={busy} onClick={()=>runQemu('qemu:restore-bundled',{profile:'virtual'})}><Play/>{busy?'Preparing & flashing…':'Compile & flash bundled firmware'}</button>:
+      !running?<button className="primary full" disabled={busy} onClick={()=>runQemu('qemu:start')}><Play/>{busy?'Booting QEMU…':'Start Virtual ESP32'}</button>:
+      <div className="lab-actions compact">
+        <button disabled={busy} onClick={()=>runQemu('qemu:restart')}><RefreshCw/>Restart</button>
+        <button disabled={busy} onClick={()=>runQemu('qemu:stop')}><Square/>Stop</button>
+      </div>}
+     {status?.busy&&<progress aria-label={status.stage||'Virtual ESP32 busy'}/>}
+     {(err||status?.error)&&<p className="warntext" role="alert">{err||status?.error}</p>}
+     <button className="full" onClick={()=>go(6)}><Code2/>Open Firmware Studio<ChevronRight/></button>
+     {running&&s.qemuProfile==='production'&&<>
+       <div className="notice"><Info/>Running unmodified production firmware on a bare virtual ESP32 (no external sensors attached; "INA219 unavailable" is expected).</div>
+       <dl><dt>Controller</dt><dd>{s.current?.state?stateLabel(s.current.state,'en'):'—'}</dd><dt>Accepted frames</dt><dd>{s.total}</dd><dt>Rejected lines</dt><dd>{s.bad}</dd></dl>
+     </>}
+   </div>}
+  </section>
+  {running&&isQemuCircuit(s)&&<Control s={s} act={act} reset={reset} soundOn={soundOn} onToggleSound={onToggleSound}/>}
+ </>
+}
 
 function Hardware({s,act}:{s:Lab,act:Command}){
  const lang=useLang(),t=APP_TEXT[lang]
@@ -434,7 +504,7 @@ const PinCard=React.memo(function PinCard({s,act,pin,index,expanded,toggle}:{
  const [net,from,to,note]=pin
  const [body,visible]=usePresence(expanded)
  const [trial,tryPin]=useState(''),[mistake,tell]=useState(false)
- const cut=s.wires.includes(net),gpio=pinMap[net],interactive=sim(s)&&s.nets.includes(net)
+ const cut=s.wires.includes(net),gpio=pinMap[net],interactive=isInteractive(s)&&s.nets.includes(net)
  const detailsId='pin-details-'+index, pickerId=expanded?'test-pin':undefined
  useEffect(()=>{tryPin('');tell(false)},[cut,visible])
  function changeWire(){
@@ -485,7 +555,7 @@ function Pins({s,act,id,setPart,net,row,onSelect}:{s:Lab,act:Command,id:string,s
      {p.pins.map((pin,i)=><PinCard key={id+'-'+i} s={s} act={act} pin={pin} index={i}
        expanded={i===active} toggle={()=>i===active?onSelect('',-1):onSelect(pin[0],i)}/>)}
    </div>
-   <p className="hint">{sim(s)?t.pinHintSim:t.pinHintHw}</p>
+   <p className="hint">{isInteractive(s)?t.pinHintSim:t.pinHintHw}</p>
  </section>
 }
 
@@ -576,8 +646,8 @@ function RangePlan({s}:{s:Lab}){
  const note=charge==null?p.missingRange:!valid?p.none:Math.max(a,b)<trip?p.short(fmt(trip-Math.max(a,b),1)):
    Math.min(a,b)<trip?p.only(longer):p.both+' '+(a===b?p.equal:p.farther(longer,fmt(Math.abs(a-b),1)))
  return <section className="category-card static-card panel range-plan">
-   <div className="panelhead"><h2 className="cat-title"><Car/>{t.virtualEvRange}</h2><span className="status">{t.scenario}</span></div>
-   {!sim(s)?<p>{p.hwRange}</p>:<div className="inside">
+   <div className="panelhead"><h2 className="cat-title"><Car/>{t.virtualEvRange}</h2><span className="status">{isQemu(s)?t.virtualEsp32:t.scenario}</span></div>
+   {!isInteractive(s)?<p>{p.hwRange}</p>:<div className="inside">
     <div className="pair result">{([[t.normal,a],[t.eco,b]] as const).map(([name,km])=>
       <div key={name}><label>{name}</label><strong>{charge==null||pack<=0?'—':fmt(km,1)} <small>{t.km}</small></strong></div>)}</div>
     <div className="trip-note"><strong>{p.tripLabel(trip)}</strong><span>{note}</span></div>
@@ -607,23 +677,23 @@ const aiText={
   detected:'rapid-rise readings detected',false:'false alerts',miss:'missed',pause:'Resume simulation',review:'Review model tests'
  }
 }
-const previewOn=(s:Lab)=>sim(s)||!!s.preview
+const previewOn=(s:Lab)=>isInteractive(s)||!!s.preview
 function Insights({s,act}:{s:Lab,act:Command}){
  const lang=useLang(),a=aiText[lang],t=APP_TEXT[lang],r=raw(s),ai=r?.ai
  const rep=s.report,f=rep.forest,local=rep.origin==='research'
  const percent=(n:number,d:number)=>d?fmt(n/d*100,1)+'%':'—'
  return <div className="analytics insights">
  <section className="category-card static-card panel trend">
-  <div className="panelhead"><h2 className="cat-title"><BrainCircuit/>{a.live}</h2><span className="status">{local?a.local:a.data}</span></div>
+  <div className="panelhead"><h2 className="cat-title"><BrainCircuit/>{a.live}</h2><span className="status">{local?a.local:isQemu(s)?t.virtualEsp32+' · '+a.data:a.data}</span></div>
   <div className="inside">
    <h3 role="status">{!previewOn(s)?a.off:risk(s.current,lang)}</h3>
    {ai?<><div className="between"><span>{a.votes}</span><b>{ai.votes} / {ai.trees}</b></div>
-    <div className="vote-scale" aria-hidden="true"><i style={{width:100*ai.votes/ai.trees+'%'}}/></div></>:<p>{!sim(s)&&!s.link?a.connect:previewOn(s)?a.waiting:a.about}</p>}
+    <div className="vote-scale" aria-hidden="true"><i style={{width:100*ai.votes/ai.trees+'%'}}/></div></>:<p>{!isInteractive(s)&&!s.link?a.connect:previewOn(s)?a.waiting:a.about}</p>}
    <dl><dt>{a.slope}</dt><dd>{ai?fmt(ai.slope,3)+' °C/s':'—'}</dd>
     <dt>{a.difference}</dt><dd>{r?fmt(r.tc-r.ta,2)+' °C':'—'}</dd></dl>
    <p>{local?a.research:a.demo}</p>
-   {sim(s)?<div className="row">
-    {s.paused&&<button onClick={()=>act('pause',false)}><Play/>{a.pause}</button>}
+   {isInteractive(s)?<div className="row">
+    {sim(s)&&s.paused&&<button onClick={()=>act('pause',false)}><Play/>{a.pause}</button>}
     {s.scenario==='normal'?<button disabled={!s.link} onClick={()=>act('fault','heat')}><Thermometer/>{a.test}</button>:<button onClick={()=>act('restore')}><RotateCcw/>{t.restoreInputs}</button>}
    </div>:<button aria-pressed={!!s.preview} disabled={!s.link} onClick={()=>act('preview',!s.preview)}><Usb/>{s.preview?a.stop:a.start}</button>}
   </div>
@@ -650,7 +720,7 @@ function RunStatus({s,open}:{s:Lab,open:()=>void}){
  return <div className="analytics">
  <RangePlan s={s}/>
  <section className="category-card static-card panel"><div className="panelhead"><h2 className="cat-title"><Zap/>{t.energyComparison}</h2></div>
- {!sim(s)?<p>{projectCopy[lang].hwPower}</p>:<div className="inside"><div className="table-scroll"><table><thead><tr><th>{t.thMode}</th><th>{t.thTime}</th><th>{t.thEnergy}</th><th>{t.thMean}</th></tr></thead><tbody>{Object.entries(s.totals).map(([mode,tot])=><tr key={mode}><td>{stateLabel(mode,lang)}</td><td>{fmt(tot.seconds,0)} s</td><td>{fmt(tot.wh*1000,2)} mWh</td><td>{tot.seconds?fmt(tot.wh*3600/tot.seconds,3)+' W':'—'}</td></tr>)}</tbody></table>
+ {!isInteractive(s)?<p>{projectCopy[lang].hwPower}</p>:<div className="inside"><div className="table-scroll"><table><thead><tr><th>{t.thMode}</th><th>{t.thTime}</th><th>{t.thEnergy}</th><th>{t.thMean}</th></tr></thead><tbody>{Object.entries(s.totals).map(([mode,tot])=><tr key={mode}><td>{stateLabel(mode,lang)}</td><td>{fmt(tot.seconds,0)} s</td><td>{fmt(tot.wh*1000,2)} mWh</td><td>{tot.seconds?fmt(tot.wh*3600/tot.seconds,3)+' W':'—'}</td></tr>)}</tbody></table>
  </div><p>{estimate==null?t.energyEmpty:t.energySummary(fmt(Math.abs(estimate),1),estimate>=0)} {t.energyExcluded}</p></div>}</section>
  <Chart rows={s.history} kind="tc" label={t.temperatureChart} offline={s.stale}/>
  <Chart rows={s.history} label={t.motorSupplyChart} offline={s.stale}/>
@@ -670,6 +740,7 @@ function RunStatus({s,open}:{s:Lab,open:()=>void}){
 function Archive({s,browserLab}:{s:Lab,browserLab:BrowserLab|null}){
  const lang=useLang(),t=APP_TEXT[lang]
  const [runs,setRuns]=useState<any[]>([]),[id,pick]=useState<number|null>(null),[run,load]=useState<any>(null)
+ const [filter,setFilter]=useState<'all'|'synthetic'|'qemu'|'hardware'>('all')
  const [error,setError]=useState('')
  async function refresh(){
    try{
@@ -711,11 +782,18 @@ function Archive({s,browserLab}:{s:Lab,browserLab:BrowserLab|null}){
  }
  const valid=run?.samples.filter((r:Sample)=>r.valid)||[]
  const peak=(key:'tc'|'i',f=1)=>valid.length?fmt(valid.reduce((v:number,r:Sample)=>Math.max(r[key],v),-Infinity)*f):'—'
+ const shownRuns=filter==='all'?runs:runs.filter(r=>r.source===filter)
  return <div className="archive"><section className="category-card static-card panel runlist"><div className="panelhead"><h2 className="cat-title"><Database/>{t.savedRuns}</h2><button className="icon" title={t.refreshRuns} aria-label={t.refreshRuns} onClick={refresh}><RefreshCw/></button></div>
- <div className="runbuttons">{runs.map(r=><button key={r.id} className={r.id===id?'chosen':''} onClick={()=>pick(r.id)}><strong>#{r.id} · {r.source==='synthetic'?t.simulation:t.hardware}</strong><span>{date(r.started,lang)} · {t.framesCount(r.n)}</span></button>)}</div>
+ <Choices label="Filter history by source" kind="archive-filter">
+   <button aria-pressed={filter==='all'} onClick={()=>setFilter('all')}>All</button>
+   <button aria-pressed={filter==='synthetic'} onClick={()=>setFilter('synthetic')}>Sim</button>
+   <button aria-pressed={filter==='qemu'} onClick={()=>setFilter('qemu')}>QEMU</button>
+   <button aria-pressed={filter==='hardware'} onClick={()=>setFilter('hardware')}>USB</button>
+ </Choices>
+ <div className="runbuttons">{shownRuns.map(r=><button key={r.id} className={r.id===id?'chosen':''} onClick={()=>pick(r.id)}><strong>#{r.id} · {sourceLabel(r.source,t)}</strong><span>{date(r.started,lang)} · {t.framesCount(r.n)}</span></button>)}</div>
  </section>
  <div>{error&&<div className="notice amber">{error}</div>}{run&&<><div className="category-card static-card panel">
- <div className="panelhead"><h2 className="cat-title">{t.runNumber(id,run.source==='synthetic'?t.synthetic:t.hardware)}</h2>
+ <div className="panelhead"><h2 className="cat-title">{t.runNumber(id,sourceLabel(run.source,t))}</h2>
  <div className="row exports noPrint">
  <a className="button" href={browserLab?'#':'/api/run/'+id+'.csv'} download={browserLab?`BMS-run-${id}.csv`:true} onClick={e=>{if(browserLab){e.preventDefault();downloadBlob('csv')}}}><Download/>CSV</a>
  <a className="button" href={browserLab?'#':'/api/run/'+id+'.json'} download={browserLab?`BMS-run-${id}.json`:true} onClick={e=>{if(browserLab){e.preventDefault();downloadBlob('json')}}}>JSON</a>
@@ -723,7 +801,7 @@ function Archive({s,browserLab}:{s:Lab,browserLab:BrowserLab|null}){
  <div className="inside">
  <p>{date(run.started,lang)} · {t.framesCount(run.samples.length)} · {t.invalidCount(run.samples.length-valid.length)} · {run.initial!=null?t.startChargePct(run.initial):t.initialChargeUnknown}</p>
  <div className="triple result"><div><label>{t.peakCellTemp}</label><strong>{peak('tc')} <small>°C</small></strong></div><div><label>{t.peakCurrent}</label><strong>{peak('i',1000)} <small>mA</small></strong></div><div><label>{t.energyUsed}</label><strong>{fmt(valid.at(-1)?.wh,5)} <small>Wh</small></strong></div></div>
- <p>{run.source==='synthetic'?t.runSynthNote:t.runHwNote} {t.refreshInclude}</p>
+ <p>{run.source==='synthetic'?t.runSynthNote:run.source==='qemu'?t.runQemuNote:t.runHwNote} {t.refreshInclude}</p>
  </div></div>
  <Chart rows={run.samples.slice(-125)} kind="tc" label={t.finalTempWindow}/>
  <section className="category-card static-card panel events"><div className="panelhead"><h2 className="cat-title">{t.recordedEvents}</h2></div><div>{run.events.map((e:any,i:number)=><div key={i}><b className="mono">{clock(e.sec)}</b>{translateBackendText(e.message,lang)}</div>)}</div></section></>}</div></div>
@@ -872,6 +950,7 @@ function App(){
  useEffect(()=>{if(tab!==2)showInsights(false)},[tab])
  const language='en' as const
  const [part,choose]=useState('esp'),[{net,row},selectPin]=useState({net:'',row:-1}),[dialog,show]=useState(''),[initial,setInitial]=useState(80)
+ const [hwTarget,setHwTarget]=useState<'virtual'|'usb'>(()=>localStorage.getItem('bms-hw-target')==='usb'||!(typeof window!=='undefined'&&(window as any).bmsBoard)?'usb':'virtual')
  const [message,say]=useState(''),[lost,offline]=useState(false),[busy,wait]=useState(false)
  const soundRef=useRef<BenchSound|null>(null)
  if(!soundRef.current)soundRef.current=new BenchSound()
@@ -967,7 +1046,7 @@ function App(){
    const sync=()=>sound.update({
      motorA:l.motor_a,
      motorB:l.motor_b,
-     load:s.load,
+     load:s.load??50,
      fault:l.state==='FAULT',
      alarmConnected,
      paused:s.paused,
@@ -1018,9 +1097,26 @@ function App(){
    const p=PARTS.find(x=>x.id===part&&tab===1&&x.pins.some(pin=>pin[0]===n))||PARTS.find(x=>x.pins.some(pin=>pin[0]===n))
    if(p)openPart(p.id,n)
  }
+ useEffect(()=>{
+   if(s?.source==='qemu')setHwTarget('virtual')
+   else if(s?.source==='hardware')setHwTarget('usb')
+ },[s?.source])
+ const switchHwTarget=async(next:'virtual'|'usb')=>{
+   if(next===hwTarget&&((next==='virtual'&&s?.source==='qemu')||(next==='usb'&&s?.source==='hardware')))return
+   setHwTarget(next)
+   localStorage.setItem('bms-hw-target',next)
+   const boardTool=(window as any).bmsBoard
+   if(next==='usb'&&boardTool?.run){
+     await boardTool.run('qemu:stop').catch(()=>{})
+   }
+   await act('source',next==='virtual'?'qemu':'hardware')
+   if(boardTool?.run){
+     void boardTool.run('target:set','','',{target:next}).catch(()=>{})
+   }
+ }
  const virtual=!!s&&sim(s),current=s?raw(s):null
  const notices=s&&<>
-   {(s.stale||!s.current?.valid||s.note)&&<div className="notice amber linknote" role="status"><AlertTriangle/>{translateBackendText(s.note,language)||(!s.stale?t.staleInvalidHidden(translateBackendText(s.current?.reason||'',language)):virtual?t.staleSimUsb:t.staleHardware)}</div>}
+   {(s.stale||!s.current?.valid||s.note)&&<div className="notice amber linknote" role="status"><AlertTriangle/>{translateBackendText(s.note,language)||(!s.stale?t.staleInvalidHidden(translateBackendText(s.current?.reason||'',language)):virtual?t.staleSimUsb:isQemu(s)?'Virtual ESP32 waiting for telemetry. No simulated fallback is shown.':t.staleHardware)}</div>}
    {s.wires.length>0&&<div className="notice amber linknote"><Unplug/>{t.openWires}{s.wires.map(n=><button className="text" key={n} onClick={()=>openNet(n)}>{wireNames[n]}</button>)}<button className="text end" onClick={()=>act('restore')}>{t.restoreAll}</button></div>}
  </>
  const supportsHardware=backend==='python'
@@ -1030,21 +1126,25 @@ function App(){
    <button aria-pressed={pendingVirtual} onClick={()=>{if(!virtual)show('synthetic')}}><Monitor/>{t.simulation}</button>
    <button aria-pressed={!pendingVirtual} onClick={()=>{if(virtual)show(supportsHardware?'hardware':'download')}}><Usb/>{t.hardware}</button>
  </Choices>
+ const hwTargetPicker=<Choices label={t.hardwareTarget} kind="hw-target-switch">
+   <button aria-pressed={hwTarget==='virtual'} onClick={()=>void switchHwTarget('virtual')}><Cpu/>{t.virtualEsp32}</button>
+   <button aria-pressed={hwTarget==='usb'} onClick={()=>void switchHwTarget('usb')}><Usb/>{t.usbEsp32}</button>
+ </Choices>
 
  return <StudioShell tab={tab} go={go} description={sh.appTitle}
-   session={s?(supportsHardware?sh.localSession(s.id,virtual):sh.onlineSession(s.id)):sh.brand}>
+   session={s?(supportsHardware?sh.localSession(s.id,s.source):sh.onlineSession(s.id)):sh.brand}>
  {!s||lost?<div className="category-grid lab-grid"><section className="category-card static-card panel offline"><Plug/><h2>{lost?t.offlineTitle:t.startingTitle}</h2>
  {lost&&<p>{t.offlineBody}</p>}</section></div>:<>
  {message&&<div className="toast" role="alert">{message}</div>}
  <div className="category-grid lab-grid">
  {(tab<2||tab>=5)&&<LabTabs go={go} tab={tab}/>}
   {tab<3&&<Stats s={s}/>}
-  {tab===5&&<Workshop go={go}/>}
+  {tab===5&&<Workshop go={go} s={s} act={act}/>}
   {tab===6&&<Firmware s={s} go={go} act={act} download={()=>show('download')}/>}
-  {tab===7&&<Guide go={go}/>}
+  {tab===7&&<Guide go={go} s={s}/>}
  {tab===2&&notices}
  {tab<2&&<><div className={tab===1?"workgrid pin-grid":"workgrid bench-grid"}><Circuit s={s} act={act} select={id=>openPart(id)} selected={tab===1?part:''} net={tab===1?net:''} inspect={openNet}/>
- <div className="side-panel">{tab===1?<Pins s={s} id={part} setPart={id=>openPart(id,'',false)} net={net} row={row} onSelect={trace} act={act}/>:<div className="control-col">{source}{!supportsHardware||virtual?<Control s={s} act={act} reset={()=>{setInitial(s.initial);show('new')}} soundOn={soundOn} onToggleSound={toggleSound}/>:<><button className="full" onClick={()=>go(6)}><Code2/>Set up or flash ESP32<ChevronRight/></button><Hardware s={s} act={act}/></>}</div>}{notices}</div></div>
+ <div className="side-panel">{tab===1?<Pins s={s} id={part} setPart={id=>openPart(id,'',false)} net={net} row={row} onSelect={trace} act={act}/>:<div className="control-col">{source}{!supportsHardware||virtual?<Control s={s} act={act} reset={()=>{setInitial(s.initial??80);show('new')}} soundOn={soundOn} onToggleSound={toggleSound}/>:<>{hwTargetPicker}{hwTarget==='virtual'?<VirtualHardware s={s} act={act} go={go} reset={()=>{setInitial(s.initial??80);show('new')}} soundOn={soundOn} onToggleSound={toggleSound}/>:<><button className="full" onClick={()=>go(6)}><Code2/>Set up or flash ESP32<ChevronRight/></button><Hardware s={s} act={act}/></>}</>}</div>}{notices}</div></div>
  {tab===0&&<div className="workgrid lower"><Chart rows={s.history} offline={s.stale}/>
  <div className="stack"><section className="category-card static-card panel advisory"><div className="between"><h2 className="cat-title"><BrainCircuit/>{t.thermalAdvisory}</h2><button className="text" onClick={openAI}>{aiText[language].title} <ChevronRight/></button></div>
  <strong>{previewOn(s)?risk(s.current,language):t.hwAiOff}</strong><p>{previewOn(s)?(current?.ai?t.aiVotesShort(current.ai.votes,s.report.origin==='research'):t.aiWaitSamples):t.aiExcluded}</p></section>
@@ -1068,7 +1168,12 @@ function App(){
  <label>{t.dialogInitialCharge}<input type="number" min="1" max="100" value={initial||''} onChange={e=>setInitial(asNum(e.target.value,0,100))}/></label>
  <button className="primary full" disabled={!initial||busy} onClick={async()=>{if(await act('reset',initial))show('')}}>{t.dialogNewBtn}</button></>:supportsHardware&&(dialog==='hardware'||dialog==='synthetic')?<>
  <h2 id="dialog-title">{t.dialogSwitchTitle(virtual)}</h2><p>{virtual?t.dialogSwitchToHw:t.dialogSwitchToSim}</p>
- <button className="primary full" disabled={busy} onClick={async()=>{if(await act('source',dialog)){show('');go(0);trace('')}}}>{t.dialogSwitchBtn(virtual)}</button></>:null}
+ <button className="primary full" disabled={busy} onClick={async()=>{
+   const boardTool=(window as any).bmsBoard
+   if(dialog==='synthetic'&&boardTool?.run) await boardTool.run('qemu:stop').catch(()=>{})
+   const nextSource=dialog==='hardware'?(hwTarget==='virtual'&&boardTool?'qemu':'hardware'):'synthetic'
+   if(await act('source',nextSource)){show('');go(0);trace('')}
+ }}>{t.dialogSwitchBtn(virtual)}</button></>:null}
  </dialog>
  </>}
  </StudioShell>

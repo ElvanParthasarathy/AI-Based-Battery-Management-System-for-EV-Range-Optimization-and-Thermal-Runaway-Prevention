@@ -41,13 +41,38 @@
 .bms .parts-shelf button,.bms .parts-shelf button>svg {font-size:.83rem}
 .bms .assembly-guide details+details {border-top:1px solid var(--line);padding-top:14px}
 .bms .assembly-guide summary span,.bms .studio-step>b {display:grid;place-items:center;background:var(--soft);width:34px;height:34px;flex:0 0 34px;border-radius:50%;font-weight:600}
+.bms .assembly-guide summary span.done-badge {background:color-mix(in srgb,#159972 18%,transparent);color:#067052}
+html[data-theme=dark] .bms .assembly-guide summary span.done-badge {color:#60dbaf}
 .bms .assembly-guide details>summary {justify-content:flex-start}
+.bms .guide-mode-switch {width:min(100%,390px)}
+.bms .target-banner {display:flex;align-items:center;gap:10px;padding:12px 16px;border-radius:16px;background:var(--alt);font-size:.92rem}
+.bms .target-banner strong {overflow-wrap:anywhere}
 .bms .studio-step {display:flex;align-items:flex-start;gap:14px}
 .bms .studio-step p {margin-top:3px!important}
 .bms .studio-step:not(:first-of-type) {border-top:1px solid var(--line);padding-top:18px}
-.bms .editor textarea,.bms .lab-log {display:block;width:100%;margin:0;border-radius:18px;font:13px/1.65 Consolas,monospace;tab-size:2;padding:18px;color:var(--ink);background:var(--board);border:1px solid var(--line);text-align:left}
-.bms .editor textarea {min-height:290px;height:56vh;resize:vertical;outline-offset:2px}
-.bms .lab-log {max-height:260px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+.bms .code-editor {display:grid;grid-template-columns:44px minmax(0,1fr);height:56vh;min-height:290px;border-radius:18px;border:1px solid var(--line);background:var(--board);overflow:hidden}
+.bms .code-gutter {overflow:hidden;padding:18px 8px 18px 4px;font:13px/21px Consolas,monospace;text-align:right;color:var(--muted);user-select:none;border-right:1px solid var(--line);background:color-mix(in srgb,var(--alt) 60%,transparent)}
+.bms .code-gutter span {display:block;height:21px}
+.bms .code-gutter span.active {color:var(--ink);font-weight:700}
+.bms .code-stage {position:relative;min-width:0;height:100%;overflow:hidden}
+.bms .code-highlight,.bms .code-stage textarea {position:absolute;inset:0;width:100%;height:100%;margin:0;padding:18px;border:0;border-radius:0;font:13px/21px Consolas,monospace;tab-size:2;white-space:pre;overflow:auto;box-sizing:border-box;text-align:left}
+.bms .code-highlight {pointer-events:none;color:var(--ink);background:transparent;scrollbar-width:none}
+.bms .code-highlight::-webkit-scrollbar {display:none}
+.bms .code-stage textarea {background:transparent;color:transparent;caret-color:var(--ink);resize:none;outline:none}
+.bms .code-stage textarea::selection {background:color-mix(in srgb,#2585c4 28%,transparent)}
+.bms .tok-comment {color:#6b7280}
+.bms .tok-string {color:#0c7d5a}
+.bms .tok-pre {color:#9d4edd}
+.bms .tok-num {color:#c26d15}
+.bms .tok-kw {color:#1f6feb;font-weight:600}
+html[data-theme=dark] .bms .tok-comment {color:#8b949e}
+html[data-theme=dark] .bms .tok-string {color:#5eead4}
+html[data-theme=dark] .bms .tok-pre {color:#c084fc}
+html[data-theme=dark] .bms .tok-num {color:#fbbf24}
+html[data-theme=dark] .bms .tok-kw {color:#79c0ff}
+.bms .lab-log {display:block;width:100%;margin:0;border-radius:18px;font:13px/1.65 Consolas,monospace;tab-size:2;padding:18px;color:var(--ink);background:var(--board);border:1px solid var(--line);text-align:left;max-height:260px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+.bms .serial-tabs {width:min(100%,240px)}
+.bms .archive-filter {width:100%}
 .bms .workshop progress {width:100%;accent-color:var(--ink)}
 .bms .workshop .port {flex:1}
 .bms .workshop .pin-bank button {font-size:.85rem;padding-inline:12px}
@@ -58,7 +83,9 @@
  .bms .lab-links button svg {display:none}
  .bms .lab-actions.compact {gap:6px}
  .bms .lab-actions.compact button {padding-inline:10px;font-size:.79rem}
- .bms .editor textarea {height:36vh;min-height:230px;padding:12px}
+ .bms .code-editor {height:36vh;min-height:230px;grid-template-columns:36px minmax(0,1fr)}
+ .bms .code-gutter {padding:12px 6px 12px 2px}
+ .bms .code-highlight,.bms .code-stage textarea {padding:12px}
  .bms .workshop .lab-values b {font-size:.9rem}
  .bms .board-scroll {border-radius:14px}
  .bms .workshop .build-board .panelhead {min-height:30px}
@@ -66,8 +93,10 @@
  .bms .workshop .lab-values>span {padding:9px}
  .bms .workshop .lab-actions>button {flex:auto}
  .bms .workshop>.stack {display:contents}
- .bms .build-board,.bms .studio-tools .editor {order:-3}
- .bms .workshop :is(.build-step,.rig,.checks,.setup,.build-log) {order:-2}
- .bms .workshop .terminals {order:-1}
+ .bms .build-board,.bms .studio-tools .device-select {order:-4}
+ .bms .studio-tools .connection-card {order:-3}
+ .bms .studio-tools .editor {order:-2}
+ .bms .workshop :is(.build-step,.rig,.checks,.setup,.build-log) {order:-1}
+ .bms .workshop .terminals {order:0}
 }
 @media(prefers-reduced-motion:reduce){.bms .spinning .wheel {animation:none}}

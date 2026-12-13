@@ -45,14 +45,18 @@ shutil.copytree(py/'Lib',runtime/'Lib',ignore=shutil.ignore_patterns(
     '*.pyc','*.pyo','*.pth','sitecustomize.py','usercustomize.py','venv','lib2to3','distutils'))
 base=resources/'backend'
 (base/'src').mkdir(parents=True)
-for name in ['server.py','hardware.py','advisory.py','lab.py','simulator.py','project_check.py','src/forestData.json']:
+(base/'firmware'/'BMS_Monitor').mkdir(parents=True)
+(base/'firmware'/'virtual').mkdir(parents=True)
+for name in ['server.py','hardware.py','advisory.py','lab.py','simulator.py','project_check.py',
+             'qemu_runner.py','qemu_bridge.py','src/forestData.json',
+             'firmware/BMS_Monitor/BMS_Monitor.ino','firmware/virtual/bms_qemu_hal.h']:
     shutil.copy2(root/name,base/name)
 shutil.copytree(root/'dist',base/'dist')
 for name in ['THIRD-PARTY-NOTICES.txt','src/studio/LICENSE','src/studio/NOTICE',
              'src/studio/fonts/OFL.txt','src/studio/material-symbols-license.txt']:
     shutil.copy2(root/name,base/Path(name).name)
 (resources/'app').mkdir()
-for name in ('main.cjs','preload.cjs','BoardTools.cjs','UpdateManager.cjs','splash.html','package.json'):
+for name in ('main.cjs','preload.cjs','BoardTools.cjs','QemuManager.cjs','UpdateManager.cjs','splash.html','package.json'):
     shutil.copy2(root/'desktop'/name,resources/'app'/name)
 if args.dev_workspace:
     pkg=json.loads((resources/'app'/'package.json').read_text(encoding='utf-8'))
@@ -65,7 +69,7 @@ if args.dev_workspace:
         'node':node_bin
     },indent=2),encoding='utf-8')
 subprocess.run([runtime/'python.exe','-E','-s','-B','-c',
-    'import server, ctypes, hardware; lab=server.Lab(":memory:");assert server.project_check(lab.forest)["passed"];lab.close()'],
+    'import server, ctypes, hardware, qemu_runner, qemu_bridge; lab=server.Lab(":memory:");assert server.project_check(lab.forest)["passed"];lab.close()'],
     cwd=base,check=True,timeout=35)
 print('Bundled Python and project checks passed.')
 if args.smoke_test:

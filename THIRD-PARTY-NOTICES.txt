@@ -108,3 +108,28 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+
+---
+
+On-demand downloaded tools (verified by SHA-256, not bundled inside BMS-Lab-Setup-x64.exe):
+
+1. Espressif QEMU Xtensa 9.2.2 (esp-develop-9.2.2-20261109)
+   License: GNU General Public License v2.0 (GPL-2.0) and component licenses
+   Upstream binary archive:
+   https://github.com/espressif/qemu/releases/download/esp-develop-9.2.2-20261109/qemu-xtensa-softmmu-esp_develop_9.2.2_20261109-x86_64-w64-mingw32.tar.xz
+   Corresponding source repository:
+   https://github.com/espressif/qemu/tree/esp-develop-9.2.2-20261109
+
+2. Espressif esptool v5.7.0 (esptool-v5.7.0-windows-amd64)
+   License: GNU General Public License v2.0 or later (GPL-2.0-or-later)
+   Upstream binary archive:
+   https://github.com/espressif/esptool/releases/download/v5.7.0/esptool-v5.7.0-windows-amd64.zip
+   Corresponding source repository:
+   https://github.com/espressif/esptool/tree/v5.7.0
+
+3. Arduino CLI v1.5.1 (arduino-cli_1.5.1_Windows_64bit)
+   License: GNU General Public License v3.0 (GPL-3.0)
+   Upstream binary archive:
+   https://github.com/arduino/arduino-cli/releases/download/v1.5.1/arduino-cli_1.5.1_Windows_64bit.zip
+   Corresponding source repository:
+   https://github.com/arduino/arduino-cli/tree/v1.5.1

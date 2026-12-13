@@ -165,6 +165,20 @@ python desktop/package.py ..\electron-clean --out release\dev-build --iscc "<pat
 - In **Analysis → Thermal AI**, generate and export 100 fictional runs, train a practice model and compare confusion counts with the slope rule. Practice models never replace the model used for monitoring.
 - [Guide](https://finalyearproject-alpha-three.vercel.app/guide) walks through the process. Keep physical cells disconnected. No device validation is claimed.
 
+## Three Operating Modes
+
+| Mode | Where It Runs | Firmware & Telemetry | Purpose |
+| :--- | :--- | :--- | :--- |
+| **Simulation** | Browser, Vercel, Mobile, Windows App | Lightweight 1S physics + WASM virtual checks | Fast classroom exploration, ECO comparison, fault injection |
+| **Virtual ESP32 (QEMU)** | Windows Desktop App | Real `esp32:esp32:esp32` binaries compiled by Arduino CLI, flashed to 4 MB virtual SPI flash via `esptool 5.7.0`, executed in Espressif QEMU 9.2.2 | Compile, flash, verify byte-for-byte, boot, and monitor real Xtensa firmware with either **Virtual circuit** (UART1 sensor bridge synced with Build/Pins) or **Production bare** (unmodified `BMS_Monitor.ino`) |
+| **USB ESP32** | Windows Desktop App & Local Python Server | Real classic 30-pin CP2102 ESP32 over USB (`115200` baud) | Read-only monitoring (`BENCH_OUTPUTS 0`), chip verification, explicit upload confirmation, independent SQLite runs |
+
+### Virtual ESP32 (QEMU) Provisioning & Limitations
+- Inside **Studio** or **Bench → Hardware → Virtual ESP32**, the Windows app automatically downloads and SHA-256 verifies Espressif QEMU `esp-develop-9.2.2-20261109` (GPLv2) and `esptool 5.7.0` (GPLv2+) into your private `%APPDATA%\ESP32 BMS Lab\qemu-runtime` folder without bundling GPLv2 archives in the installer or requiring manual terminal steps.
+- Virtual flash updates write to `flash.candidate.bin` first, verify every region (`0x1000`, `0x8000`, `0xE000`, `0x10000`) byte-for-byte, and promote atomically to `flash.bin` across restarts.
+- **Honest emulation boundary:** Stock Espressif QEMU emulates the Xtensa CPU, flash, timers, and UARTs, not physical INA219, DS18B20, SSD1306, or TB6612FNG silicon. Running the **Production bare** profile genuinely reports `INA219 unavailable`; running the **Virtual circuit** profile uses an isolated UART1 peripheral bridge (`bms_qemu_hal.h`) so your compiled ESP32 firmware responds to Build/Pins wiring and simulated sensors without claiming real electrical validation.
+- **Physical hardware status:** No physical ESP32 hardware was attached during automated emulator testing; real physical USB flashing and live bench sensor readings remain pending until an actual board is connected.
+
 ## Hardware Plug-and-Play Quick Start
 
 1. Open the installed Windows app. Run the virtual checks, then open **Studio → Prepare and compile**. The first build downloads the pinned Arduino CLI and ESP32 core, OneWire, DallasTemperature, Adafruit BusIO, GFX and SSD1306 into the app's private tools directory. Allow several GB of disk space. Connect only the bare classic board via USB. If a CP2102 port does not appear, check the data cable and Silicon Labs driver. Confirm the selected port before replacing any firmware. Only build code you trust. Keep the USB cable connected until Studio reports upload verification.
@@ -193,14 +207,17 @@ ESP32-BMS-Lab/
 ├── advisory.py                          # 100-tree Random Forest thermal advisory trainer/runner
 ├── hardware.py                          # USB COM classifier & strict 115200-baud JSON parser
 ├── project_check.py                     # Automated deterministic simulation check
+├── qemu_runner.py / qemu_bridge.py      # Reusable QEMU 9.2.2 flash/boot runner & UART1 sensor bridge
+├── qemu_check.py / Test-ESP32.bat       # Standalone bare-board QEMU flash & telemetry test
 ├── circuit.js / connections.js          # Interactive 30-pin SVG schematic & wire definitions
 ├── firmware/BMS_Monitor/BMS_Monitor.ino # Classic 30-pin ESP32 read-only USB monitor sketch
-├── desktop/                             # Electron shell, preload, Inno Setup, updater & Dev runner
-├── src/                                 # React + TypeScript UI, Studio shell, BenchSound & browser sim
+├── firmware/virtual/bms_qemu_hal.h      # Emulator-only UART1 virtual peripheral adapter
+├── desktop/                             # Electron shell, QemuManager, BoardTools, Inno Setup & updater
+├── src/                                 # React + TypeScript UI, Studio IDE, BenchSound & browser sim
 ├── docs/                                # Circuit diagram & Workbench / Pins / AI / Mobile screenshots
 ├── archive/tamil-support/               # Archived bilingual Tamil assets (discontinued from active UI)
 ├── dist/                                # Prebuilt production frontend bundle
-└── tests/                               # Python backend/physics/advisory + Node updater tests
+└── tests/                               # Python backend/QEMU + Node updater/Studio/QemuManager tests
 ```
 
 ---
@@ -208,14 +225,21 @@ ESP32-BMS-Lab/
 ## Testing & Verification
 
 ```bash
-# Run Python backend, simulator, serial parser, lifecycle & advisory tests (27 tests)
-python -m unittest discover -s tests -v
+# Run Python backend, simulator, serial parser, lifecycle, advisory & QEMU bridge tests (32 tests)
+python -B -m unittest discover -s tests -v
 
-# Test the virtual sketch, wiring, practice model, desktop storage, upload checks and updates
-node --test tests/updater.test.cjs tests/studio.test.mjs
+# Test the virtual sketch, wiring, practice model, desktop storage, upload checks, QemuManager & updates (19 tests)
+node --test tests/updater.test.cjs tests/studio.test.mjs tests/qemu_manager.test.mjs
+
+# Strict TypeScript check & production frontend bundle
+npx tsc --noEmit
+npm run build
 
 # Check the source hash against the virtual build
 node firmware/verify.cjs
+
+# Standalone bare-board QEMU flash, verification & 6-frame telemetry check
+Test-ESP32.bat --quiet
 
 # After changing the supplied .ino, rebuild its virtual copy with clang++ and wasm-ld
 python firmware/virtual/build.py
@@ -232,4 +256,4 @@ npm run build
 
 ## License & Third-Party Notices
 
-Bundled frontend notices (`react`, `react-dom`, `scheduler`, `lucide-react`) are listed in [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt). Studio shell assets and Elvan Sans fonts follow [`LICENSE`](src/studio/LICENSE), [`NOTICE`](src/studio/NOTICE), and [`OFL.txt`](src/studio/fonts/OFL.txt).
+Bundled frontend notices (`react`, `react-dom`, `scheduler`, `lucide-react`) and on-demand downloaded tool notices (Espressif QEMU 9.2.2 GPLv2, esptool 5.7.0 GPLv2+, Arduino CLI 1.5.1 GPLv3 with exact upstream source links) are listed in [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt). Studio shell assets and Elvan Sans fonts follow [`LICENSE`](src/studio/LICENSE), [`NOTICE`](src/studio/NOTICE), and [`OFL.txt`](src/studio/fonts/OFL.txt).

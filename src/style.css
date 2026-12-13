@@ -194,6 +194,7 @@ html[data-theme=dark] .bms {
   transform:none!important;transition:color .15s ease,opacity .15s ease
 }
 .bms .preference-pill {width:100%}
+.bms .preference-pill:has(> button:nth-of-type(4)[aria-pressed="true"]) {--selected-offset:300%}
 .bms .preference-pill>button {display:flex;padding-inline:10px;font-size:.89rem;background:transparent}
 .bms .preference-pill>button:disabled {opacity:.66}
 .bms .preference-pill>button[aria-pressed=true]:disabled {opacity:1}
@@ -324,6 +325,7 @@ html:has(.circuit-dialog[open]) {overflow:hidden}
   /* Reserve the closed controls' height so opening tests only grows downward. */
   .bms .control {--panel-height:var(--deck);min-height:var(--panel-height)}
   .bms .source-switch+.control {--panel-height:calc(var(--deck) - var(--target) - 6px - var(--section))}
+  .bms .hw-target-switch+.control {--panel-height:auto;min-height:0}
   .bms .drive-controls {
     display:flex;flex-direction:column;gap:var(--section);justify-content:space-between;
     min-height:calc(var(--panel-height) - 2 * var(--inset) - 2 * var(--section) - var(--target) - 1px)

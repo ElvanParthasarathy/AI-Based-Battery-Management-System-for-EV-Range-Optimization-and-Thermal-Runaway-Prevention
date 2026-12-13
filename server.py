@@ -60,7 +60,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({},code=403)
         try:
             n=int(self.headers.get('Content-Length',0))
-            if not 1<=n<=1024:raise ValueError('Invalid request size.')
+            if not 1<=n<=4096:raise ValueError('Invalid request size.')
             d=json.loads(self.rfile.read(n))
             if not isinstance(d,dict) or not isinstance(d.get('cmd'),str): raise ValueError('Invalid action.')
             return self.reply(self.server.lab.action(d['cmd'],d.get('value'),d.get('id')))

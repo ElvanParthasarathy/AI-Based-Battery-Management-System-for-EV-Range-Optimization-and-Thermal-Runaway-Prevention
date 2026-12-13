@@ -28,7 +28,7 @@ const backend = workspaceDir && fs.existsSync(join(workspaceDir, 'server.py'))
   ? workspaceDir
   : (app.isPackaged ? join(resources, 'backend') : resources)
 const python = app.isPackaged ? join(resources, 'python', 'python.exe') : 'python'
-let child, devServer, view, updates, quitting = false, boardBusy=()=>false
+let child, devServer, view, updates, quitting = false, board = { isBusy: () => false, isQemuRunning: () => false, cleanup: async () => {} }
 const appName = isDev ? 'ESP32 BMS Lab Dev' : 'ESP32 BMS Lab'
 app.setName(appName)
 if (process.platform === 'win32') {
@@ -197,11 +197,30 @@ async function start() {
   const ses = session.defaultSession
   ses.setPermissionCheckHandler(() => false)
   ses.setPermissionRequestHandler((_win, _permission, respond) => respond(false))
-  boardBusy=await require('./BoardTools.cjs').bindBoardTools({app,ipcMain,view,dialog,home,uiUrl,token,folder,smoke})
+  board = await require('./BoardTools.cjs').bindBoardTools({
+    app,
+    ipcMain,
+    view,
+    dialog,
+    home,
+    uiUrl,
+    token,
+    folder,
+    smoke,
+    isDev,
+    resourcesDir: resources,
+    devWorkspace: workspaceDir || (isDev ? join(__dirname, '..') : '')
+  })
   ses.webRequest.onBeforeSendHeaders((details, done) => {
-    if (boardBusy() && local(details.url) && new URL(details.url).pathname==='/api/action' && details.method==='POST') {
-      const body=details.uploadData?.[0]?.bytes?.toString()
-      try { if(!body||JSON.parse(body).cmd==='connect')return done({cancel:true}) } catch {return done({cancel:true})}
+    if (local(details.url) && new URL(details.url).pathname === '/api/action' && details.method === 'POST') {
+      const body = details.uploadData?.[0]?.bytes?.toString()
+      try {
+        const parsed = body ? JSON.parse(body) : null
+        if (board.isBusy() && (!parsed || parsed.cmd === 'connect')) return done({ cancel: true })
+        if (board.isQemuRunning() && parsed?.cmd === 'connect') return done({ cancel: true })
+      } catch {
+        if (board.isBusy()) return done({ cancel: true })
+      }
     }
     if (local(details.url)) details.requestHeaders['X-Lab-Session'] = token
     done({ requestHeaders: details.requestHeaders })
@@ -211,7 +230,7 @@ async function start() {
   })
 
   if (app.isPackaged && !isDev) {
-    updates = require('./UpdateManager.cjs').createUpdater({ app, view, dialog, ipcMain, home })
+    updates = require('./UpdateManager.cjs').createUpdater({ app, view, dialog, ipcMain, home, canUpdate: () => !board.isBusy() })
     if (!smoke) updates.start()
   } else {
     ipcMain.handle('bms:update-status', () => ({ installed: app.getVersion(), status: 'idle' }))
@@ -258,13 +277,15 @@ else {
   app.on('second-instance', () => { if (view) { if (view.isMinimized()) view.restore(); view.show(); view.focus() } })
   app.on('window-all-closed', () => app.quit())
   app.on('before-quit', event => {
-    if (boardBusy()){event.preventDefault();return}
+    if (board.isBusy()){event.preventDefault();return}
     const hasChild = child && child.exitCode === null
     const hasDev = devServer && devServer.exitCode === null
-    if (quitting || (!hasChild && !hasDev)) return
+    const hasQemu = board.isQemuRunning()
+    if (quitting || (!hasChild && !hasDev && !hasQemu)) return
     event.preventDefault()
     quitting = true
     const waiters = []
+    if (hasQemu) waiters.push(board.cleanup())
     if (hasChild) {
       waiters.push(once(child, 'exit'))
       child.stdin.end()
@@ -276,6 +297,7 @@ else {
       setTimeout(() => devServer.kill(), 3000).unref()
     }
     Promise.allSettled(waiters).then(async () => {
+      if (board.isBusy()) return
       try { await updates?.applyOnExit() }
       catch { dialog.showErrorBox(appName, 'Update failed verification or could not start. Your installation is unchanged.') }
       app.quit()

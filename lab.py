@@ -1,18 +1,36 @@
-"""Own one simulated or physical source at a time. Persist each run independently."""
-import csv,io,json,sqlite3,time,threading
-from datetime import datetime,timezone
-from simulator import Simulator,NETS
+"""Own one simulated, virtual QEMU, or physical source at a time. Persist each run independently."""
+import csv
+import io
+import json
+import sqlite3
+import threading
+import time
+from datetime import datetime, timezone
+
 from advisory import Forest
 import hardware
+from qemu_bridge import QemuSerialStream, QemuVirtualBridge
+from simulator import NETS, Simulator, condition
 
-def now(): return datetime.now(timezone.utc).isoformat(timespec='seconds')
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec='seconds')
+
+
 def clean_cell(x):
-    return "'"+x if isinstance(x,str) and x.lstrip().startswith(('=','+','-','@')) else x
+    return "'" + x if isinstance(x, str) and x.lstrip().startswith(('=', '+', '-', '@')) else x
+
+
+BOOT_PREFIXES = (
+    b'ets ', b'rst:', b'configsip:', b'clk_drv:', b'mode:', b'load:', b'entry ',
+    b'Waiting', b'SPI_FAST_FLASH_BOOT', b'Build:', b'clk_div:', b'spi_flash:',
+)
+
 
 class Lab:
-    def __init__(self,path,research=None):
-        self.lock=threading.RLock()
-        self.db=sqlite3.connect(path,check_same_thread=False)
+    def __init__(self, path, research=None):
+        self.lock = threading.RLock()
+        self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.executescript('''
           PRAGMA journal_mode=WAL;
           CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY, started TEXT, source TEXT, initial REAL, n INTEGER DEFAULT 0);
@@ -20,235 +38,426 @@ class Lab:
           CREATE TABLE IF NOT EXISTS events(run INTEGER, sec INTEGER, message TEXT);
           CREATE INDEX IF NOT EXISTS by_run ON events(run);
         ''')
-        self.forest=Forest()
-        self.research=research or self.forest
-        self.device=None
-        self.port=''
-        self.speed=1
+        self.forest = Forest()
+        self.research = research or self.forest
+        self.device = None
+        self.port = ''
+        self.qemu_bridge = None
+        self.qemu_profile = ''
+        self.serial_log = []
+        self.speed = 1
         self.new_run(True)
-    def new_run(self,sim,initial=80):
-        self.sim=Simulator(initial) if sim else None
-        self.source='synthetic' if sim else 'hardware'
-        self.paused=False
-        self.preview=False
-        self.preview_start=0
-        self.buf=b''
-        self.total=0
-        self.bad=0
-        self.seen=0.
-        self.note=''
-        self.history=[]
-        self.events=[]
-        self.totals={m:dict(seconds=0,wh=0.) for m in ('NORMAL','ECO','LIMITED')}
-        self.next=time.monotonic()+1/self.speed
-        self.id=self.db.execute('INSERT INTO runs(started,source,initial) VALUES (?,?,?)',
-                                (now(),self.source,initial if sim else None)).lastrowid
-        if sim: self.sync()
-        else: self.event(0,'Hardware mode. Waiting for verified serial frames.')
+
+    def new_run(self, mode=True, initial=80):
+        if mode is True:
+            source = 'synthetic'
+        elif mode is False:
+            source = 'hardware'
+        elif mode in ('synthetic', 'hardware', 'qemu'):
+            source = mode
+        else:
+            raise ValueError('Unknown source.')
+        self.sim = Simulator(initial) if source == 'synthetic' else None
+        self.source = source
+        self.paused = False
+        self.preview = False
+        self.preview_start = 0
+        self.buf = b''
+        self.total = 0
+        self.bad = 0
+        self.seen = 0.0
+        self.note = ''
+        self.history = []
+        self.events = []
+        self.serial_log = []
+        self.totals = {m: dict(seconds=0, wh=0.0) for m in ('NORMAL', 'ECO', 'LIMITED')}
+        self.next = time.monotonic() + 1 / self.speed
+        run_initial = initial if (source == 'synthetic' or (source == 'qemu' and self.qemu_bridge)) else None
+        self.id = self.db.execute(
+            'INSERT INTO runs(started,source,initial) VALUES (?,?,?)',
+            (now(), self.source, run_initial),
+        ).lastrowid
+        if self.sim:
+            self.sync()
+        elif self.source == 'qemu':
+            self.event(0, 'Virtual ESP32 ready. Waiting for emulated serial frames.')
+        else:
+            self.event(0, 'Hardware mode. Waiting for verified serial frames.')
         self.db.commit()
 
-    def event(self,sec,msg):
-        self.events.append({'sec':sec,'message':msg})
-        self.events=self.events[-100:]
-        self.db.execute('INSERT INTO events VALUES (?,?,?)',(self.id,sec,msg))
+    def event(self, sec, msg):
+        self.events.append({'sec': sec, 'message': msg})
+        self.events = self.events[-100:]
+        self.db.execute('INSERT INTO events VALUES (?,?,?)', (self.id, sec, msg))
 
     def sync(self):
-        s=self.sim
-        for sec,msg in s.events: self.event(sec,msg)
+        s = self.sim
+        for sec, msg in s.events:
+            self.event(sec, msg)
         s.events.clear()
-        if 'usb' in s.open: return
-        if not self.history or self.history[-1]['seq']!=s.latest['seq']:
+        if 'usb' in s.open:
+            return
+        if not self.history or self.history[-1]['seq'] != s.latest['seq']:
             self.record(dict(s.latest))
 
-    def record(self,row):
-        last=self.history[-1] if self.history else None
+    def record(self, row):
+        last = self.history[-1] if self.history else None
         # Serial observations never feed the controller. Start a fresh pair
         # after opt-in, reconnect, a rejected frame or a stale interval.
-        row['ai']=None
-        if self.sim:
-            row['ai']=self.forest.advise(last,row)
-        elif self.preview and self.total>self.preview_start and time.monotonic()-self.seen<3:
-            row['ai']=self.research.advise(last,row)
+        row['ai'] = None
+        if self.sim or (self.source == 'qemu' and self.qemu_bridge):
+            row['ai'] = self.forest.advise(last, row)
+        elif self.preview and self.total > self.preview_start and time.monotonic() - self.seen < 3:
+            row['ai'] = self.research.advise(last, row)
         # A control action is logged in the same second. It is not a new
         # temperature interval and should not erase the last valid trend.
         if (self.sim and last and last['valid'] and row['valid'] and
-                row['ms']==last['ms'] and row['seq']==last['seq']+1 and
-                row['tc']==last['tc'] and row['ta']==last['ta']):
-            row['ai']=last['ai']
+                row['ms'] == last['ms'] and row['seq'] == last['seq'] + 1 and
+                row['tc'] == last['tc'] and row['ta'] == last['ta']):
+            row['ai'] = last['ai']
         if last and last['valid'] and row['valid'] and last['mode'] in self.totals:
-            dt=(row['ms']-last['ms'])/1000
-            if 0<dt<=1.6 and row['seq']==last['seq']+1 and not last['disconnected']:
-                tot=self.totals[last['mode']]
-                tot['seconds']+=dt
-                tot['wh']+=max(0,row['wh']-last['wh'])
-        self.seen=time.monotonic()
+            dt = (row['ms'] - last['ms']) / 1000
+            if 0 < dt <= 1.6 and row['seq'] == last['seq'] + 1 and not last['disconnected']:
+                tot = self.totals[last['mode']]
+                tot['seconds'] += dt
+                tot['wh'] += max(0, row['wh'] - last['wh'])
+        self.seen = time.monotonic()
         self.history.append(row)
-        self.history=self.history[-180:]
-        self.total+=1
-        self.db.execute('INSERT INTO frames VALUES (?,?,?,?)',(self.id,row['seq'],now(),json.dumps(row,allow_nan=False)))
-        self.db.execute('UPDATE runs SET n=n+1 WHERE id=?',(self.id,))
+        self.history = self.history[-180:]
+        self.total += 1
+        self.db.execute('INSERT INTO frames VALUES (?,?,?,?)', (self.id, row['seq'], now(), json.dumps(row, allow_nan=False)))
+        self.db.execute('UPDATE runs SET n=n+1 WHERE id=?', (self.id,))
 
-    def receive(self,data):
-        if self.sim: raise ValueError('Cannot mix data sources.')
-        self.buf+=data
+    def receive(self, data):
+        if self.sim:
+            raise ValueError('Cannot mix data sources.')
+        self.buf += data
         while b'\n' in self.buf:
-            line,self.buf=self.buf.split(b'\n',1)
-            stripped=line.strip()
+            line, self.buf = self.buf.split(b'\n', 1)
+            stripped = line.strip()
             if not stripped:
                 continue
-            if not self.history and stripped.startswith((b'ets ',b'rst:',b'configsip:',b'clk_drv:',b'mode:',b'load:',b'entry ',b'Waiting')):
-                self.note='ESP32 booting at 115200 baud. Waiting for first frame.'
+            text_line = stripped.decode('utf-8', errors='replace')[:300]
+            self.serial_log.append(text_line)
+            self.serial_log = self.serial_log[-120:]
+            if not self.history and stripped.startswith(BOOT_PREFIXES):
+                self.note = (
+                    'Virtual ESP32 booting in QEMU. Waiting for first frame.'
+                    if self.source == 'qemu'
+                    else 'ESP32 booting at 115200 baud. Waiting for first frame.'
+                )
                 continue
-            try: row=hardware.decode(stripped)
-            except (ValueError,TypeError,OverflowError,RecursionError):
-                self.bad+=1
-                self.preview_start=self.total
+            try:
+                row = hardware.decode(stripped)
+            except (ValueError, TypeError, OverflowError, RecursionError):
+                self.bad += 1
+                self.preview_start = self.total
                 continue
-            last=self.history[-1] if self.history else None
-            if last and row['seq']<=last['seq']:
-                if row['ms']<last['ms'] or (row['seq']==0 and last['seq']>0):
-                    rest=self.buf
-                    self.new_run(False)
-                    self.buf=rest
-                    self.event(0,'Controller restarted. New run opened.')
-                    last=None
+            if self.source == 'qemu':
+                row['source'] = 'qemu'
+                if self.qemu_bridge:
+                    row['scenario'] = self.qemu_bridge.fault
+                    row['disconnected'] = ' '.join(sorted(self.qemu_bridge.open))
+                    row['load'] = self.qemu_bridge.load
+                    row['soc'] = round(self.qemu_bridge.soc, 6) if row['valid'] else None
                 else:
-                    self.bad+=1
-                    self.preview_start=self.total
+                    row['scenario'] = 'qemu-bare'
+            last = self.history[-1] if self.history else None
+            if last and row['seq'] <= last['seq']:
+                if row['ms'] < last['ms'] or (row['seq'] == 0 and last['seq'] > 0):
+                    rest = self.buf
+                    saved_log = list(self.serial_log)
+                    self.new_run(self.source, self.qemu_bridge.initial if self.qemu_bridge else 80)
+                    self.buf = rest
+                    self.serial_log = saved_log
+                    self.event(0, 'Controller restarted. New run opened.')
+                    last = None
+                else:
+                    self.bad += 1
+                    self.preview_start = self.total
                     continue
-            if last and row['ms']<=last['ms']:
-                self.bad+=1
-                self.preview_start=self.total
+            if last and row['ms'] <= last['ms']:
+                self.bad += 1
+                self.preview_start = self.total
                 continue
-            if not last or (row['state'],row['reason'],row['mode'])!=(last['state'],last['reason'],last['mode']):
-                self.event(row['ms']//1000,' '.join([row['state'],row['mode'],row['reason']]))
+            if self.source == 'qemu' and self.qemu_bridge and 'usb' in self.qemu_bridge.open:
+                self.seen = time.monotonic()
+                continue
+            if not last or (row['state'], row['reason'], row['mode']) != (last['state'], last['reason'], last['mode']):
+                self.event(row['ms'] // 1000, ' '.join([row['state'], row['mode'], row['reason']]).strip())
             self.record(row)
-        if len(self.buf)>1500:
-            self.bad+=1
-            self.preview_start=self.total
-            self.buf=b''
+        if len(self.buf) > 1500:
+            self.bad += 1
+            self.preview_start = self.total
+            self.buf = b''
 
     def disconnect(self):
-        self.preview=False
-        self.preview_start=self.total
+        self.preview = False
+        self.preview_start = self.total
         if self.device:
-            try:self.device.close()
-            except OSError:pass
-        self.device=None
-        self.port=''
-        self.buf=b''
-        self.seen=0
+            try:
+                self.device.close()
+            except OSError:
+                pass
+        if self.qemu_bridge:
+            try:
+                self.qemu_bridge.close()
+            except OSError:
+                pass
+        self.device = None
+        self.qemu_bridge = None
+        self.qemu_profile = ''
+        self.port = ''
+        self.buf = b''
+        self.seen = 0.0
 
     def step(self):
         with self.lock:
             if self.sim:
-                t=time.monotonic()
-                if self.paused or t<self.next: return
-                count=min(self.speed,max(1,int((t-self.next)*self.speed)+1))
+                t = time.monotonic()
+                if self.paused or t < self.next:
+                    return
+                count = min(self.speed, max(1, int((t - self.next) * self.speed) + 1))
                 for _ in range(count):
                     self.sim.tick()
                     self.sync()
-                self.next=max(t,self.next+count/self.speed)
+                self.next = max(t, self.next + count / self.speed)
             elif self.device:
+                if self.qemu_bridge:
+                    self.qemu_bridge.step()
                 try:
-                    data=self.device.read(4096)
-                    if not data:return
+                    data = self.device.read(4096)
+                    if not data:
+                        return
                     self.receive(data)
                 except OSError as e:
+                    was_qemu = self.source == 'qemu'
                     self.disconnect()
-                    self.note='USB lost. '+str(e)
-                    self.event(self.elapsed(),self.note)
+                    self.note = ('Virtual ESP32 stopped. ' if was_qemu else 'USB lost. ') + str(e)
+                    self.event(self.elapsed(), self.note)
             self.db.commit()
 
-    def action(self,cmd,value=None,session=None):
+    def action(self, cmd, value=None, session=None):
         with self.lock:
-            if session!=self.id: raise ValueError('Run changed. Refresh and try again.')
-            if cmd=='source':
-                if value not in ('synthetic','hardware'):raise ValueError('Unknown source.')
-                if value!=self.source:
+            if session != self.id:
+                raise ValueError('Run changed. Refresh and try again.')
+            if cmd == 'source':
+                if value not in ('synthetic', 'hardware', 'qemu'):
+                    raise ValueError('Unknown source.')
+                if value != self.source:
                     self.disconnect()
-                    self.speed=1
-                    self.new_run(value=='synthetic')
-            elif cmd=='connect' and not self.sim:
+                    self.speed = 1
+                    self.new_run(value)
+            elif cmd == 'connect' and self.source == 'hardware':
                 self.disconnect()
-                self.device=hardware.connect(value)
-                self.port=value
-                self.new_run(False)
-                self.event(0,f'Listening to {value} at 115200 baud.')
-            elif cmd=='disconnect' and not self.sim:
+                self.device = hardware.connect(value)
+                self.port = value
+                self.new_run('hardware')
+                self.event(0, f'Listening to {value} at 115200 baud.')
+            elif cmd == 'connect_qemu' and self.source == 'qemu':
+                if not isinstance(value, dict):
+                    raise ValueError('Invalid QEMU connection configuration.')
+                port = value.get('port')
+                bridge_port = value.get('bridgePort')
+                profile = value.get('profile', 'production')
+                if profile not in ('production', 'virtual'):
+                    raise ValueError('Unknown QEMU profile.')
+                initial = value.get('initial', 80)
+                load = value.get('load', 50)
+                drive = bool(value.get('drive', profile == 'virtual'))
+                wires = value.get('wires') or []
                 self.disconnect()
-                self.event(self.elapsed(),'Serial port closed.')
-            elif cmd=='preview' and not self.sim:
+                self.device = QemuSerialStream(port)
+                self.qemu_profile = profile
+                self.port = 'QEMU ESP32 · Virtual Circuit' if profile == 'virtual' else 'QEMU ESP32 · Bare Board'
+                if profile == 'virtual' and bridge_port:
+                    self.qemu_bridge = QemuVirtualBridge(
+                        bridge_port,
+                        initial=initial,
+                        load=load,
+                        drive=drive,
+                        open_wires=set(wires),
+                    )
+                self.new_run('qemu', initial)
+                self.event(
+                    0,
+                    'Virtual ESP32 booted with simulated circuit bridge.'
+                    if self.qemu_bridge
+                    else 'Virtual ESP32 booted with production firmware (bare board).',
+                )
+            elif cmd == 'disconnect' and not self.sim:
+                self.disconnect()
+                self.event(self.elapsed(), 'Virtual ESP32 disconnected.' if self.source == 'qemu' else 'Serial port closed.')
+            elif cmd == 'preview' and not self.sim:
                 if type(value) is not bool or not self.device:
                     raise ValueError('Connect a monitor first.')
-                self.preview=value
-                self.preview_start=self.total
-                self.event(self.elapsed(),'Research overlay enabled.' if value else 'Research overlay disabled.')
-            elif not self.sim: raise ValueError('Hardware monitoring is read-only.')
-            elif cmd=='reset':
-                if type(value) not in (int,float) or not 1<=value<=100: raise ValueError('Invalid initial charge.')
-                self.new_run(True,value)
-            elif cmd=='speed':
-                if value not in (1,5,20,60):raise ValueError('Unknown speed.')
-                self.speed=value
-                self.next=time.monotonic()+1/self.speed
-            elif cmd=='pause':
-                self.paused=not self.paused
-                self.next=time.monotonic()+1/self.speed
-            elif cmd=='step' and self.paused:
+                self.preview = value
+                self.preview_start = self.total
+                self.event(self.elapsed(), 'Research overlay enabled.' if value else 'Research overlay disabled.')
+            elif self.source == 'qemu' and self.qemu_bridge and cmd in (
+                'arm', 'eco', 'mode', 'fault', 'load', 'wire', 'wires', 'drive', 'restore', 'reset'
+            ):
+                if cmd == 'reset':
+                    if type(value) not in (int, float) or not 1 <= value <= 100:
+                        raise ValueError('Invalid initial charge.')
+                    self.qemu_bridge.initial = float(value)
+                    self.qemu_bridge.ah = 0.0
+                    self.qemu_bridge.tc = 29.0
+                    self.qemu_bridge.ta = 27.0
+                    self.qemu_bridge.fault = 'normal'
+                    self.qemu_bridge.fault_age = 0
+                    self.qemu_bridge.push()
+                    self.new_run('qemu', value)
+                    self.event(0, f'Virtual battery reset to {value}%.')
+                elif cmd == 'mode':
+                    last = self.history[-1] if self.history else None
+                    if value not in ('NORMAL', 'ECO'):
+                        raise ValueError('Unknown motor mode.')
+                    if last and last.get('state') == 'RUNNING' and last.get('eco') == (value == 'ECO'):
+                        pass
+                    else:
+                        msg = self.qemu_bridge.action(cmd, value)
+                        self.event(self.elapsed(), msg)
+                else:
+                    msg = self.qemu_bridge.action(cmd, value)
+                    self.event(self.elapsed(), msg)
+            elif not self.sim:
+                raise ValueError('Hardware monitoring is read-only.')
+            elif cmd == 'reset':
+                if type(value) not in (int, float) or not 1 <= value <= 100:
+                    raise ValueError('Invalid initial charge.')
+                self.new_run(True, value)
+            elif cmd == 'speed':
+                if value not in (1, 5, 20, 60):
+                    raise ValueError('Unknown speed.')
+                self.speed = value
+                self.next = time.monotonic() + 1 / self.speed
+            elif cmd == 'pause':
+                self.paused = not self.paused
+                self.next = time.monotonic() + 1 / self.speed
+            elif cmd == 'step' and self.paused:
                 self.sim.tick()
                 self.sync()
             else:
-                self.sim.action(cmd,value)
+                self.sim.action(cmd, value)
                 self.sync()
             self.db.commit()
             return self.state()
 
     def elapsed(self):
-        return self.sim.sec if self.sim else (self.history[-1]['ms']//1000 if self.history else 0)
+        return self.sim.sec if self.sim else (self.history[-1]['ms'] // 1000 if self.history else 0)
 
     def state(self):
         with self.lock:
-            s=self.sim
-            last=self.history[-1] if self.history else None
-            link=bool('usb' not in s.open) if s else bool(self.device)
-            stale=not link or not last or (s.sec-last['ms']/1000>=3 if s else time.monotonic()-self.seen>=3)
-            if not s and last and (not self.preview or self.total<=self.preview_start):
-                last=dict(last,ai=None)
-            local=s.latest if s else (None if stale else last)
-            return dict(id=self.id,source=self.source,port=self.port,note=self.note,bad=self.bad,link=link,stale=stale,
-                current=None if stale else last,local=local,sec=self.elapsed(),total=self.total,
-                speed=self.speed,paused=self.paused,load=s.load if s else None,
-                initial=s.initial if s else None,scenario=s.fault if s else 'hardware',
-                wires=sorted(s.open) if s else [],nets=sorted(NETS),
-                ready=s.ready() if s else False,report=(self.forest if s else self.research).report,preview=bool(self.preview and link),totals=self.totals,
-                events=self.events[-30:][::-1],history=[{k:r[k] for k in ('v','i','w','tc','ta','ms','seq','valid','state','mode','soc')} for r in self.history[-125:]])
+            s = self.sim
+            qb = self.qemu_bridge
+            last = self.history[-1] if self.history else None
+            if s:
+                link = bool('usb' not in s.open)
+            elif qb:
+                link = bool(self.device) and ('usb' not in qb.open)
+            else:
+                link = bool(self.device)
+            stale = not link or not last or (
+                s.sec - last['ms'] / 1000 >= 3 if s else time.monotonic() - self.seen >= 3
+            )
+            if not s and not qb and last and (not self.preview or self.total <= self.preview_start):
+                last = dict(last, ai=None)
+            local = s.latest if s else (None if stale else last)
+            wires = sorted(s.open) if s else (sorted(qb.open) if qb else [])
+            ready = (
+                s.ready() if s else (
+                    bool(
+                        self.device and last and last['valid'] and not last['warn']
+                        and qb.fault == 'normal' and 'arm' not in qb.open
+                        and not condition(last['v'], last['i'], last['tc'], last['ta'])
+                    )
+                    if qb else False
+                )
+            )
+            report = (self.forest if (s or qb) else self.research).report
+            return dict(
+                id=self.id,
+                source=self.source,
+                qemuProfile=self.qemu_profile,
+                port=self.port,
+                note=self.note,
+                bad=self.bad,
+                link=link,
+                stale=stale,
+                current=None if stale else last,
+                local=local,
+                sec=self.elapsed(),
+                total=self.total,
+                speed=self.speed,
+                paused=self.paused,
+                load=s.load if s else (qb.load if qb else None),
+                initial=s.initial if s else (qb.initial if qb else None),
+                scenario=s.fault if s else (qb.fault if qb else ('qemu-bare' if self.source == 'qemu' else 'hardware')),
+                wires=wires,
+                nets=sorted(NETS),
+                ready=ready,
+                drive=qb.drive if qb else False,
+                oled={'ok': qb.oled_ok, 'lines': qb.oled_lines} if qb else None,
+                serialLog=self.serial_log[-80:] if not s else [],
+                report=report,
+                preview=bool((self.preview or qb) and link),
+                totals=self.totals,
+                events=self.events[-30:][::-1],
+                history=[
+                    {k: r[k] for k in ('v', 'i', 'w', 'tc', 'ta', 'ms', 'seq', 'valid', 'state', 'mode', 'soc')}
+                    for r in self.history[-125:]
+                ],
+            )
 
     def runs(self):
         with self.lock:
-            return [dict(id=a,started=b,source=c,initial=d,n=e) for a,b,c,d,e in self.db.execute(
-                'SELECT id,started,source,initial,n FROM runs WHERE n>0 ORDER BY id DESC')]
-    def export(self,run,kind):
+            return [
+                dict(id=a, started=b, source=c, initial=d, n=e)
+                for a, b, c, d, e in self.db.execute(
+                    'SELECT id,started,source,initial,n FROM runs WHERE n>0 ORDER BY id DESC'
+                )
+            ]
+
+    def export(self, run, kind):
         with self.lock:
-            header=self.db.execute('SELECT started,source,initial FROM runs WHERE id=?',(run,)).fetchone()
-            if not header: raise ValueError('Unknown run')
-            rows=self.db.execute('SELECT received,json FROM frames WHERE run=? ORDER BY seq',(run,)).fetchall()
-            events=self.db.execute('SELECT sec,message FROM events WHERE run=? ORDER BY rowid',(run,)).fetchall()
-        if kind=='json':
-            return json.dumps(dict(run=run,started=header[0],source=header[1],initial=header[2],
-                events=[dict(sec=a,message=b) for a,b in events],
-                samples=[dict(received=t,**json.loads(r)) for t,r in rows]),indent=2).encode()
-        buf=io.StringIO(newline='')
-        out=csv.writer(buf)
-        keys='source seq ms valid state reason mode warn motor_a motor_b scenario disconnected load v i tc ta w soc ah wh bus shunt_mV'.split()
-        out.writerow(['run','received_utc','initial_pct',*keys,'heat_votes','trees','slope_C_s','training_source'])
-        for t,raw in rows:
-            d=json.loads(raw)
-            ai=d['ai'] or {}
-            out.writerow([run,t,header[2],*[clean_cell(d[k]) for k in keys],ai.get('votes'),ai.get('trees',21 if ai else None),ai.get('slope'),ai.get('origin','synthetic' if ai else '')])
+            header = self.db.execute('SELECT started,source,initial FROM runs WHERE id=?', (run,)).fetchone()
+            if not header:
+                raise ValueError('Unknown run')
+            rows = self.db.execute('SELECT received,json FROM frames WHERE run=? ORDER BY seq', (run,)).fetchall()
+            events = self.db.execute('SELECT sec,message FROM events WHERE run=? ORDER BY rowid', (run,)).fetchall()
+        if kind == 'json':
+            return json.dumps(
+                dict(
+                    run=run,
+                    started=header[0],
+                    source=header[1],
+                    initial=header[2],
+                    events=[dict(sec=a, message=b) for a, b in events],
+                    samples=[dict(received=t, **json.loads(r)) for t, r in rows],
+                ),
+                indent=2,
+            ).encode()
+        buf = io.StringIO(newline='')
+        out = csv.writer(buf)
+        keys = 'source seq ms valid state reason mode warn motor_a motor_b scenario disconnected load v i tc ta w soc ah wh bus shunt_mV'.split()
+        out.writerow(['run', 'received_utc', 'initial_pct', *keys, 'heat_votes', 'trees', 'slope_C_s', 'training_source'])
+        for t, raw in rows:
+            d = json.loads(raw)
+            ai = d['ai'] or {}
+            out.writerow([
+                run,
+                t,
+                header[2],
+                *[clean_cell(d[k]) for k in keys],
+                ai.get('votes'),
+                ai.get('trees', 21 if ai else None),
+                ai.get('slope'),
+                ai.get('origin', 'synthetic' if ai else ''),
+            ])
         return buf.getvalue().encode('utf-8-sig')
+
     def close(self):
         with self.lock:
             self.disconnect()
             self.db.close()
-
