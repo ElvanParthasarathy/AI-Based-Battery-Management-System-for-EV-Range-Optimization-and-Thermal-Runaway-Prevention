@@ -118,25 +118,32 @@ async function stopChildProcess(child) {
   })
 }
 
-async function findFileRecursive(dir, filename, maxDepth = 3) {
-  if (maxDepth < 0) return null
+async function findFilesRecursive(dir, filename, maxDepth = 4, out = []) {
+  if (maxDepth < 0) return out
   let entries
   try {
     entries = await fs.readdir(dir, { withFileTypes: true })
   } catch {
-    return null
+    return out
   }
   for (const entry of entries) {
     const full = join(dir, entry.name)
     if (entry.isFile() && entry.name.toLowerCase() === filename.toLowerCase()) {
-      return full
-    }
-    if (entry.isDirectory()) {
-      const nested = await findFileRecursive(full, filename, maxDepth - 1)
-      if (nested) return nested
+      out.push(full)
+    } else if (entry.isDirectory()) {
+      await findFilesRecursive(full, filename, maxDepth - 1, out)
     }
   }
-  return null
+  return out
+}
+
+async function pickVerifiedBinary(dir, filename, expectedSha) {
+  const matches = await findFilesRecursive(dir, filename, 4)
+  if (!matches.length) return null
+  for (const candidate of matches) {
+    if ((await fileSha256(candidate)) === expectedSha) return candidate
+  }
+  throw new Error(`${filename} checksum mismatch (expected verified release binary).`)
 }
 
 class QemuManager {
@@ -273,8 +280,8 @@ class QemuManager {
     await fs.mkdir(this.userDataDir, { recursive: true })
     const staging = join(this.userDataDir, 'qemu-runtime.staging-' + Date.now())
     try {
-      const foundQemu = await findFileRecursive(qemuSearchDir, 'qemu-system-xtensa.exe', 4)
-      const foundEsptool = await findFileRecursive(esptoolSearchDir, 'esptool.exe', 4)
+      const foundQemu = await pickVerifiedBinary(qemuSearchDir, 'qemu-system-xtensa.exe', QEMU_EXE_SHA)
+      const foundEsptool = await pickVerifiedBinary(esptoolSearchDir, 'esptool.exe', ESPTOOL_EXE_SHA)
       if (!foundQemu || !foundEsptool) {
         throw new Error('Selected folder does not contain both qemu-system-xtensa.exe and esptool.exe.')
       }
