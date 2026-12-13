@@ -227,12 +227,6 @@ export function StudioShell({tab,go,language,onLanguageChange,description,sessio
       data-desktop={isElectron?'electron':undefined} data-root-paths={paths} style={{display:'flex'}}>
     {isElectron && <header className="electron-topbar" role="banner">
       <div className="electron-topbar-left">
-        <svg className="electron-topbar-logo" viewBox="0 0 82 82" fill="none" aria-hidden="true">
-          <rect x="4" y="4" width="74" height="74" rx="20" fill="currentColor" fillOpacity="0.1"/>
-          <rect x="19" y="26" width="38" height="30" rx="6" stroke="currentColor" strokeWidth="4"/>
-          <path d="M57 35H61C62.1046 35 63 35.8954 63 37V45C63 46.1046 62.1046 47 61 47H57" stroke="currentColor" strokeWidth="4" strokeLinecap="round"/>
-          <path d="M26 41H32L35.5 34L40.5 48L44 41H50" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>
-        </svg>
         <div className="electron-topbar-labels">
           <span className="electron-topbar-page">{pageTitle}</span>
         </div>

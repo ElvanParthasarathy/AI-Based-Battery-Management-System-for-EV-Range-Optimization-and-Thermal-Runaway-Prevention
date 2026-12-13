@@ -734,16 +734,11 @@ body:has(#app-shell.is-electron) {
   align-items: center;
   min-width: 0;
 }
-.electron-topbar-logo {
-  width: 22px;
-  height: 22px;
-  flex-shrink: 0;
-  color: var(--text-main);
-}
 .electron-topbar-page {
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0.1px;
+  font-size: 1.08rem;
+  font-weight: 750;
+  letter-spacing: normal;
+  line-height: 1.15;
   color: var(--text-main);
   white-space: nowrap;
   overflow: hidden;
@@ -794,6 +789,17 @@ html[data-theme='dark'] .electron-update-pill.ready {
 }
 
 @media (min-width: 769px) {
+  #app-shell.is-electron > .electron-topbar {
+    padding-left: calc(
+      var(--desktop-nav-offset, 114px) +
+      var(--desktop-gutter, 28px) +
+      max(
+        clamp(20px, 1.8vw, 26px),
+        (100vw - var(--desktop-nav-offset, 114px) - 2 * var(--desktop-gutter, 28px) - 1600px) / 2 + clamp(20px, 1.8vw, 26px)
+      )
+    );
+    padding-right: 148px;
+  }
   #app-shell.is-electron > #app-main-content {
     padding-top: 64px !important;
   }
@@ -808,7 +814,7 @@ html[data-theme='dark'] .electron-update-pill.ready {
   }
   #app-shell.is-electron > .electron-topbar {
     height: 54px;
-    padding-inline: 18px 148px;
+    padding-inline: max(var(--mobile-content-start, 38px), env(safe-area-inset-left, 0px)) 148px;
   }
   #app-shell.is-electron .electron-topbar-left {
     opacity: var(--mobile-title-opacity, 1);
