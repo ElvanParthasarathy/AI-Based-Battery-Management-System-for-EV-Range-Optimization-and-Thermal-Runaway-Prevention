@@ -15,6 +15,5 @@ contextBridge.exposeInMainWorld('bmsUpdates',{
 
 contextBridge.exposeInMainWorld('bmsDesktop',{
   isElectron:true,
-  syncTheme:effective=>ipcRenderer.send('bms:theme',effective),
-  syncLanguage:language=>ipcRenderer.send('bms:language',language)
+  syncTheme:effective=>ipcRenderer.send('bms:theme',effective)
 })

@@ -1,10 +1,10 @@
-import React,{useState,useEffect,useRef,createContext,useContext} from 'react'
+import React,{useState,useEffect,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Zap,Activity,Cpu,History,Play,Pause,RotateCcw,Power,Plug,PlugZap,
   BatteryMedium,Thermometer,Wind,Monitor,Usb,ChevronDown,ChevronRight,ChevronLeft,Plus,Minus,Maximize2,
   SlidersHorizontal,ShieldAlert,AlertTriangle,Info,Download,X,RefreshCw,MoveRight,Square,Leaf,
   FlaskConical,ChartSpline,Printer,Unplug,Cable,BrainCircuit,Car,Layers,MousePointer2,SkipForward,
-  Database,CheckCircle,Mail,Briefcase,Code2,MapPin,Bug,Lock,ShieldCheck,ExternalLink} from 'lucide-react'
+  Database,CheckCircle,Mail,Briefcase,Code2,MapPin,Bug,Lock,ShieldCheck,ExternalLink,Volume2,VolumeX} from 'lucide-react'
 import {Picker} from './Picker'
 import {usePresence} from './motion'
 import PARTS from '../connections.js'
@@ -12,7 +12,8 @@ import drawCircuit from '../circuit.js'
 import {bindChoiceMotion} from './studio/choice-motion.js'
 import {StudioShell,useLabPages} from './StudioShell'
 import {BrowserLab} from './browserLab'
-import {ABOUT_SUITE_TEXT,APP_TEXT,CASES_TEXT,PARTS_TA,SHELL_TEXT,SIGNAL_LABELS,WIRE_NAMES,translateBackendText,type Language} from './i18n'
+import {BenchSound} from './sound'
+import {ABOUT_SUITE_TEXT,APP_TEXT,CASES_TEXT,SHELL_TEXT,SIGNAL_LABELS,WIRE_NAMES,translateBackendText} from './i18n'
 import './style.css'
 const developerAvatar = new URL('./studio/profile.png', import.meta.url).href
 const REPO_URL = 'https://github.com/ElvanParthasarathy/AI-Based-Battery-Management-System-for-EV-Range-Optimization-and-Thermal-Runaway-Prevention'
@@ -33,33 +34,24 @@ type Lab={id:number,source:string,sec:number,total:number,port:string,bad:number
  current:Sample|null,local:Sample|null,history:HistoryPoint[],events:{sec:number,message:string}[],speed:number,paused:boolean,initial:number,
  scenario:string,ready:boolean,wires:string[],nets:string[],load:number,totals:Record<string,{seconds:number,wh:number}>,report:any,preview?:boolean}
 type Command=(cmd:string,value?:any)=>Promise<boolean>
-const LangCtx=createContext<Language>('en')
-const useLang=()=>useContext(LangCtx)
+const useLang=()=>'en' as const
 const diagram={__html:drawCircuit()}
 const pinMap:Record<string,number>={sda:21,scl:22,cell:14,air:13,a:25,b:26,stby:27,arm:32,eco:33,led:18,alarm:23}
 const fmt=(v:any,n=2)=>Number.isFinite(v)?v.toFixed(n):'—'
 const clock=(t:number)=>[Math.floor(t/3600),Math.floor(t/60)%60,Math.floor(t%60)].map(x=>String(x).padStart(2,'0')).join(':')
 const raw=(s:Lab)=>s.current?.valid?s.current:null
 const sim=(s:Lab)=>s.source==='synthetic'
-const date=(t:string,lang:Language)=>new Date(t).toLocaleString(lang==='ta'?'ta-IN':'en-IN',{dateStyle:'medium',timeStyle:'short'})
+const date=(t:string,_lang?:string)=>new Date(t).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})
 const asNum=(value:string,min:number,max:number)=>Math.min(max,Math.max(min,Number(value)||min))
-const stateLabel=(s:string,lang:Language)=>{
-  const map=APP_TEXT[lang].states as Record<string,string>
+const stateLabel=(s:string,_lang?:string)=>{
+  const map=APP_TEXT.en.states as Record<string,string>
   return map[s]||(s?s[0]+s.slice(1).toLowerCase():'')
 }
-const risk=(r:Sample|null,lang:Language)=>{
-  const k=APP_TEXT[lang].risk
+const risk=(r:Sample|null,_lang?:string)=>{
+  const k=APP_TEXT.en.risk
   return !r?k.unavailable:r.state==='FAULT'?k.faultLatched:!r.valid?k.unavailable:r.warn?k.tempWarning:!r.ai?k.collecting:r.ai.votes>r.ai.trees/2?k.rapidRise:k.stableTrend
 }
-const getPartCopy=(p:typeof PARTS[number],lang:Language)=>{
-  const ta=lang==='ta'?PARTS_TA[p.id]:undefined
-  return {
-    name:ta?.name||p.name,
-    part:ta?.part||p.part,
-    intro:ta?.intro||p.intro,
-    pins:p.pins.map(([n,a,b,d],idx):[string,string,string,string]=>ta?.pins[idx]?[n,...ta.pins[idx]]:[n,a,b,d])
-  }
-}
+const getPartCopy=(p:typeof PARTS[number],_lang?:string)=>p
 
 function Stats({s}:{s:Lab}){
  const lang=useLang(),sig=SIGNAL_LABELS[lang],r=raw(s)
@@ -123,7 +115,7 @@ function Chart({rows,kind='i',label,offline=false}:{rows:HistoryPoint[],kind?:Si
       const value=high-(high-low)*j/divisions
       return <g key={j}><path className="grid" d={`M${left} ${y(value)}H${right}`}/><text x={left-8} y={y(value)+4} textAnchor="end">{fmt(value,high-low<1?2:high-low<8?1:0)}</text></g>
     })}
-    {Array.from({length:ticks+1},(_,j)=><text key={j} textAnchor="middle" x={left+(right-left)*j/ticks} y={height-5}>{Math.round(start+j*60/ticks)}{lang==='ta'?'வி':'s'}</text>)}
+    {Array.from({length:ticks+1},(_,j)=><text key={j} textAnchor="middle" x={left+(right-left)*j/ticks} y={height-5}>{Math.round(start+j*60/ticks)}s</text>)}
     {showLimits&&[40,45].map(temp=><path key={temp} d={'M'+left+' '+y(temp)+'H'+right}
        stroke={temp===40?'#c1841d':'#d2514a'} strokeWidth="1.4" strokeDasharray="6 4"/>)}
     {defs.map(k=>{
@@ -293,7 +285,7 @@ function LoadSlider({value,act}:{value:number,act:Command}){
  </div>
 }
 
-function Control({s,act,reset}:{s:Lab,act:Command,reset:()=>void}){
+function Control({s,act,reset,soundOn,onToggleSound}:{s:Lab,act:Command,reset:()=>void,soundOn:boolean,onToggleSound:()=>void}){
  const lang=useLang(),t=APP_TEXT[lang],cases=CASES_TEXT[lang]
  const l=s.local!,run=l.state==='RUNNING',fault=l.state==='FAULT'
  const problem=s.scenario!=='normal'||s.load!==50
@@ -334,6 +326,7 @@ function Control({s,act,reset}:{s:Lab,act:Command,reset:()=>void}){
        <Picker label={t.simSpeed} value={String(s.speed)} onChange={v=>act('speed',Number(v))}
          options={[1,5,20,60].map(n=>({value:String(n),label:n+'×'}))}/>
        {s.paused&&<button className="icon" aria-label={t.advanceSec} title={t.advanceSec} onClick={()=>act('step')}><SkipForward/></button>}
+       <button className="icon" aria-pressed={soundOn} title={soundOn?t.soundOn:t.soundOff} aria-label={soundOn?t.soundOn:t.soundOff} onClick={onToggleSound}>{soundOn?<Volume2/>:<VolumeX/>}</button>
        <button className="icon" title={t.newRun} aria-label={t.newRun} onClick={reset}><RotateCcw/></button>
      </div>
    </div>
@@ -522,23 +515,6 @@ const projectCopy={
   tripLabel:(km:number)=>km+' km trip',reset:'Reset values',
   hwPower:'The USB monitor reports sensor values. The example mode comparison runs in Simulation.',
   band:'Simulation limits',warn:'Limit B',stop:'Stop',weak:'Start a new run with more charge.'
- },
- ta:{
-  check:'திட்டச் சோதனை',run:'உருவகச் சோதனையை இயக்கு',again:'மீண்டும் இயக்கு',busy:'சோதிக்கிறது…',
-  intro:'இரு முறைகளையும் தலா 10 வினாடிகள் ஒப்பிட்டு, மின்கல வெப்ப உயர்வைச் சோதிக்கலாம். இது நடப்பு ஓட்டத்தை மாற்றாது.',
-  pass:'சோதனை வெற்றி',fail:'சோதனை முழுமையடையவில்லை',missing:'காணவில்லை',error:'சோதனையை இயக்க முடியவில்லை. ஆய்வகத்தை மீண்டும் தொடங்கவும்.',
-  load:'சராசரி மின்திறன்',ai:'வெப்ப உயர்வைச் செயற்கை நுண்ணறிவு கண்டது',limited:'மோட்டார் B நின்றது',cutoff:'இரு மோட்டார்களும் நின்றன',
-  locked:'உள்ளீடுகளை மீட்டதும் மோட்டார்கள் இயங்கவில்லை. கோளாறை நீக்கி மீண்டும் தொடங்கியதும் இயங்கின.',
-  timeline:'வெப்பம் உயரத் தொடங்கியதிலிருந்து கடந்த நேரம்',seconds:'வி',
-  trip:'பயணத் தொலைவு · கி.மீ.',none:'ஒப்பிட, பூச்சியத்தை விடப் பெரிய மதிப்புகளை இடவும்.',
-  missingRange:'தொலைவைக் கணிக்கச் சரியான உருவக மின்னூட்ட அளவு தேவை.',hwRange:'உறுதியான மின்னூட்ட அளவு இல்லாததால் தொலைவைக் கணிக்க முடியாது.',
-  both:'இரு முறைகளிலும் இலக்கை அடையலாம்.',equal:'இரு முறைகளுக்கும் ஒரே அளவு ஆற்றல் தேவை.',
-  farther:(name:string,km:string)=>name+' முறையில் மேலும் '+km+' கி.மீ. செல்லலாம்.',
-  only:(name:string)=>name+' முறையில் மட்டுமே இந்தப் பயணத்தை முடிக்கலாம்.',
-  short:(km:string)=>'இரு முறைகளிலும் இலக்கை அடைய முடியாது. இன்னும் '+km+' கி.மீ. தேவை.',
-  tripLabel:(km:number)=>km+' கி.மீ. பயணம்',reset:'மதிப்புகளை மீட்டமை',
-  hwPower:'USB இணைப்பு உணரிகளின் அளவுகளைக் காட்டும். முறைகளை ஒப்பிட உருவகத்தைப் பயன்படுத்தவும்.',
-  band:'உருவக வரம்புகள்',warn:'B நிறுத்தம்',stop:'நிறுத்தம்',weak:'கூடுதல் மின்னூட்டத்துடன் புதிய ஓட்டத்தைத் தொடங்கவும்.'
  }
 }
 function ProjectCheck({browserLab}:{browserLab:BrowserLab|null}){
@@ -626,19 +602,6 @@ const aiText={
   win:'Get the Windows app',back:'Keep simulating',release:'On GitHub, open Assets and choose BMS-Lab-Setup-x64.exe.',
   method:'The model uses voltage, current, power, both temperatures, their difference and the cell’s rate of heating.',
   detected:'rapid-rise readings detected',false:'false alerts',miss:'missed',pause:'Resume simulation',review:'Review model tests'
- },
- ta:{
-  overview:'கண்ணோட்டம்',title:'வெப்பநிலை AI',data:'உருவகப் பயிற்சி',local:'உள்ளூர் ஆய்வு மாதிரி',
-  live:'வெப்ப மாற்றம்',off:'முன்னோட்டம் அணைக்கப்பட்டுள்ளது',start:'முன்னோட்டத்தை இயக்கு',stop:'முன்னோட்டத்தை நிறுத்து',
-  connect:'நேரடி அளவுகளுக்கு முதலில் பலகையை இணைக்கவும்.',demo:'உருவகத் தரவில் பயிற்சி பெற்ற மாதிரி. உண்மையான ஆபத்துகளைத் தவறவிடலாம். பலகையைக் கட்டுப்படுத்தாது.',
-  research:'உள்ளூர் தரவில் பயிற்சி பெற்ற ஆய்வு மாதிரி. பாதுகாப்பை உறுதி செய்யாது. பலகையைக் கட்டுப்படுத்தாது.',
-  votes:'விரைவான வெப்ப உயர்வுக்கான வாக்குகள்',difference:'வெப்ப வேறுபாடு',slope:'நொடிக்கு மாற்றம்',waiting:'இரண்டு புதிய, சரியான அளவுகளுக்காகக் காத்திருக்கிறது.',
-  test:'வெப்பத்தை உயர்த்து',results:'மாதிரிச் சோதனை',precision:'துல்லியம்',recall:'கண்டறிதல்',held:'சோதனை அளவுகள்',runs:'பயிற்சி ஓட்டங்கள்',separate:'தனிச் சோதனை ஓட்டங்கள்',
-  about:'பாதிக்கும் மேற்பட்ட மரங்கள் வாக்களித்தால் விரைவு உயர்வு காட்டப்படும். வாக்கு எண்ணிக்கை வாய்ப்பு விழுக்காடு அல்ல.',
-  download:'ESP32 இணைப்பு',install:'USB வழியாக அளவுகளைப் படிக்க Windows செயலியை நிறுவவும். Python உடன் வருகிறது. இங்கே உருவகப்படுத்துதல் தொடரும்.',
-  win:'Windows செயலியைப் பெறு',back:'உருவகப்படுத்துதலைத் தொடர்க',release:'GitHub பக்கத்தில் Assets திறந்து BMS-Lab-Setup-x64.exe என்பதைத் தேர்ந்தெடுக்கவும்.',
-  method:'மின்னழுத்தம், மின்னோட்டம், திறன், இரு வெப்பநிலைகள், அவற்றின் வேறுபாடு மற்றும் வெப்ப உயர்வு வேகம் பயன்படுத்தப்படுகின்றன.',
-  detected:'விரைவு உயர்வுகள் கண்டறியப்பட்டன',false:'தவறான எச்சரிக்கைகள்',miss:'தவறவிட்டவை',pause:'தொடர்க',review:'சோதனை முடிவுகள்'
  }
 }
 const previewOn=(s:Lab)=>sim(s)||!!s.preview
@@ -684,7 +647,7 @@ function RunStatus({s,open}:{s:Lab,open:()=>void}){
  return <div className="analytics">
  <RangePlan s={s}/>
  <section className="category-card static-card panel"><div className="panelhead"><h2 className="cat-title"><Zap/>{t.energyComparison}</h2></div>
- {!sim(s)?<p>{projectCopy[lang].hwPower}</p>:<div className="inside"><div className="table-scroll"><table><thead><tr><th>{t.thMode}</th><th>{t.thTime}</th><th>{t.thEnergy}</th><th>{t.thMean}</th></tr></thead><tbody>{Object.entries(s.totals).map(([mode,tot])=><tr key={mode}><td>{stateLabel(mode,lang)}</td><td>{fmt(tot.seconds,0)} {lang==='ta'?'வி':'s'}</td><td>{fmt(tot.wh*1000,2)} mWh</td><td>{tot.seconds?fmt(tot.wh*3600/tot.seconds,3)+' W':'—'}</td></tr>)}</tbody></table>
+ {!sim(s)?<p>{projectCopy[lang].hwPower}</p>:<div className="inside"><div className="table-scroll"><table><thead><tr><th>{t.thMode}</th><th>{t.thTime}</th><th>{t.thEnergy}</th><th>{t.thMean}</th></tr></thead><tbody>{Object.entries(s.totals).map(([mode,tot])=><tr key={mode}><td>{stateLabel(mode,lang)}</td><td>{fmt(tot.seconds,0)} s</td><td>{fmt(tot.wh*1000,2)} mWh</td><td>{tot.seconds?fmt(tot.wh*3600/tot.seconds,3)+' W':'—'}</td></tr>)}</tbody></table>
  </div><p>{estimate==null?t.energyEmpty:t.energySummary(fmt(Math.abs(estimate),1),estimate>=0)} {t.energyExcluded}</p></div>}</section>
  <Chart rows={s.history} kind="tc" label={t.temperatureChart} offline={s.stale}/>
  <Chart rows={s.history} label={t.motorSupplyChart} offline={s.stale}/>
@@ -694,7 +657,7 @@ function RunStatus({s,open}:{s:Lab,open:()=>void}){
  <section className="category-card static-card panel"><div className="panelhead"><h2 className="cat-title"><BatteryMedium/>{t.batteryEstimates}</h2></div>
  <div className="inside"><dl>
  <dt>{t.startingCharge}</dt><dd>{s.initial!=null?s.initial+'%':t.unknown}</dd><dt>{t.discharged}</dt><dd>{current?fmt(current.ah*1000,3)+' mAh':'—'}</dd>
- <dt>{t.energyUsed}</dt><dd>{current?fmt(current.wh,5)+' Wh':'—'}</dd><dt>{t.runtimePresentLoad}</dt><dd>{current&&current.soc!=null&&current.i>.005&&current.state==='RUNNING'?fmt(2.5*current.soc/100/current.i,2)+(lang==='ta'?' மணி':' h'):'—'}</dd>
+ <dt>{t.energyUsed}</dt><dd>{current?fmt(current.wh,5)+' Wh':'—'}</dd><dt>{t.runtimePresentLoad}</dt><dd>{current&&current.soc!=null&&current.i>.005&&current.state==='RUNNING'?fmt(2.5*current.soc/100/current.i,2)+' h':'—'}</dd>
  <dt>{t.loadBus}</dt><dd>{current?fmt(current.bus,3)+' V':'—'}</dd><dt>{t.shuntDrop}</dt><dd>{current?fmt(current.shunt_mV,2)+' mV':'—'}</dd><dt>{t.stateOfHealth}</dt><dd>{t.unmeasured}</dd></dl>
  <p>{t.batteryCaveat}</p></div></section>
  </div>
@@ -773,10 +736,10 @@ function Help({supportsHardware}:{supportsHardware:boolean}){
 type UpdateInfo={installed:string,status:'idle'|'checking'|'current'|'available'|'downloading'|'ready'|'error',version?:string,percent?:number}
 declare global {interface Window {
   bmsUpdates?:{status():Promise<UpdateInfo|null>,check():Promise<UpdateInfo|null>,onStatus?:(cb:(s:UpdateInfo)=>void)=>()=>void,restartAndInstall?:()=>void},
-  bmsDesktop?:{isElectron:boolean,syncTheme?:(t:string)=>void,syncLanguage?:(l:string)=>void}
+  bmsDesktop?:{isElectron:boolean,syncTheme?:(t:string)=>void}
 }}
 function AppUpdates(){
- const service=window.bmsUpdates,ta=useLang()==='ta'
+ const service=window.bmsUpdates
  const [info,setInfo]=useState<UpdateInfo|null>(null)
  useEffect(()=>{
    if(!service)return
@@ -789,23 +752,23 @@ function AppUpdates(){
  },[service])
  if(!service||!info)return null
  const words={
-   idle:ta?'புதுப்பிப்புகள் தானாகச் சரிபார்க்கப்படும்.':'Checks automatically when you open BMS Lab.',
-   checking:ta?'சரிபார்க்கிறது…':'Checking for updates…',
-   current:ta?'புதிய பதிப்பைப் பயன்படுத்துகிறீர்கள்.':'You’re up to date.',
-   available:(ta?'புதிய பதிப்பு ':'Update available · ')+info.version,
-   downloading:(ta?'பதிவிறக்கம் ':'Downloading ')+(info.percent??0)+'%',
-   ready:ta?'மூடும்போது புதுப்பிக்கப்படும்.':'Ready to install when you close the app.',
-   error:ta?'இப்போது சரிபார்க்க இயலவில்லை.':'Couldn’t verify the update. Try again later.'
+   idle:'Checks automatically when you open BMS Lab.',
+   checking:'Checking for updates…',
+   current:'You’re up to date.',
+   available:'Update available · '+info.version,
+   downloading:'Downloading '+(info.percent??0)+'%',
+   ready:'Ready to install when you close the app.',
+   error:'Couldn’t verify the update. Try again later.'
  }
  return <section className="category-card static-card panel updates">
-  <div className="panelhead"><h2 className="cat-title"><Download/>{ta?'செயலிப் புதுப்பிப்புகள்':'App updates'}</h2><span className="status">v{info.installed}</span></div>
+  <div className="panelhead"><h2 className="cat-title"><Download/>App updates</h2><span className="status">v{info.installed}</span></div>
   <div className="inside"><p role="status">{words[info.status]}</p>
   {info.status==='downloading'&&<progress max="100" value={info.percent}/>}
   <button disabled={['checking','downloading'].includes(info.status)} onClick={()=>{
     if(info.status==='ready'&&service.restartAndInstall){service.restartAndInstall();return}
     service.check().then(setInfo).catch(()=>{})
   }}>
-    <RefreshCw/>{info.status==='ready'?(ta?'மீண்டும் திறந்து நிறுவு':'Restart & install'):ta?'புதுப்பிப்புகளைச் சரிபார்':'Check for updates'}</button></div>
+    <RefreshCw/>{info.status==='ready'?'Restart & install':'Check for updates'}</button></div>
  </section>
 }
 function AboutSuite({supportsHardware,browserLab}:{supportsHardware:boolean,browserLab:BrowserLab|null}){
@@ -904,9 +867,18 @@ function App(){
  const [insights,showInsights]=useState(false)
  const openAI=()=>{showInsights(true);go(2);window.scrollTo({top:0});document.getElementById('app-main-content')?.scrollTo({top:0})}
  useEffect(()=>{if(tab!==2)showInsights(false)},[tab])
- const [language,setLanguage]=useState<Language>(()=>localStorage.getItem('lab-language')==='ta'?'ta':'en')
+ const language='en' as const
  const [part,choose]=useState('esp'),[{net,row},selectPin]=useState({net:'',row:-1}),[dialog,show]=useState(''),[initial,setInitial]=useState(80)
  const [message,say]=useState(''),[lost,offline]=useState(false),[busy,wait]=useState(false)
+ const soundRef=useRef<BenchSound|null>(null)
+ if(!soundRef.current)soundRef.current=new BenchSound()
+ const [soundOn,setSoundOn]=useState<boolean>(()=>soundRef.current!.isEnabled())
+ const toggleSound=()=>{
+   const next=!(soundRef.current?.isEnabled()??soundOn)
+   soundRef.current?.setEnabled(next)
+   if(next)soundRef.current?.playClick()
+   setSoundOn(next)
+ }
  const commands=useRef(Promise.resolve(true))
  const generation=useRef(0),modal=useRef<HTMLDialogElement>(null)
  const t=APP_TEXT[language],sh=SHELL_TEXT[language],wireNames=WIRE_NAMES[language]
@@ -956,15 +928,6 @@ function App(){
    return ()=>window.removeEventListener('message',onMessage)
  },[])
  useEffect(()=>{
-   const svg=document.getElementById('splash-brand-svg')
-   if(svg&&language==='ta'){
-     svg.setAttribute('viewBox','0 0 6378 1294.12')
-     svg.style.width='108.43px'
-     const p=svg.querySelector('path')
-     if(p)p.setAttribute('d','M682 451.0588235V513.0588235H572V946.0588235H499V513.0588235H350Q302 513.0588235 261.0 525.5588235Q220 538.0588235 189.0 562.5588235Q158 587.0588235 138.0 625.0588235Q118 663.0588235 113 714.0588235Q132 687.0588235 163.0 670.0588235Q194 653.0588235 232 653.0588235Q264 653.0588235 291.0 664.0588235Q318 675.0588235 337.5 694.5588235Q357 714.0588235 368.0 741.0588235Q379 768.0588235 379 799.0588235Q379 834.0588235 367.0 862.0588235Q355 890.0588235 334.0 910.5588235Q313 931.0588235 283.5 942.0588235Q254 953.0588235 219 953.0588235Q180 953.0588235 148.0 937.5588235Q116 922.0588235 93.0 893.5588235Q70 865.0588235 57.0 825.0588235Q44 785.0588235 44 735.0588235Q44 665.0588235 67.5 612.0588235Q91 559.0588235 132.5 523.0588235Q174 487.0588235 229.5 469.0588235Q285 451.0588235 348 451.0588235ZM217 716.0588235Q198 716.0588235 182.5 722.5588235Q167 729.0588235 154.0 740.0588235Q141 751.0588235 132.0 764.5588235Q123 778.0588235 117 793.0588235Q126 841.0588235 155.0 865.5588235Q184 890.0588235 219 890.0588235Q258 890.0588235 281.5 865.0588235Q305 840.0588235 305 802.0588235Q305 764.0588235 282.0 740.0588235Q259 716.0588235 217 716.0588235Z M972 446.0588235Q1020 446.0588235 1064.0 462.5588235Q1108 479.0588235 1141.5 512.0588235Q1175 545.0588235 1195.0 595.5588235Q1215 646.0588235 1215 714.0588235V760.0588235Q1215 888.0588235 1315 888.0588235Q1365 888.0588235 1395.0 846.5588235Q1425 805.0588235 1425 731.0588235Q1425 689.0588235 1415.0 654.0588235Q1405 619.0588235 1387.0 590.0588235Q1369 561.0588235 1345.5 538.5588235Q1322 516.0588235 1295 501.0588235L1335 442.0588235Q1365 459.0588235 1395.0 486.0588235Q1425 513.0588235 1448.5 549.0588235Q1472 585.0588235 1487.0 630.5588235Q1502 676.0588235 1502 731.0588235Q1502 782.0588235 1488.5 823.0588235Q1475 864.0588235 1450.0 893.0588235Q1425 922.0588235 1390.0 937.5588235Q1355 953.0588235 1312 953.0588235Q1226 953.0588235 1182.0 901.5588235Q1138 850.0588235 1138 763.0588235V720.0588235Q1138 617.0588235 1094.0 564.0588235Q1050 511.0588235 966 511.0588235Q882 511.0588235 830.5 564.5588235Q779 618.0588235 778 720.0588235Q795 691.0588235 828.0 672.0588235Q861 653.0588235 901 653.0588235Q933 653.0588235 960.0 664.0588235Q987 675.0588235 1006.5 694.5588235Q1026 714.0588235 1037.0 741.0588235Q1048 768.0588235 1048 799.0588235Q1048 834.0588235 1036.0 862.0588235Q1024 890.0588235 1003.0 910.5588235Q982 931.0588235 952.5 942.0588235Q923 953.0588235 888 953.0588235Q849 953.0588235 817.0 938.0588235Q785 923.0588235 762.0 894.0588235Q739 865.0588235 726.0 823.0588235Q713 781.0588235 713 727.0588235Q713 655.0588235 733.5 602.0588235Q754 549.0588235 789.5 514.5588235Q825 480.0588235 872.0 463.0588235Q919 446.0588235 972 446.0588235ZM886 716.0588235Q867 716.0588235 851.5 722.5588235Q836 729.0588235 823.0 740.0588235Q810 751.0588235 801.0 764.5588235Q792 778.0588235 786 793.0588235Q795 841.0588235 824.0 865.5588235Q853 890.0588235 888 890.0588235Q927 890.0588235 950.5 865.0588235Q974 840.0588235 974 802.0588235Q974 764.0588235 951.0 740.0588235Q928 716.0588235 886 716.0588235ZM1105 243.05882350000002Q1130 243.05882350000002 1146.5 259.5588235Q1163 276.0588235 1163 299.0588235Q1163 322.0588235 1146.5 338.5588235Q1130 355.0588235 1107 355.0588235Q1082 355.0588235 1065.5 338.5588235Q1049 322.0588235 1049 299.0588235Q1049 276.0588235 1065.5 259.5588235Q1082 243.05882350000002 1105 243.05882350000002Z M1871 446.0588235Q1928 446.0588235 1977.0 465.5588235Q2026 485.0588235 2062.0 520.5588235Q2098 556.0588235 2118.5 605.0588235Q2139 654.0588235 2139 713.0588235Q2139 740.0588235 2134.5 766.0588235Q2130 792.0588235 2123.0 814.5588235Q2116 837.0588235 2107.5 854.5588235Q2099 872.0588235 2092 883.0588235H2277V451.0588235H2351V946.0588235H2027L2004 898.0588235Q2033 862.0588235 2047.5 815.5588235Q2062 769.0588235 2062 718.0588235Q2062 672.0588235 2048.5 634.0588235Q2035 596.0588235 2009.5 569.0588235Q1984 542.0588235 1948.0 527.0588235Q1912 512.0588235 1866 512.0588235Q1819 512.0588235 1781.0 527.0588235Q1743 542.0588235 1716.0 569.0588235Q1689 596.0588235 1673.5 634.5588235Q1658 673.0588235 1657 719.0588235Q1675 690.0588235 1707.0 671.5588235Q1739 653.0588235 1779 653.0588235Q1811 653.0588235 1838.0 664.0588235Q1865 675.0588235 1884.5 694.5588235Q1904 714.0588235 1915.0 741.0588235Q1926 768.0588235 1926 799.0588235Q1926 834.0588235 1914.0 862.0588235Q1902 890.0588235 1881.0 910.5588235Q1860 931.0588235 1830.5 942.0588235Q1801 953.0588235 1766 953.0588235Q1727 953.0588235 1695.0 937.0588235Q1663 921.0588235 1640.0 891.5588235Q1617 862.0588235 1604.0 820.5588235Q1591 779.0588235 1591 729.0588235Q1591 666.0588235 1612.0 613.5588235Q1633 561.0588235 1670.0 524.0588235Q1707 487.0588235 1758.5 466.5588235Q1810 446.0588235 1871 446.0588235ZM1764 716.0588235Q1745 716.0588235 1729.5 722.5588235Q1714 729.0588235 1701.0 740.0588235Q1688 751.0588235 1679.0 764.5588235Q1670 778.0588235 1664 793.0588235Q1673 841.0588235 1702.0 865.5588235Q1731 890.0588235 1766 890.0588235Q1805 890.0588235 1828.5 865.0588235Q1852 840.0588235 1852 802.0588235Q1852 764.0588235 1829.0 740.0588235Q1806 716.0588235 1764 716.0588235Z M2800 446.0588235Q2866 446.0588235 2923.5 466.0588235Q2981 486.0588235 3019 512.0588235Q3052 489.0588235 3109.0 470.0588235Q3166 451.0588235 3242 451.0588235H3483V513.0588235H3369V946.0588235H3295V514.0588235H3235Q3125 514.0588235 3072 550.0588235Q3093 569.0588235 3112.5 591.5588235Q3132 614.0588235 3147.0 641.0588235Q3162 668.0588235 3170.5 701.5588235Q3179 735.0588235 3179 776.0588235Q3179 860.0588235 3137.0 906.5588235Q3095 953.0588235 3023 953.0588235Q2954 953.0588235 2912.0 906.5588235Q2870 860.0588235 2870 777.0588235Q2870 737.0588235 2878.0 704.5588235Q2886 672.0588235 2900.0 645.0588235Q2914 618.0588235 2931.5 595.5588235Q2949 573.0588235 2969 554.0588235Q2944 540.0588235 2902.0 525.0588235Q2860 510.0588235 2796 510.0588235Q2743 510.0588235 2698.0 523.5588235Q2653 537.0588235 2619.5 563.0588235Q2586 589.0588235 2564.5 626.0588235Q2543 663.0588235 2539 711.0588235Q2558 685.0588235 2588.5 669.0588235Q2619 653.0588235 2656 653.0588235Q2688 653.0588235 2715.0 664.0588235Q2742 675.0588235 2761.5 694.5588235Q2781 714.0588235 2792.0 741.0588235Q2803 768.0588235 2803 799.0588235Q2803 834.0588235 2791.0 862.0588235Q2779 890.0588235 2758.0 910.5588235Q2737 931.0588235 2707.5 942.0588235Q2678 953.0588235 2643 953.0588235Q2604 953.0588235 2572.0 938.0588235Q2540 923.0588235 2517.0 895.5588235Q2494 868.0588235 2481.0 828.5588235Q2468 789.0588235 2468 739.0588235Q2468 666.0588235 2495.0 611.0588235Q2522 556.0588235 2567.5 519.5588235Q2613 483.0588235 2673.0 464.5588235Q2733 446.0588235 2800 446.0588235ZM3104 774.0588235Q3104 739.0588235 3096.0 709.5588235Q3088 680.0588235 3076.0 657.0588235Q3064 634.0588235 3049.5 617.0588235Q3035 600.0588235 3022 589.0588235Q3010 600.0588235 2996.5 617.0588235Q2983 634.0588235 2971.5 657.0588235Q2960 680.0588235 2952.5 709.0588235Q2945 738.0588235 2945 774.0588235Q2945 826.0588235 2965.0 857.0588235Q2985 888.0588235 3026 888.0588235Q3063 888.0588235 3083.5 857.0588235Q3104 826.0588235 3104 774.0588235ZM2641 716.0588235Q2622 716.0588235 2606.5 722.5588235Q2591 729.0588235 2578.0 740.0588235Q2565 751.0588235 2556.0 764.5588235Q2547 778.0588235 2541 793.0588235Q2550 841.0588235 2579.0 865.5588235Q2608 890.0588235 2643 890.0588235Q2682 890.0588235 2705.5 865.0588235Q2729 840.0588235 2729 802.0588235Q2729 764.0588235 2706.0 740.0588235Q2683 716.0588235 2641 716.0588235ZM2975 243.05882350000002Q3000 243.05882350000002 3016.5 259.5588235Q3033 276.0588235 3033 299.0588235Q3033 322.0588235 3016.5 338.5588235Q3000 355.0588235 2977 355.0588235Q2952 355.0588235 2935.5 338.5588235Q2919 322.0588235 2919 299.0588235Q2919 276.0588235 2935.5 259.5588235Q2952 243.05882350000002 2975 243.05882350000002Z M4206 628.0588235Q4274 628.0588235 4317.5 679.0588235Q4361 730.0588235 4361 828.0588235Q4361 885.0588235 4339.5 932.0588235Q4318 979.0588235 4278.0 1012.5588235Q4238 1046.0588235 4179.5 1065.0588235Q4121 1084.0588235 4048 1084.0588235H3870Q3838 1084.0588235 3824.0 1097.5588235Q3810 1111.0588235 3810 1133.0588235Q3810 1150.0588235 3817.5 1166.0588235Q3825 1182.0588235 3834 1195.0588235L3772 1228.0588235Q3758 1210.0588235 3746.0 1184.0588235Q3734 1158.0588235 3734 1126.0588235Q3734 1095.0588235 3744.5 1074.5588235Q3755 1054.0588235 3772.0 1042.0588235Q3789 1030.0588235 3810.5 1025.0588235Q3832 1020.0588235 3854 1020.0588235H4044Q4104 1020.0588235 4148.5 1006.0588235Q4193 992.0588235 4223.0 966.5588235Q4253 941.0588235 4268.0 905.5588235Q4283 870.0588235 4283 828.0588235Q4283 761.0588235 4258.0 725.5588235Q4233 690.0588235 4185 690.0588235Q4156 690.0588235 4131.5 709.5588235Q4107 729.0588235 4096 762.0588235V946.0588235H4020V513.0588235H3854V946.0588235H3779V451.0588235H4286V513.0588235H4096V681.0588235Q4110 660.0588235 4139.5 644.0588235Q4169 628.0588235 4206 628.0588235Z M5213 182.05882350000002Q5262 182.05882350000002 5301.5 198.05882350000002Q5341 214.05882350000002 5368.5 243.05882350000002Q5396 272.0588235 5410.5 314.0588235Q5425 356.0588235 5425 407.0588235V946.0588235H5352V417.0588235Q5352 336.0588235 5316.5 291.0588235Q5281 246.05882350000002 5209 246.05882350000002Q5155 246.05882350000002 5122.5 276.0588235Q5090 306.0588235 5090 354.0588235Q5090 403.0588235 5120.0 431.0588235Q5150 459.0588235 5197 461.0588235H5207V946.0588235H4883L4860 898.0588235Q4889 862.0588235 4903.5 815.5588235Q4918 769.0588235 4918 718.0588235Q4918 672.0588235 4904.5 634.0588235Q4891 596.0588235 4865.5 569.0588235Q4840 542.0588235 4804.0 527.0588235Q4768 512.0588235 4722 512.0588235Q4675 512.0588235 4637.0 527.0588235Q4599 542.0588235 4572.0 569.0588235Q4545 596.0588235 4529.5 634.5588235Q4514 673.0588235 4513 719.0588235Q4531 690.0588235 4563.0 671.5588235Q4595 653.0588235 4635 653.0588235Q4667 653.0588235 4694.0 664.0588235Q4721 675.0588235 4740.5 694.5588235Q4760 714.0588235 4771.0 741.0588235Q4782 768.0588235 4782 799.0588235Q4782 834.0588235 4770.0 862.0588235Q4758 890.0588235 4737.0 910.5588235Q4716 931.0588235 4686.5 942.0588235Q4657 953.0588235 4622 953.0588235Q4583 953.0588235 4551.0 937.0588235Q4519 921.0588235 4496.0 891.5588235Q4473 862.0588235 4460.0 820.5588235Q4447 779.0588235 4447 729.0588235Q4447 666.0588235 4468.0 613.5588235Q4489 561.0588235 4526.0 524.0588235Q4563 487.0588235 4614.5 466.5588235Q4666 446.0588235 4727 446.0588235Q4784 446.0588235 4833.0 465.5588235Q4882 485.0588235 4918.0 520.5588235Q4954 556.0588235 4974.5 605.0588235Q4995 654.0588235 4995 713.0588235Q4995 740.0588235 4990.5 766.0588235Q4986 792.0588235 4979.0 814.5588235Q4972 837.0588235 4963.5 854.5588235Q4955 872.0588235 4948 883.0588235H5133V513.0588235Q5076 496.0588235 5045.5 453.5588235Q5015 411.0588235 5015 354.0588235Q5015 316.0588235 5029.5 284.0588235Q5044 252.05882350000002 5070.5 229.55882350000002Q5097 207.05882350000002 5133.0 194.55882350000002Q5169 182.05882350000002 5213 182.05882350000002ZM4620 716.0588235Q4601 716.0588235 4585.5 722.5588235Q4570 729.0588235 4557.0 740.0588235Q4544 751.0588235 4535.0 764.5588235Q4526 778.0588235 4520 793.0588235Q4529 841.0588235 4558.0 865.5588235Q4587 890.0588235 4622 890.0588235Q4661 890.0588235 4684.5 865.0588235Q4708 840.0588235 4708 802.0588235Q4708 764.0588235 4685.0 740.0588235Q4662 716.0588235 4620 716.0588235Z M5805 446.0588235Q5853 446.0588235 5897.0 462.5588235Q5941 479.0588235 5974.5 512.0588235Q6008 545.0588235 6028.0 595.5588235Q6048 646.0588235 6048 714.0588235V760.0588235Q6048 888.0588235 6148 888.0588235Q6198 888.0588235 6228.0 846.5588235Q6258 805.0588235 6258 731.0588235Q6258 689.0588235 6248.0 654.0588235Q6238 619.0588235 6220.0 590.0588235Q6202 561.0588235 6178.5 538.5588235Q6155 516.0588235 6128 501.0588235L6168 442.0588235Q6198 459.0588235 6228.0 486.0588235Q6258 513.0588235 6281.5 549.0588235Q6305 585.0588235 6320.0 630.5588235Q6335 676.0588235 6335 731.0588235Q6335 782.0588235 6321.5 823.0588235Q6308 864.0588235 6283.0 893.0588235Q6258 922.0588235 6223.0 937.5588235Q6188 953.0588235 6145 953.0588235Q6059 953.0588235 6015.0 901.5588235Q5971 850.0588235 5971 763.0588235V720.0588235Q5971 617.0588235 5927.0 564.0588235Q5883 511.0588235 5799 511.0588235Q5715 511.0588235 5663.5 564.5588235Q5612 618.0588235 5611 720.0588235Q5628 691.0588235 5661.0 672.0588235Q5694 653.0588235 5734 653.0588235Q5766 653.0588235 5793.0 664.0588235Q5820 675.0588235 5839.5 694.5588235Q5859 714.0588235 5870.0 741.0588235Q5881 768.0588235 5881 799.0588235Q5881 834.0588235 5869.0 862.0588235Q5857 890.0588235 5836.0 910.5588235Q5815 931.0588235 5785.5 942.0588235Q5756 953.0588235 5721 953.0588235Q5682 953.0588235 5650.0 938.0588235Q5618 923.0588235 5595.0 894.0588235Q5572 865.0588235 5559.0 823.0588235Q5546 781.0588235 5546 727.0588235Q5546 655.0588235 5566.5 602.0588235Q5587 549.0588235 5622.5 514.5588235Q5658 480.0588235 5705.0 463.0588235Q5752 446.0588235 5805 446.0588235ZM5719 716.0588235Q5700 716.0588235 5684.5 722.5588235Q5669 729.0588235 5656.0 740.0588235Q5643 751.0588235 5634.0 764.5588235Q5625 778.0588235 5619 793.0588235Q5628 841.0588235 5657.0 865.5588235Q5686 890.0588235 5721 890.0588235Q5760 890.0588235 5783.5 865.0588235Q5807 840.0588235 5807 802.0588235Q5807 764.0588235 5784.0 740.0588235Q5761 716.0588235 5719 716.0588235ZM5938 243.05882350000002Q5963 243.05882350000002 5979.5 259.5588235Q5996 276.0588235 5996 299.0588235Q5996 322.0588235 5979.5 338.5588235Q5963 355.0588235 5940 355.0588235Q5915 355.0588235 5898.5 338.5588235Q5882 322.0588235 5882 299.0588235Q5882 276.0588235 5898.5 259.5588235Q5915 243.05882350000002 5938 243.05882350000002Z')
-   }
- },[language])
- useEffect(()=>{
    if(!s&&!lost)return
    const overlay=document.getElementById('splash-overlay')
    if(!overlay)return
@@ -975,10 +938,45 @@ function App(){
  },[s,lost])
  useEffect(()=>{if(dialog)modal.current?.showModal();else modal.current?.close()},[dialog])
  useEffect(()=>{if(message){const x=setTimeout(()=>say(''),5500);return ()=>clearTimeout(x)}},[message])
+ useEffect(()=>{
+   const sound=soundRef.current
+   if(!sound)return
+   const unlock=()=>{if(sound.isEnabled())sound.unlock()}
+   window.addEventListener('pointerdown',unlock,{passive:true})
+   window.addEventListener('keydown',unlock,{passive:true})
+   return ()=>{
+     window.removeEventListener('pointerdown',unlock)
+     window.removeEventListener('keydown',unlock)
+     sound.dispose()
+   }
+ },[])
+ useEffect(()=>{
+   const sound=soundRef.current
+   if(!sound)return
+   const l=s?.local
+   if(!s||lost||!l||!l.valid){sound.silence();return}
+   const alarmConnected=!s.wires.includes('alarm')
+   const sync=()=>sound.update({
+     motorA:l.motor_a,
+     motorB:l.motor_b,
+     load:s.load,
+     fault:l.state==='FAULT',
+     alarmConnected,
+     paused:s.paused,
+     speed:s.speed
+   })
+   sync()
+   if(!soundOn||s.paused||l.state!=='FAULT'||!alarmConnected)return
+   const id=window.setInterval(sync,140)
+   return ()=>clearInterval(id)
+ },[s?.id,s?.local?.seq,s?.local?.state,s?.local?.motor_a,s?.local?.motor_b,s?.local?.valid,s?.load,s?.paused,s?.speed,s?.wires.join(','),lost,soundOn])
  // Serialize fast input without dropping the last slider value. Each command stays
  // tied to its original run, which the server checks before accepting the action.
  const act:Command=(cmd,value)=>{
    if(!s||lost)return Promise.resolve(false)
+   if(soundOn&&(cmd==='arm'||cmd==='mode'||cmd==='fault'||cmd==='wire'||cmd==='restore')){
+     soundRef.current?.playClick(cmd==='arm'||cmd==='fault')
+   }
    commands.current=commands.current.then(async()=>{
    generation.current++
    wait(true)
@@ -1025,7 +1023,7 @@ function App(){
    <button aria-pressed={!pendingVirtual} onClick={()=>{if(virtual)show(supportsHardware?'hardware':'download')}}><Usb/>{t.hardware}</button>
  </Choices>
 
- return <LangCtx.Provider value={language}><StudioShell tab={tab} go={go} language={language} onLanguageChange={setLanguage} description={sh.appTitle}
+ return <StudioShell tab={tab} go={go} description={sh.appTitle}
    session={s?(supportsHardware?sh.localSession(s.id,virtual):sh.onlineSession(s.id)):sh.brand}>
  {!s||lost?<div className="category-grid lab-grid"><section className="category-card static-card panel offline"><Plug/><h2>{lost?t.offlineTitle:t.startingTitle}</h2>
  {lost&&<p>{t.offlineBody}</p>}</section></div>:<>
@@ -1034,7 +1032,7 @@ function App(){
  {tab<3&&<Stats s={s}/>}
  {tab===2&&notices}
  {tab<2&&<><div className={tab===1?"workgrid pin-grid":"workgrid bench-grid"}><Circuit s={s} act={act} select={id=>openPart(id)} selected={tab===1?part:''} net={tab===1?net:''} inspect={openNet}/>
- <div className="side-panel">{tab===1?<Pins s={s} id={part} setPart={id=>openPart(id,'',false)} net={net} row={row} onSelect={trace} act={act}/>:<div className="control-col">{source}{!supportsHardware||virtual?<Control s={s} act={act} reset={()=>{setInitial(s.initial);show('new')}}/>:<Hardware s={s} act={act}/>}</div>}{notices}</div></div>
+ <div className="side-panel">{tab===1?<Pins s={s} id={part} setPart={id=>openPart(id,'',false)} net={net} row={row} onSelect={trace} act={act}/>:<div className="control-col">{source}{!supportsHardware||virtual?<Control s={s} act={act} reset={()=>{setInitial(s.initial);show('new')}} soundOn={soundOn} onToggleSound={toggleSound}/>:<Hardware s={s} act={act}/>}</div>}{notices}</div></div>
  {tab===0&&<div className="workgrid lower"><Chart rows={s.history} offline={s.stale}/>
  <div className="stack"><section className="category-card static-card panel advisory"><div className="between"><h2 className="cat-title"><BrainCircuit/>{t.thermalAdvisory}</h2><button className="text" onClick={openAI}>{aiText[language].title} <ChevronRight/></button></div>
  <strong>{previewOn(s)?risk(s.current,language):t.hwAiOff}</strong><p>{previewOn(s)?(current?.ai?t.aiVotesShort(current.ai.votes,s.report.origin==='research'):t.aiWaitSamples):t.aiExcluded}</p></section>
@@ -1061,7 +1059,7 @@ function App(){
  <button className="primary full" disabled={busy} onClick={async()=>{if(await act('source',dialog)){show('');go(0);trace('')}}}>{t.dialogSwitchBtn(virtual)}</button></>:null}
  </dialog>
  </>}
- </StudioShell></LangCtx.Provider>
+ </StudioShell>
 }
 createRoot(document.getElementById('root')!).render(<App/>)
 

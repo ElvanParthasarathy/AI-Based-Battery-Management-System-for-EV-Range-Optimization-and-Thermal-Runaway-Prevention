@@ -160,24 +160,19 @@ html[data-theme=dark] .bms {
   .bms button.text:hover:not(:disabled) {text-decoration:underline;text-underline-offset:3px}
   .bms :is(.primary,.stop):hover:not(:disabled) {opacity:.88}
 }
-/* Translate just the highlight. Scaling the outer bar on press shifts every hit target. */
-#app-sidebar .sidebar-nav:is([data-motion-bound],[data-floating-nav-bound]) .mobile-nav-pill,
+/* Restore full Studio sidebar & floating pill hover/glide/squish motion; only keep .preference-pill crisp */
 .preference-pill[data-motion-bound]::before {
   transition:opacity .14s ease,background-color .14s ease!important;
   scale:none!important;--pill-scale-x:1!important;--pill-scale-y:1!important
 }
+#app-sidebar :is(a,.nav-item,.rail-util-trigger) {
+  -webkit-touch-callout:none;-webkit-user-drag:none;user-select:none
+}
 @media(min-width:769px) {
-  #app-sidebar .sidebar-nav {overflow:hidden!important;border-radius:29px}
-  #app-sidebar .sidebar-nav .nav-item,
-  #app-sidebar .sidebar-nav .nav-item:active,
-  #app-sidebar .sidebar-nav .nav-item:active .nav-icon {transform:none!important}
   #app-shell #app-sidebar .nav-item .studio-mobile {display:none!important}
 }
-#app-sidebar .sidebar-nav[data-motion-bound] .nav-item:not(.active,.nav-preview):is(:hover,[data-nav-pending]) {
-  background:transparent!important
-}
-#app-sidebar .sidebar-nav[data-motion-bound][data-pressing] .nav-item::after {display:none}
 @media(max-width:768px) {
+  #app-main-content {padding-top:calc(58px + env(safe-area-inset-top, 0px))!important}
   .bms .pin-row {contain:layout style}
   .bms .circuitSvg [filter],.bms .circuitSvg .pixel,.bms .trace .conductor,.bms .part.selected {filter:none!important}
   .bms .part {transition:none}
@@ -186,7 +181,6 @@ html[data-theme=dark] .bms {
   }
   #app-shell #app-sidebar .nav-item .studio-desktop {display:none!important}
   #app-sidebar .nav-profile-avatar {border-width:1px;padding:0}
-  #app-sidebar .sidebar-nav a { -webkit-user-drag:none }
 }
 .preference-pill[data-motion-bound] {
   touch-action:pan-y pinch-zoom;isolation:isolate;min-width:0;padding:3px;
@@ -204,7 +198,7 @@ html[data-theme=dark] .bms {
 .bms .preference-pill>button:disabled {opacity:.66}
 .bms .preference-pill>button[aria-pressed=true]:disabled {opacity:1}
 @media(prefers-reduced-motion:reduce) {
-  #app-sidebar .sidebar-nav[data-motion-bound] .mobile-nav-pill,
+  #app-sidebar .sidebar-nav[data-floating-nav-bound] .mobile-nav-pill,
   .preference-pill[data-motion-bound]::before {transition:none!important}
 }
 .bms .stats {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:20px;align-items:start}
@@ -242,7 +236,6 @@ html[data-theme=dark] .bms {
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:10px;
   border-top:1px solid var(--line);padding-top:var(--section);container-type:inline-size
 }
-.bms:lang(ta) .test-tools {grid-template-columns:minmax(0,1.16fr) minmax(0,1fr)}
 .bms .tests {display:contents}
 .bms .tests summary,.bms .test-tools .emergency {
   grid-row:1;justify-content:center;padding:8px 12px;gap:6px;font-size:.87rem;
@@ -602,7 +595,6 @@ html:has(.circuit-dialog[open]) {overflow:hidden}
   #app-shell *,#app-shell *::before,#app-shell *::after,.bms.picker-menu {transition:none!important;animation:none!important;scroll-behavior:auto!important}
   .bms details::details-content {transition:none!important}
   .bms .press-wave {display:none}
-  #app-sidebar .sidebar-nav[data-pressing] {--pill-scale-x:1;--pill-scale-y:1}
 }
 @media(prefers-reduced-transparency:reduce) {
   #app-shell :is(#app-sidebar,.sidebar-backdrop,.mobile-controls-glass,.settings-popup,.top-menu-dropdown,.preference-pill) {background:var(--bg-panel)!important;backdrop-filter:none!important}
@@ -697,11 +689,11 @@ html:has(.circuit-dialog[open]) {overflow:hidden}
   top: 0;
   left: 0;
   right: 0;
-  height: 48px;
+  height: 40px;
   z-index: 1200;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   padding: 0 148px 0 14px;
   background: transparent !important;
   border: none !important;
@@ -732,36 +724,12 @@ body:has(#app-shell.is-electron) {
   touch-action: pan-y pinch-zoom;
 }
 #app-shell.is-electron > #app-main-content::-webkit-scrollbar-track {
-  margin-top: 50px;
+  margin-top: 42px;
   margin-bottom: 10px;
 }
 #app-shell.is-electron[data-desktop-scrolled] > #app-main-content {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, rgba(0, 0, 0, 0.25) 26px, rgba(0, 0, 0, 0.72) 52px, #000 74px, #000 100%);
-  mask-image: linear-gradient(to bottom, transparent 0px, rgba(0, 0, 0, 0.25) 26px, rgba(0, 0, 0, 0.72) 52px, #000 74px, #000 100%);
-}
-.electron-topbar-left {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-  opacity: var(--desktop-title-opacity, 1);
-  translate: 0 var(--desktop-title-offset, 0px);
-  transition: opacity 180ms ease-out, translate 180ms ease-out;
-}
-.electron-topbar-labels {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-.electron-topbar-page {
-  font-size: 1.08rem;
-  font-weight: 750;
-  letter-spacing: normal;
-  line-height: 1.15;
-  color: var(--text-main);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, rgba(0, 0, 0, 0.35) 20px, #000 42px, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0px, rgba(0, 0, 0, 0.35) 20px, #000 42px, #000 100%);
 }
 .electron-topbar-right {
   display: flex;
@@ -808,22 +776,11 @@ html[data-theme='dark'] .electron-update-pill.ready {
 }
 
 @media (min-width: 769px) {
-  #app-shell.is-electron > .electron-topbar {
-    padding-left: calc(
-      var(--desktop-nav-offset, 114px) +
-      var(--desktop-gutter, 28px) +
-      max(
-        clamp(20px, 1.8vw, 26px),
-        (100vw - var(--desktop-nav-offset, 114px) - 2 * var(--desktop-gutter, 28px) - 1600px) / 2 + clamp(20px, 1.8vw, 26px)
-      )
-    );
-    padding-right: 148px;
-  }
   #app-shell.is-electron > #app-main-content {
-    padding-top: 64px !important;
+    padding-top: 42px !important;
   }
   #app-shell.is-electron > #app-sidebar {
-    top: max(72px, calc(50vh - 220px));
+    top: max(60px, calc(50vh - 220px));
   }
 }
 @media (max-width: 768px) {
@@ -832,38 +789,24 @@ html[data-theme='dark'] .electron-update-pill.ready {
     display: none !important;
   }
   #app-shell.is-electron > .electron-topbar {
-    height: 54px;
-    padding-inline: max(var(--mobile-content-start, 38px), env(safe-area-inset-left, 0px)) 148px;
-  }
-  #app-shell.is-electron .electron-topbar-left {
-    opacity: var(--mobile-title-opacity, 1);
-    translate: 0 var(--mobile-title-offset, 0px);
-  }
-  #app-shell.is-electron .electron-topbar-labels {
-    flex-direction: row;
-    align-items: center;
-  }
-  #app-shell.is-electron .electron-topbar-page {
-    font-size: 16px;
-    font-weight: 750;
-    line-height: 1.2;
-    color: var(--text-main);
+    height: 40px;
+    padding-inline: 14px 148px;
   }
   #app-shell.is-electron {
-    --mobile-controls-top: 56px;
+    --mobile-controls-top: 42px;
   }
   #app-shell.is-electron > :is(.mobile-controls-glass, .mobile-header-controls, #mobile-menu-dropdown) {
-    top: 56px;
+    top: 42px;
   }
   #app-shell.is-electron > #app-main-content {
     margin-top: 0 !important;
     height: 100vh !important;
-    padding-top: 112px !important;
+    padding-top: 94px !important;
     padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important;
   }
   #app-shell.is-electron[data-mobile-scrolled] > #app-main-content {
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0px, rgba(0, 0, 0, 0.22) 34px, rgba(0, 0, 0, 0.72) 72px, #000 106px, #000 100%);
-    mask-image: linear-gradient(to bottom, transparent 0px, rgba(0, 0, 0, 0.22) 34px, rgba(0, 0, 0, 0.72) 72px, #000 106px, #000 100%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0px, rgba(0, 0, 0, 0.28) 38px, rgba(0, 0, 0, 0.78) 68px, #000 94px, #000 100%);
+    mask-image: linear-gradient(to bottom, transparent 0px, rgba(0, 0, 0, 0.28) 38px, rgba(0, 0, 0, 0.78) 68px, #000 94px, #000 100%);
   }
 }
 @media print {

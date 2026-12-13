@@ -61,7 +61,7 @@ function applyTitleBarTheme(effective) {
     view.setTitleBarOverlay({
       color: '#00000000',
       symbolColor: dark ? '#e9edef' : '#111b21',
-      height: 48
+      height: 40
     })
   } catch {}
 }
@@ -80,7 +80,6 @@ function fail(reason) {
 async function start() {
   const prefs = readPrefs()
   const initialDark = resolveIsDark(prefs.theme)
-  const initialLang = prefs.language === 'ta' ? 'ta' : 'en'
 
   view = new BrowserWindow({
     width: 1390,
@@ -94,7 +93,7 @@ async function start() {
     titleBarOverlay: {
       color: '#00000000',
       symbolColor: initialDark ? '#e9edef' : '#111b21',
-      height: 48
+      height: 40
     },
     show: false,
     webPreferences: {
@@ -106,6 +105,19 @@ async function start() {
     }
   })
   view.removeMenu()
+  view.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || input.alt) return
+    const key = String(input.key || '').toLowerCase()
+    const mod = input.control || input.meta
+    if ((mod && key === 'r') || key === 'f5') {
+      event.preventDefault()
+      if (input.shift || (key === 'f5' && mod)) view.webContents.reloadIgnoringCache()
+      else view.webContents.reload()
+    } else if (isDev && ((mod && input.shift && key === 'i') || key === 'f12')) {
+      event.preventDefault()
+      view.webContents.toggleDevTools()
+    }
+  })
   view.webContents.setWindowOpenHandler(({ url }) => {
     if (allowedExternal.some(prefix => url === prefix || url.startsWith(prefix + '/'))) shell.openExternal(url)
     return { action: 'deny' }
@@ -116,10 +128,6 @@ async function start() {
     if (!view || event.sender !== view.webContents || (effective !== 'light' && effective !== 'dark')) return
     savePrefs({ theme: effective })
     applyTitleBarTheme(effective)
-  })
-  ipcMain.on('bms:language', (event, language) => {
-    if (!view || event.sender !== view.webContents || (language !== 'en' && language !== 'ta')) return
-    savePrefs({ language })
   })
   nativeTheme.on('updated', () => {
     const saved = readPrefs().theme
@@ -132,7 +140,7 @@ async function start() {
       if (view && !view.isDestroyed()) view.show()
     })
     void view.loadFile(join(__dirname, 'splash.html'), {
-      query: { theme: initialDark ? 'dark' : 'light', lang: initialLang }
+      query: { theme: initialDark ? 'dark' : 'light' }
     })
   }
 
@@ -208,7 +216,7 @@ async function start() {
 
   if (!smoke) {
     const elapsed = Date.now() - splashShownAt
-    if (elapsed < 750) await new Promise(r => setTimeout(r, 750 - elapsed))
+    if (elapsed < 1450) await new Promise(r => setTimeout(r, 1450 - elapsed))
   }
 
   await view.loadURL(uiUrl)
