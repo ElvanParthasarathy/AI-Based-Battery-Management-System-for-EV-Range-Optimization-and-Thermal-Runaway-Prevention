@@ -86,7 +86,8 @@ jobs:
           $ErrorActionPreference = "Stop"
           $zip = Join-Path $env:RUNNER_TEMP 'electron.zip'
           $unpacked = Join-Path $env:RUNNER_TEMP 'runtime'
-          Invoke-WebRequest 'https://github.com/electron/electron/releases/download/v43.2.0/electron-v43.2.0-win32-x64.zip' -OutFile $zip
+          curl.exe -fsSL --connect-timeout 30 --max-time 300 --retry 3 -o $zip 'https://github.com/electron/electron/releases/download/v43.2.0/electron-v43.2.0-win32-x64.zip'
+          if ($LASTEXITCODE -ne 0) { throw 'Electron download failed' }
           if ((Get-FileHash -LiteralPath $zip).Hash -ne 'EBA5F5088AF40ECB364FE258809C79A5234C6ECE5A75C64722772EBA01B02786') { throw 'Electron checksum mismatch' }
           Expand-Archive -LiteralPath $zip -DestinationPath $unpacked
           $compiler = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'

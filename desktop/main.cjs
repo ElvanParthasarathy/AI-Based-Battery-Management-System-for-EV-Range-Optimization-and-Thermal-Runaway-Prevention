@@ -303,6 +303,7 @@ async function start() {
       show: !smoke,
       resizable: false,
       maximizable: false,
+      minimizable: false,
       parent: view,
       center: true,
       autoHideMenuBar: true,
@@ -415,7 +416,7 @@ async function start() {
         if(aboutWin&&!aboutWin.isDestroyed()&&aboutWin.webContents.getURL().includes('about=1')){
           try{
             const ok=await aboutWin.webContents.executeJavaScript("Boolean(document.querySelector('.about-win-root')&&!document.querySelector('#app-sidebar'))")
-            if(ok){const fixed=!aboutWin.isResizable()&&!aboutWin.isMaximizable();aboutWin.close();return fixed}
+            if(ok){const fixed=!aboutWin.isResizable()&&!aboutWin.isMaximizable()&&!aboutWin.isMinimizable();aboutWin.close();return fixed}
           }catch{}
         }
         await new Promise(r=>setTimeout(r,100))

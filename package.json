@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node desktop/dev-server.mjs",
     "electron:dev": "node desktop/run-dev.cjs",
+    "desktop:installer": "powershell -NoProfile -ExecutionPolicy Bypass -File desktop/build-installer.ps1",
     "build": "node build.mjs",
     "start": "python server.py --open",
     "test": "python -m unittest discover -s tests -v"
