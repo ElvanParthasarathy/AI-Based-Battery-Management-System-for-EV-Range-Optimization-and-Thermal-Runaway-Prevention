@@ -233,7 +233,7 @@ class Tools {
     await fs.mkdir(this.sketch, { recursive: true })
     await fs.mkdir(this.output, { recursive: true })
     await fs.writeFile(join(this.sketch, 'BMS_Monitor.ino'), source)
-    await this.cli(['compile', '--fqbn', target, '--output-dir', this.output, '--jobs', '2', this.sketch])
+    await this.cli(['compile', '--fqbn', target, '--output-dir', this.output, '--jobs', '1', this.sketch])
     const files = await this.fingerprints(this.output)
     this.build = { source, files }
     this.builds.production = {
@@ -263,7 +263,7 @@ class Tools {
       '--output-dir',
       this.virtualOutput,
       '--jobs',
-      '2',
+      '1',
       this.virtualSketch
     ])
     const files = await this.fingerprints(this.virtualOutput)

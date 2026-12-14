@@ -103,20 +103,24 @@ export class VirtualBoard {
   tick(fault='normal',drag=50){
     const o=this.io.output
     const amps=(o(8)+o(9))*(.066+.00116*drag)
-    const ampsNow=fault==='over'&&amps ? .47 : amps
+    const ampsNow=fault==='over'&&amps ? .47 : (fault==='stall'&&amps ? .61 : amps)
     const soc=Math.max(0,this.charge-o(12)*40)
     const ocv=soc<10?3.15+.035*soc:soc<80?3.5+.0064*(soc-10):3.948+.0126*(soc-80)
-    const volts=fault==='battery'?0:ocv-.11*ampsNow
-    this.heat=fault==='heat'?Math.min(52,this.heat+.8):Math.max(29,this.heat-.8)
+    const volts=fault==='battery'||fault==='stop'?0:(fault==='sag'?3.05:(fault==='high'?4.32:ocv-.11*ampsNow))
+    this.heat=fault==='heat'?Math.min(48,this.heat+.8):Math.max(29,this.heat-.8)
+    const tcIn=fault==='por85'?85:(fault==='probe'?-127:this.heat)
+    const taIn=fault==='air'?-127:(fault==='ambient'?46:27)
     const mask=(fault==='ina'?0:1)+(fault==='oled'?0:2)
     this.io.step(Math.max(0,Math.round((volts-.1*ampsNow)/.004)),Math.round(ampsNow*10000),
-      fault==='probe'?-127:this.heat,fault==='air'?-127:27,mask,0,fault==='freeze'?2200:(this.pending?840:1000))
+      tcIn,taIn,mask,0,fault==='freeze'?2200:(this.pending?840:1000))
     this.pending=false
     const valid=!!o(2)
     this.row={seq:o(0)-1,ms:o(1),source:'synthetic',valid,state:this.text(this.io.status()),reason:this.text(this.io.message()),
-      warn:!!o(7),motor_a:!!o(8)&&!!volts,motor_b:!!o(9)&&!!volts,eco:!!o(10),wh:o(11),ah:o(12),soc,display:!!o(13),
+      warn:!!o(7),motor_a:!!o(8)&&!!volts,motor_b:!!o(9)&&!!volts,eco:!!o(10),wh:valid?o(11):null,ah:valid?o(12):null,soc:valid?soc:null,display:!!o(13),
       v:valid?o(3):null,i:valid?o(4):null,w:valid?o(3)*o(4):null,tc:valid?o(5):null,ta:valid?o(6):null,
-      bus:valid?o(14):null,shunt_mV:valid?o(15):null}
+      bus:valid?o(14):null,shunt_mV:valid?o(15):null,
+      socEkf:valid?o(16):null,socConf:valid?o(17):0,ekfBiasMa:valid?o(23):0,calOk:!!o(24),
+      aiValid:!!o(18)&&valid,aiVotes:valid?o(19):0,aiUs:valid?o(20):0,aiRisk:valid?o(21):0,aiStreak:valid?o(22):0}
     return this.row
   }
 }

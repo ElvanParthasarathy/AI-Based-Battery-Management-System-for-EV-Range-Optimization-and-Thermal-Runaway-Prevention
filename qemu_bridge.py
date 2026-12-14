@@ -1,5 +1,6 @@
 """Virtual peripheral bridge and loopback TCP serial stream for QEMU ESP32."""
 import math
+import random
 import socket
 import time
 from simulator import CAPACITY, FAULTS, NETS, SHUNT
@@ -45,12 +46,14 @@ class QemuVirtualBridge:
     """Drives virtual BMS sensors and workbench wiring over QEMU UART1."""
 
     def __init__(self, port: int, initial: float = 80, load: float = 50,
-                 drive: bool = True, open_wires: set[str] | None = None):
+                 drive: bool = True, open_wires: set[str] | None = None,
+                 noise_seed: int | None = None):
         self.stream = QemuSerialStream(port)
         self.initial = float(initial)
         self.load = float(load)
         self.drive = bool(drive)
         self.open = set(open_wires or ()) & NETS
+        self.rng = random.Random(noise_seed) if noise_seed is not None else None
         self.fault = 'normal'
         self.fault_age = 0
         self.sec = 0
@@ -103,10 +106,17 @@ class QemuVirtualBridge:
             v = 0.0
         ta = 46.0 if self.fault == 'ambient' else self.ta
         tc = min(48.0, self.tc + self.fault_age * 0.8) if self.fault == 'heat' else self.tc
-        if self.fault == 'probe' or 'cell' in self.open:
+        if self.fault == 'por85':
+            tc = 85.0
+        elif self.fault == 'probe' or 'cell' in self.open:
             tc = -127.0
         if 'air' in self.open:
             ta = -127.0
+        if self.rng is not None and self.fault == 'normal':
+            v += self.rng.gauss(0.0, 0.0025)
+            amps = max(0.0, amps + self.rng.gauss(0.0, 0.0015))
+            tc = round((tc + self.rng.gauss(0.0, 0.04)) / 0.0625) * 0.0625 if tc > -100 else tc
+            ta = round((ta + self.rng.gauss(0.0, 0.04)) / 0.0625) * 0.0625 if ta > -100 else ta
         i2c_ok = not (self.open & {'sda', 'scl'})
         devices = 0
         if i2c_ok and self.fault != 'ina':

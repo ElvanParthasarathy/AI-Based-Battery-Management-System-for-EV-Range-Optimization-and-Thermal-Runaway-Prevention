@@ -33,7 +33,7 @@ static bool bmsQemuStarted = false;
 static bool bmsQemuHavePacket = false;
 static uint8_t bmsQemuDrive = 0;
 static float bmsQemuProbes[2] = {-127.0f, -127.0f};
-static uint16_t bmsQemuRegisters[4] = {0, 0, 0, 0};
+static uint16_t bmsQemuRegisters[6] = {0x3EEFu, 0, 0x0002u, 0, 0, 0x1000u};
 static int32_t bmsQemuArmSeq = -1;
 static int32_t bmsQemuEcoSeq = -1;
 static uint32_t bmsQemuArmUntil = 0;
@@ -58,7 +58,7 @@ static void bmsQemuApplyLine(const char *line) {
   int drv = 0;
   if (sscanf(line, "H %ld %ld %ld %ld %lx %ld %ld %d",
              &busRaw, &shuntRaw, &tc100, &ta100, &devs, &armSeq, &ecoSeq, &drv) >= 8) {
-    bmsQemuRegisters[2] = (uint16_t)((busRaw & 0x1FFF) << 3);
+    bmsQemuRegisters[2] = (uint16_t)(((busRaw & 0x1FFF) << 3) | 2u);
     bmsQemuRegisters[1] = (uint16_t)(shuntRaw & 0xFFFF);
     bmsQemuProbes[0] = (float)tc100 / 100.0f;
     bmsQemuProbes[1] = (float)ta100 / 100.0f;
@@ -162,8 +162,9 @@ struct DallasTemperature {
 };
 
 struct BmsQemuWire {
-  uint8_t addr = 0, reg = 0, count = 0;
+  uint8_t addr = 0, reg = 0, count = 0, wbuf[2] = {0, 0};
   void begin(int = -1, int = -1) { bmsQemuInit(); }
+  void end() {}
   void setTimeOut(uint16_t) {}
   void beginTransmission(uint8_t a) {
     bmsQemuPoll();
@@ -172,6 +173,7 @@ struct BmsQemuWire {
   }
   size_t write(uint8_t b) {
     if (!count) reg = b;
+    else if (count <= 2) wbuf[count - 1] = b;
     count++;
     return 1;
   }
@@ -184,18 +186,24 @@ struct BmsQemuWire {
       }
     }
     bmsQemuPoll();
-    if (addr == 0x40) return (bmsQemuDevices & 1u) ? 0 : 2;
+    if (addr == 0x40) {
+      if (!(bmsQemuDevices & 1u)) return 2;
+      if (count >= 3 && reg < 6) {
+        bmsQemuRegisters[reg] = (uint16_t)(((uint16_t)wbuf[0] << 8) | wbuf[1]);
+      }
+      return 0;
+    }
     if (addr == 0x3C || addr == 0x3D) return (bmsQemuDevices & 2u) ? 0 : 2;
     return 2;
   }
   uint8_t requestFrom(uint8_t a, uint8_t n) {
     addr = a;
     count = 0;
-    if (addr == 0x40 && (bmsQemuDevices & 1u) && reg < 4) return n;
+    if (addr == 0x40 && (bmsQemuDevices & 1u) && reg < 6) return n;
     return 0;
   }
   int read() {
-    if (reg >= 4) return 0;
+    if (reg >= 6) return 0;
     return (bmsQemuRegisters[reg] >> (count++ ? 0 : 8)) & 0xFF;
   }
 };

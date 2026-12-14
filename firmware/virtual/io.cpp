@@ -5,7 +5,7 @@ EXPORT(boot) void boot(int drive,int mask) {
 EXPORT(step) void step(int busRaw,int shuntRaw,float t,float ambient,int mask,int key,int elapsed) {
   devices=mask;
   probes[0]=t;probes[1]=ambient;
-  registers[2]=(uint16_t)(busRaw<<3);registers[1]=(uint16_t)shuntRaw;
+  registers[2]=(uint16_t)((busRaw<<3)|2);registers[1]=(uint16_t)shuntRaw;
   clockMs+=elapsed;buttons=key;loop();
 }
 EXPORT(output) double output(int code) {
@@ -26,6 +26,15 @@ EXPORT(output) double output(int code) {
     case 13:return screenOK && (devices&2);
     case 14:return busV;
     case 15:return shuntMv;
+    case 16:return socEkf;
+    case 17:return socConf;
+    case 18:return aiValid;
+    case 19:return aiVotes;
+    case 20:return aiUs;
+    case 21:return aiRisk;
+    case 22:return aiStreak;
+    case 23:return ekfBiasA*1000.0;
+    case 24:return calOk;
     default:return 0;
   }
 }

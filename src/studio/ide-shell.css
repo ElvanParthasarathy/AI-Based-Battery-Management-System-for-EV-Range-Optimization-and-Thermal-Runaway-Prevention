@@ -2730,3 +2730,9 @@ progress::-moz-progress-bar {border-radius: inherit; background: var(--text-main
   padding-top: 5px !important;
 }
 .bms .build-inspector > p {margin: 4px 0 0}
+#app-shell .bms .diag-strip {
+  margin: 4px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--ui-border);
+  font-size: 12px;
+}

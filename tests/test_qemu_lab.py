@@ -86,6 +86,15 @@ class QemuRunnerTests(unittest.TestCase):
         self.assertIn('tcp:127.0.0.1:50001,server=on,wait=off', args)
         self.assertIn('tcp:127.0.0.1:50002,server=on,wait=off', args)
 
+        snap_args = qemu_runner.build_qemu_args(
+            Path('qemu.exe'),
+            Path('flash.bin'),
+            'tcp:127.0.0.1:50001,server=on,wait=off',
+            download_mode=False,
+            snapshot=True,
+        )
+        self.assertTrue(any('snapshot=on' in a for a in snap_args))
+
 
 class QemuLabIntegrationTests(unittest.TestCase):
     def test_source_switching_isolation_and_port_validation(self):

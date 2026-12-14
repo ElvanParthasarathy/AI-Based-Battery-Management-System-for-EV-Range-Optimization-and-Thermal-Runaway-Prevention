@@ -96,6 +96,7 @@ def build_qemu_args(
     uart1_spec: str | None = None,
     download_mode: bool = False,
     rom_dir: Path | None = None,
+    snapshot: bool = False,
 ) -> list[str]:
     args = [
         str(qemu_exe),
@@ -106,7 +107,10 @@ def build_qemu_args(
     ]
     if rom_dir:
         args.extend(['-L', str(rom_dir)])
-    args.extend(['-drive', f'file={Path(flash_path).name},if=mtd,format=raw'])
+    drive = f'file={Path(flash_path).name},if=mtd,format=raw'
+    if snapshot and not download_mode:
+        drive += ',snapshot=on'
+    args.extend(['-drive', drive])
     if download_mode:
         args.extend(['-global', 'driver=esp32.gpio,property=strap_mode,value=0x0f'])
     args.extend(['-serial', uart0_spec])
@@ -125,6 +129,7 @@ def esp_process(
     download_mode: bool = False,
     rom_dir: Path | None = None,
     log_name: str = 'qemu.log',
+    snapshot: bool = False,
 ):
     work_dir = Path(work_dir)
     args = build_qemu_args(
@@ -134,6 +139,7 @@ def esp_process(
         uart1_spec=uart1_spec,
         download_mode=download_mode,
         rom_dir=rom_dir,
+        snapshot=snapshot,
     )
     with (work_dir / log_name).open('ab') as log:
         process = subprocess.Popen(

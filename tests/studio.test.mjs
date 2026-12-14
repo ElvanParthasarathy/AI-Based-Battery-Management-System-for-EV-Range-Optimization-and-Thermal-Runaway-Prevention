@@ -146,3 +146,46 @@ test('desktop restores the circuit, check result and sketch across ports and exc
  second.save('bms-sketch-1',null)
  assert.equal((await launch(33333)).load()['bms-sketch-1'],undefined)
 })
+
+test('embedded C Random Forest and EKF SoC match host model and suspend cleanly on sensor faults',()=>{
+ assert.ok(/^#define BENCH_OUTPUTS 0$/m.test(sketch),'physical sketch must ship with BENCH_OUTPUTS 0')
+ assert.ok(sketch.length<140000,'sketch stays within Firmware Studio size bound')
+ const m=new VirtualBoard(complete())
+ // Cold start (first tick inside constructor) suspends AI until two valid readings exist
+ assert.equal(m.row.aiValid,false)
+ m.press('arm')
+ let prev=m.tick()
+ assert.equal(prev.aiValid,true)
+ assert.ok(prev.socEkf!=null&&prev.socConf>0)
+ let checkedVotes=0
+ for(let step=0;step<8;step++){
+   const cur=m.tick('heat')
+   assert.equal(cur.aiValid,true)
+   const hostAi=infer(prev,cur)
+   assert.equal(cur.aiVotes,hostAi.votes,`step ${step} embedded C RF-100 votes must match host JS model`)
+   checkedVotes++
+   prev=cur
+ }
+ assert.equal(checkedVotes,8)
+ // Any sensor failure (INA219 loss, DS18B20 85C POR or -127C probe loss, air probe loss, or freeze) invalidates AI & EKF confidence
+ for(const fault of ['ina','probe','por85','air','freeze']){
+   const b=new VirtualBoard(complete())
+   b.press('arm');b.tick();b.tick()
+   const r=b.tick(fault)
+   assert.equal(r.valid,false,fault)
+   assert.equal(r.aiValid,false,fault)
+   assert.equal(r.socConf,0,fault)
+ }
+ for(const fault of ['sag','high','ambient']){
+   const b=new VirtualBoard(complete())
+   b.press('arm');b.tick()
+   const r=b.tick(fault)
+   assert.equal(r.state,'FAULT',fault)
+   assert.equal(r.motor_a,false,fault)
+   assert.equal(r.motor_b,false,fault)
+ }
+ const chk=new VirtualBoard(complete())
+ chk.press('arm');const r1=chk.tick()
+ assert.equal(r1.calOk,true)
+ assert.ok(Number.isFinite(r1.ekfBiasMa))
+})

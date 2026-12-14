@@ -313,6 +313,8 @@ export function Firmware({
     serialLog?: string[]
     initial?: number | null
     load?: number | null
+    embeddedAi?: any
+    diagnostics?: any
   }
   go: (i: number) => void
   act: (cmd: string, value?: any) => Promise<boolean>
@@ -883,6 +885,28 @@ export function Firmware({
                       ? qemuDevice.firmwareLabel || 'Ready'
                       : 'Blank'}
                   </dd>
+                  <dt>Embedded AI</dt>
+                  <dd>{s.embeddedAi?.valid ? `${s.embeddedAi.ver} · ${s.embeddedAi.us} µs` : 'rf-100-v1 (5.3 KB RO)'}</dd>
+                  {s.diagnostics?.fw_ver && (
+                    <>
+                      <dt>Firmware &amp; Integrity</dt>
+                      <dd>{s.diagnostics.fw_ver} · {s.diagnostics.cal_ok ? 'INA CAL ok' : 'CAL check'} · {s.diagnostics.crc_ok ? 'CRC-8 ok' : 'Legacy frame'}</dd>
+                    </>
+                  )}
+                  {s.diagnostics?.free_heap != null && (
+                    <>
+                      <dt>ESP32 Free Heap</dt>
+                      <dd>{Math.round(s.diagnostics.free_heap / 1024)} KB{s.diagnostics.largest_blk != null ? ` (max blk ${Math.round(s.diagnostics.largest_blk / 1024)} KB)` : ''} · Jitter {s.diagnostics.jitter_ms ?? 0} ms</dd>
+                    </>
+                  )}
+                  {s.diagnostics?.nvs_ok != null && (
+                    <>
+                      <dt>NVS Persistence</dt>
+                      <dd>{s.diagnostics.nvs_ok ? `${s.diagnostics.nvs_boots ?? 0} boots · ${s.diagnostics.nvs_faults ?? 0} faults · ${((s.diagnostics.cum_ah ?? 0) as number).toFixed(4)} Ah` : 'Unavailable'}</dd>
+                    </>
+                  )}
+                  <dt>Physical USB</dt>
+                  <dd>Monitor-only (`BENCH_OUTPUTS 0`) · Pending live hardware test</dd>
                 </dl>}
             </details>
             {tool && (

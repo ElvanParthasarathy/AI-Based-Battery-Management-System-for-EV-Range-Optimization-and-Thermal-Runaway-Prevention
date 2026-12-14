@@ -35,12 +35,18 @@ function Disclosure({className,label,hint,defaultOpen,children}:{
 }
 
 
-type Sample={seq:number,ms:number,v:number,i:number,w:number,tc:number,ta:number,soc:number|null,ah:number,wh:number,bus:number,shunt_mV:number,
-  valid:boolean,state:string,mode:string,warn:boolean,eco:boolean,reason:string,motor_a:boolean,motor_b:boolean,ai:{votes:number,slope:number,trees:number,origin:string}|null}
+type Sample={seq:number,ms:number,v:number|null,i:number|null,w:number|null,tc:number|null,ta:number|null,soc:number|null,soc_ekf?:number|null,soc_conf?:number|null,ekf_bias?:number|null,ah:number|null,wh:number|null,bus:number|null,shunt_mV:number|null,
+  valid:boolean,state:string,mode:string,warn:boolean,eco:boolean,reason:string,motor_a:boolean,motor_b:boolean,ai:{votes:number,slope:number,trees:number,origin:string}|null,hw_ai?:any}
 type HistoryPoint=Pick<Sample,Sig|'seq'|'ms'|'valid'|'state'|'mode'>
 type Lab={id:number,source:string,qemuProfile?:string,drive?:boolean,oled?:{ok:boolean,lines:string[]}|null,serialLog?:string[],sec:number,total:number,port:string,bad:number,note:string,link:boolean,stale:boolean,
  current:Sample|null,local:Sample|null,history:HistoryPoint[],events:{sec:number,message:string}[],speed:number,paused:boolean,initial:number|null,
- scenario:string,ready:boolean,wires:string[],nets:string[],load:number|null,totals:Record<string,{seconds:number,wh:number}>,report:any,preview?:boolean}
+ scenario:string,ready:boolean,wires:string[],nets:string[],load:number|null,totals:Record<string,{seconds:number,wh:number}>,report:any,preview?:boolean,
+ embeddedAi?:{ver:string,valid:boolean,votes:number,trees:number,us:number,risk:number,streak:number,slope:number}|null,
+ thermalRisk?:{level:string,levelCode:number,advisoryOnly:boolean,votes?:number,slope?:number,deltaC?:number,streak?:number,reasons:string[],tteWarnS?:number|null,tteCutoffS?:number|null}|null,
+ thermalHistory?:{sec:number,level:string,votes:number,tc:number|null,slope:number,reason:string}[],
+ diagnostics?:{ina_ok?:boolean|null,cell_ok?:boolean|null,air_ok?:boolean|null,dt_ms?:number|null,jitter_ms?:number|null,free_heap?:number|null,largest_blk?:number|null,fw_ver?:string|null,cal_ok?:boolean|null,ina_ovf?:boolean|null,nvs_ok?:boolean|null,nvs_boots?:number|null,nvs_faults?:number|null,cum_ah?:number|null,crc_ok?:boolean|null,badFrames?:number}|null,
+ batteryAnalytics?:{source:string,runsCount:number,samplesCount:number,cumulativeAh:number,cumulativeWh:number,equivalentCycles:number,ratedCapacityAh:number,maxTempC:number|null,highRiskEvents:number,resistance:{r_int_ohm:number|null,samples:number,status:string,note:string},sohStatus:string,sohPct:number|null,rulCycles:number|null,sohNote:string}|null,
+ rangeAnalytics?:{modelScope:string,benchNominalWh:number,remainingBenchWh:number|null,meanNormalW:number|null,meanEcoW:number|null,energySavingsPct:number|null,estRuntimeMinActive:number|null,estRuntimeMinNormal:number|null,estRuntimeMinEco:number|null,evPhysics?:{scope:string,assumptions?:{packKwh:number,ambientC:number},cycles:Record<string,{normal:{whPerKm:number,rangeKm:number},eco:{whPerKm:number,rangeKm:number},savingsPct:number,rangeGainKm:number}>}}|null}
 type Command=(cmd:string,value?:any)=>Promise<boolean>
 const useLang=()=>'en' as const
 const diagram={__html:drawCircuit()}
@@ -61,31 +67,45 @@ const stateLabel=(s:string,_lang?:string)=>{
 }
 const risk=(r:Sample|null,_lang?:string)=>{
   const k=APP_TEXT.en.risk
-  return !r?k.unavailable:r.state==='FAULT'?k.faultLatched:!r.valid?k.unavailable:r.warn?k.tempWarning:!r.ai?k.collecting:r.ai.votes>r.ai.trees/2?k.rapidRise:k.stableTrend
+  if(!r)return k.unavailable
+  if(r.state==='FAULT')return k.faultLatched
+  if(!r.valid)return k.unavailable
+  if(r.warn)return k.tempWarning
+  const ai=r.ai??(r.hw_ai?.valid?r.hw_ai:null)
+  return !ai?k.collecting:ai.votes>ai.trees/2?k.rapidRise:k.stableTrend
 }
 const getPartCopy=(p:typeof PARTS[number],_lang?:string)=>p
 
 function Stats({s,footer}:{s:Lab,footer?:React.ReactNode}){
  const lang=useLang(),sig=SIGNAL_LABELS[lang],r=raw(s)
  if(!r)return null
- const pct=Math.max(0,Math.min(100,Number(r.soc??0)))
+ const shownSoc=r.soc??r.soc_ekf??null
+ const pct=Math.max(0,Math.min(100,Number(shownSoc??0)))
  const tiles=[
-  {label:sig.soc.name,value:fmt(r.soc,1),unit:sig.soc.unit,charge:true},
+  {label:r.soc==null&&r.soc_ekf!=null?'SoC (EKF)':sig.soc.name,value:fmt(shownSoc,1),unit:sig.soc.unit,charge:true},
   {label:sig.v.name,value:fmt(r.v,3),unit:sig.v.unit},
-  {label:sig.i.name,value:fmt(1000*r.i,0),unit:sig.i.unit},
+  {label:sig.i.name,value:fmt(r.i!=null?1000*r.i:null,0),unit:sig.i.unit},
   {label:sig.w.name,value:fmt(r.w,3),unit:sig.w.unit},
   {label:sig.tc.name,value:fmt(r.tc,1),unit:sig.tc.unit},
   {label:sig.ta.name,value:fmt(r.ta,1),unit:sig.ta.unit}
  ]
+ const eAi=s.embeddedAi
+ const rng=s.rangeAnalytics
  return <section className="inspector-section bench-card telemetry-stack" aria-labelledby="readings-title">
   <h2 className="inspector-heading" id="readings-title">Live readings</h2>
   <div className="telemetry-grid">{tiles.map(({label,value,unit,charge})=><div className="telemetry-cell" key={label}>
    <span>{label}</span>
    <strong>{value} <small>{unit}</small></strong>
-   {charge&&r.soc!=null&&<div className="battery-pill-meter" role="progressbar" aria-label={sig.soc.name} aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
+   {charge&&shownSoc!=null&&<div className="battery-pill-meter" role="progressbar" aria-label={sig.soc.name} aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
     <i style={{width:pct+'%'}}/>
    </div>}
   </div>)}</div>
+  {(r.soc_conf!=null||r.ekf_bias!=null||eAi?.valid||rng?.estRuntimeMinActive!=null)&&<dl className="diag-strip">
+   {r.soc_conf!=null&&<><dt>EKF confidence</dt><dd>{fmt(r.soc_conf,0)}% (unverified cell)</dd></>}
+   {r.ekf_bias!=null&&<><dt>EKF bias est.</dt><dd>{fmt(r.ekf_bias,1)} mA</dd></>}
+   {rng?.estRuntimeMinActive!=null&&<><dt>Est. runtime</dt><dd>{fmt(rng.estRuntimeMinActive,1)} min</dd></>}
+   {eAi?.valid&&<><dt>Embedded AI</dt><dd>{eAi.ver} · {eAi.votes}/100 ({eAi.us} µs)</dd></>}
+  </dl>}
   {footer}
  </section>
 }
@@ -182,7 +202,7 @@ function Circuit({s,select,selected,net,inspect,act,tabs}:CircuitProps){
      set('motor'+side,!local?'—':on?'ON':'OFF')
    }
    const screen=!lit('sda')||!lit('scl')?['I²C OPEN']:s.oled&&!s.oled.ok?['OLED OFF']:!local?['NO DATA']:!local.valid?['FAULT',local.reason||'SENSOR LOST']:
-    [local.state==='RUNNING'?local.mode:local.state,fmt(local.v)+' V',fmt(local.i*1000,0)+' mA',fmt(local.tc,1)+' °C']
+    [local.state==='RUNNING'?local.mode:local.state,fmt(local.v)+' V',fmt(local.i!=null?local.i*1000:null,0)+' mA',fmt(local.tc,1)+' °C']
    for(let j=0;j<4;j++)set('screen'+j,screen[j]||'')
    const fault=local?.state==='FAULT'
    root.querySelector('#alarmWaves')?.setAttribute('opacity',fault&&lit('alarm')?'1':'0')
@@ -687,6 +707,14 @@ function RangePlan({s}:{s:Lab}){
       <div className="pair">{([['pack',t.packKwh],['trip',p.trip],['normal',t.normalWhKm],['eco',t.ecoWhKm]] as const).map(([key,label])=>
         <label key={key}>{label}<input type="number" min="0.1" max="9999" step="any" inputMode="decimal"
           value={settings[key]||''} onChange={e=>setSettings({...settings,[key]:asNum(e.target.value,0,9999)})}/></label>)}</div>
+      {s.rangeAnalytics?.evPhysics?.cycles && <>
+        <p className="hint-note">Projected EV drive-cycle physics (1650 kg ref vehicle · {s.rangeAnalytics.evPhysics.assumptions?.packKwh??40} kWh ref pack · separate from 1S bench demo):</p>
+        <div className="table-scroll"><table><thead><tr><th>Cycle</th><th>Normal Wh/km</th><th>ECO Wh/km</th><th>Saved</th></tr></thead>
+        <tbody>{(['urban','highway','mixed'] as const).map(prof=>{
+          const c=s.rangeAnalytics?.evPhysics?.cycles?.[prof]; if(!c)return null
+          return <tr key={prof}><td>{prof[0].toUpperCase()+prof.slice(1)}</td><td>{fmt(c.normal.whPerKm,1)}</td><td>{fmt(c.eco.whPerKm,1)}</td><td>{fmt(c.savingsPct,1)}%</td></tr>
+        })}</tbody></table></div>
+      </>}
       <button className="text" onClick={()=>setSettings(defaults)}><RotateCcw/>{p.reset}</button>
     </Disclosure>
    </div>}
@@ -712,17 +740,28 @@ const previewOn=(s:Lab)=>isInteractive(s)||!!s.preview
 function Insights({s,act}:{s:Lab,act:Command}){
  const lang=useLang(),a=aiText[lang],t=APP_TEXT[lang],r=raw(s),ai=r?.ai
  const rep=s.report,f=rep.forest,local=rep.origin==='research'
+ const eAi=s.embeddedAi,tr=s.thermalRisk,tHist=s.thermalHistory||[]
  const percent=(n:number,d:number)=>d?fmt(n/d*100,1)+'%':'—'
+ const shownVotes=eAi?.valid?eAi.votes:ai?.votes
+ const shownTrees=eAi?.valid?eAi.trees:ai?.trees??100
+ const shownSlope=eAi?.valid?eAi.slope:ai?.slope
  return <div className="analytics-bento insights">
  <section className="category-card static-card panel trend">
-  <div className="panelhead"><h2 className="cat-title"><BrainCircuit/>{a.live}</h2><span className="status">{local?a.local:isQemu(s)?t.virtualEsp32+' · '+a.data:a.data}</span></div>
+  <div className="panelhead"><h2 className="cat-title"><BrainCircuit/>{a.live}</h2><span className="status">{eAi?.valid?`ESP32 ${eAi.ver} · ${eAi.us} µs`:local?a.local:isQemu(s)?t.virtualEsp32+' · '+a.data:a.data}</span></div>
   <div className="inside">
-   <h3 role="status">{!previewOn(s)?a.off:risk(s.current,lang)}</h3>
-   {ai?<><div className="between"><span>{a.votes}</span><b>{ai.votes} / {ai.trees}</b></div>
-    <div className="vote-scale" aria-hidden="true"><i style={{width:100*ai.votes/ai.trees+'%'}}/></div></>:<p>{!isInteractive(s)&&!s.link?a.connect:previewOn(s)?a.waiting:a.about}</p>}
-   <dl><dt>{a.slope}</dt><dd>{ai?fmt(ai.slope,3)+' °C/s':'—'}</dd>
-    <dt>{a.difference}</dt><dd>{r?fmt(r.tc-r.ta,2)+' °C':'—'}</dd></dl>
+   <h3 role="status">{!previewOn(s)&&!eAi?.valid?a.off:(tr?`${tr.level} · ${risk(s.current,lang)}`:risk(s.current,lang))}</h3>
+   {shownVotes!=null?<><div className="between"><span>{a.votes}</span><b>{shownVotes} / {shownTrees}</b></div>
+    <div className="vote-scale" aria-hidden="true"><i style={{width:100*shownVotes/shownTrees+'%'}}/></div></>:<p>{!isInteractive(s)&&!s.link?a.connect:previewOn(s)?a.waiting:a.about}</p>}
+   <dl><dt>{a.slope}</dt><dd>{shownSlope!=null?fmt(shownSlope,3)+' °C/s':'—'}</dd>
+    <dt>{a.difference}</dt><dd>{r&&r.tc!=null&&r.ta!=null?fmt(r.tc-r.ta,2)+' °C':'—'}</dd>
+    {tr?.tteCutoffS!=null&&<><dt>Est. time to 45 °C</dt><dd>{fmt(tr.tteCutoffS,1)} s</dd></>}
+    {eAi&&<><dt>Embedded latency</dt><dd>{eAi.valid?`${eAi.us} µs (streak ${eAi.streak})`:'Suspended'}</dd></>}
+   </dl>
+   {tr?.reasons?.length?<p>{tr.reasons.join(' · ')}</p>:null}
    <p>{local?a.research:a.demo}</p>
+   {tHist.length>0&&<Disclosure label={`Thermal risk history (${tHist.length})`}>
+    <dl>{tHist.slice(0,6).map((h,idx)=><React.Fragment key={idx}><dt>{clock(h.sec)} · {h.level}</dt><dd>{h.votes}/100 · {h.reason}</dd></React.Fragment>)}</dl>
+   </Disclosure>}
    {isInteractive(s)?<div className="row">
     {sim(s)&&s.paused&&<button onClick={()=>act('pause',false)}><Play/>{a.pause}</button>}
     {s.scenario==='normal'?<button disabled={!s.link} onClick={()=>act('fault','heat')}><Thermometer/>{a.test}</button>:<button onClick={()=>act('restore')}><RotateCcw/>{t.restoreInputs}</button>}
@@ -735,7 +774,7 @@ function Insights({s,act}:{s:Lab,act:Command}){
   <div className="inside">
    <div className="ai-scores">{[[a.recall,percent(f.tp,f.tp+f.fn)],[a.precision,percent(f.tp,f.tp+f.fp)],['F1',percent(2*f.tp,2*f.tp+f.fn+f.fp)]].map(([label,v])=><div key={label}><strong>{v}</strong><span>{label}</span></div>)}</div>
    <p>{f.tp} / {f.tp+f.fn} {a.detected} · {f.fn} {a.miss} · {f.fp} {a.false}</p>
-   <Disclosure label={t.aiMethod}><p>{rep.trainRuns} {a.runs} · {rep.testRuns} {a.separate} · {rep.test} {a.held}</p><p>{a.method} {a.about}</p>
+   <Disclosure label={t.aiMethod}><p>{rep.trainRuns} {a.runs} · {rep.testRuns} {a.separate} · {rep.test} {a.held}</p><p>{a.method} {a.about}</p><p>Firmware applies a 2-frame persistence &amp; plausibility gate to cut quantized DS18B20 (0.0625 °C) noise false alerts (synthetic holdout only).</p>
     <div className="table-scroll"><table><thead><tr><th>{t.thModel}</th><th>{t.thDetected}</th><th>{t.thMissed}</th><th>{t.thFalseAlerts}</th></tr></thead>
     <tbody>{['forest','rule'].map(k=><tr key={k}><td>{k==='forest'?t.randomForest:t.slopeRule}</td><td>{rep[k].tp}</td><td>{rep[k].fn}</td><td>{rep[k].fp}</td></tr>)}</tbody></table></div>
    </Disclosure>
@@ -757,10 +796,14 @@ function RunStatus({s}:{s:Lab}){
 
  <section className="category-card static-card panel"><div className="panelhead"><h2 className="cat-title"><BatteryMedium/>{t.batteryEstimates}</h2></div>
  <div className="inside"><dl>
- <dt>{t.startingCharge}</dt><dd>{s.initial!=null?s.initial+'%':t.unknown}</dd><dt>{t.discharged}</dt><dd>{current?fmt(current.ah*1000,3)+' mAh':'—'}</dd>
- <dt>{t.energyUsed}</dt><dd>{current?fmt(current.wh,5)+' Wh':'—'}</dd><dt>{t.runtimePresentLoad}</dt><dd>{current&&current.soc!=null&&current.i>.005&&current.state==='RUNNING'?fmt(2.5*current.soc/100/current.i,2)+' h':'—'}</dd>
- </dl><Disclosure label="Electrical details"><dl><dt>{t.loadBus}</dt><dd>{current?fmt(current.bus,3)+' V':'—'}</dd><dt>{t.shuntDrop}</dt><dd>{current?fmt(current.shunt_mV,2)+' mV':'—'}</dd><dt>{t.stateOfHealth}</dt><dd>{t.unmeasured}</dd></dl>
- <p>{t.batteryCaveat}</p></Disclosure></div></section>
+ <dt>{t.startingCharge}</dt><dd>{s.initial!=null?s.initial+'%':t.unknown}</dd><dt>{t.discharged}</dt><dd>{current?.ah!=null?fmt(current.ah*1000,3)+' mAh':'—'}</dd>
+ <dt>{t.energyUsed}</dt><dd>{current?fmt(current.wh,5)+' Wh':'—'}</dd><dt>{t.runtimePresentLoad}</dt><dd>{s.rangeAnalytics?.estRuntimeMinActive!=null?fmt(s.rangeAnalytics.estRuntimeMinActive,1)+' min':current&&(current.soc??current.soc_ekf)!=null&&current.i!=null&&current.i>.005&&current.state==='RUNNING'?fmt(2.5*(current.soc??current.soc_ekf!)/100/current.i,2)+' h':'—'}</dd>
+ {s.batteryAnalytics&&<><dt>Cumulative ({sourceLabel(s.batteryAnalytics.source,t)})</dt><dd>{fmt(s.batteryAnalytics.cumulativeAh,4)} Ah · {fmt(s.batteryAnalytics.equivalentCycles,3)} cycles</dd></>}
+ </dl><Disclosure label="Electrical & SoH details"><dl><dt>{t.loadBus}</dt><dd>{current?fmt(current.bus,3)+' V':'—'}</dd><dt>{t.shuntDrop}</dt><dd>{current?fmt(current.shunt_mV,2)+' mV':'—'}</dd>
+ <dt>Internal resistance</dt><dd>{s.batteryAnalytics?.resistance.r_int_ohm!=null?fmt(s.batteryAnalytics.resistance.r_int_ohm,3)+' Ω (step)':'Requires ≥50 mA step'}</dd>
+ <dt>{t.stateOfHealth}</dt><dd>{s.batteryAnalytics?.sohPct!=null?fmt(s.batteryAnalytics.sohPct,1)+'%':'Insufficient data'}</dd>
+ <dt>RUL research</dt><dd>{s.batteryAnalytics?.rulCycles!=null?`${s.batteryAnalytics.rulCycles} cycles`:'Insufficient multi-cycle history'}</dd></dl>
+ <p>{s.batteryAnalytics?.sohNote||t.batteryCaveat}</p></Disclosure></div></section>
  <ProjectCheck/>
  </div>
 }
@@ -790,7 +833,7 @@ function Archive({s}:{s:Lab}){
    return ()=>{live=false}
  },[id,runs])
  const valid=run?.samples.filter((r:Sample)=>r.valid)||[]
- const peak=(key:'tc'|'i',f=1)=>valid.length?fmt(valid.reduce((v:number,r:Sample)=>Math.max(r[key],v),-Infinity)*f):'—'
+ const peak=(key:'tc'|'i',f=1)=>valid.length?fmt(valid.reduce((v:number,r:Sample)=>r[key]!=null?Math.max(r[key]!,v):v,-Infinity)*f):'—'
  return <div className="archive history-split"><section className="category-card static-card panel runlist"><div className="panelhead"><h2 className="cat-title"><Database/>{t.savedRuns}</h2><button className="icon" title={t.refreshRuns} aria-label={t.refreshRuns} onClick={refresh}><RefreshCw/></button></div>
  <Choices label="Filter history by source" kind="archive-filter">
    <button aria-pressed={filter==='all'} onClick={()=>setFilter('all')}>All</button>
@@ -813,7 +856,7 @@ function Archive({s}:{s:Lab}){
  <div className="inside">
  <div className="triple result"><div><label>{t.peakCellTemp}</label><strong>{peak('tc')} <small>°C</small></strong></div><div><label>{t.peakCurrent}</label><strong>{peak('i',1000)} <small>mA</small></strong></div><div><label>{t.energyUsed}</label><strong>{fmt(valid.at(-1)?.wh,5)} <small>Wh</small></strong></div></div>
  <Disclosure label="Recording details">
-   <p>{date(run.started,lang)} · {t.framesCount(run.samples.length)} · {t.invalidCount(run.samples.length-valid.length)} · {run.initial!=null?t.startChargePct(run.initial):t.initialChargeUnknown}</p>
+   <p>{date(run.started,lang)} · {t.framesCount(run.samples.length)} · {t.invalidCount(run.samples.length-valid.length)} · {run.initial!=null?t.startChargePct(run.initial):t.initialChargeUnknown}{valid.at(-1)?.soc_ekf!=null?` · End EKF SoC ${fmt(valid.at(-1).soc_ekf,1)}%`:''}</p>
    <p>{run.source==='synthetic'?t.runSynthNote:run.source==='qemu'?t.runQemuNote:t.runHwNote} {t.refreshInclude}</p></Disclosure>
  </div></div>
  <Chart rows={run.samples.slice(-125)} kind="tc" label={t.finalTempWindow}/>
@@ -1151,7 +1194,7 @@ function App(){
 
  const advisoryInline = s && <button className="telemetry-advisory" onClick={openAI}>
    <BrainCircuit/>
-   <span>{t.thermalAdvisory}: <b>{isQemu(s)&&!s.port?'Waiting for board':previewOn(s)?risk(s.current,language):t.hwAiOff}</b></span>
+   <span>{t.thermalAdvisory}: <b>{isQemu(s)&&!s.port?'Waiting for board':(previewOn(s)||s.embeddedAi?.valid)?risk(s.current,language):t.hwAiOff}</b></span>
 
    <ChevronRight/>
  </button>
@@ -1162,7 +1205,7 @@ function App(){
    <table><thead><tr><th>{t.thComponent}</th><th>{t.thFrom}</th><th>{t.thTo}</th><th>{t.thCheck}</th></tr></thead><tbody>{PARTS.flatMap(rawP=>{const cp=getPartCopy(rawP,language);return cp.pins.map(([n,a,b,d],i)=><tr key={rawP.id+i}><td><button className="text" onClick={()=>openPart(rawP.id,n,true,i)}>{cp.name}</button></td><td data-label={t.thFrom}>{a}</td><td data-label={t.thTo}>{b}</td><td>{d}</td></tr>)})}</tbody></table></div></Disclosure></section>
  )
 
- const hasThermalAlert = Boolean(current && (current.warn || current.state === 'FAULT' || (current.ai && current.ai.votes > current.ai.trees / 2)))
+ const hasThermalAlert = Boolean(current && (current.warn || current.state === 'FAULT' || (current.ai && current.ai.votes > current.ai.trees / 2) || (current.hw_ai?.valid && current.hw_ai.votes > current.hw_ai.trees / 2)))
  const readings=s&&current?<Stats s={s} footer={hasThermalAlert?advisoryInline:undefined}/>:null
  const resetRun=()=>{if(s){setInitial(s.initial??80);show('new')}}
  const benchControls=s&&(

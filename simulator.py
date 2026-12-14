@@ -1,9 +1,10 @@
 """One-second bench simulation. These limits are classroom scenarios, not cell ratings."""
 from math import sin, cos
+import random
 LIMITS = dict(low=3.20,high=4.25,current=.35,warn=40,stop=45)
 FAULTS = dict(normal='Normal inputs',heat='Heat rise',over='Overcurrent',sag='Low voltage',
-              high='High voltage',probe='Probe loss',ina='INA219 loss',ambient='Hot air',
-              freeze='Frozen sensors',stall='Motor overload',stop='Emergency stop')
+              high='High voltage',probe='Probe loss',por85='DS18B20 85°C reset',ina='INA219 loss',
+              ambient='Hot air',freeze='Frozen sensors',stall='Motor overload',stop='Emergency stop')
 NETS = {'sda','scl','cell','air','arm','eco','a','b','stby','ma','mb','plus','vm','pack','alarm','led','usb'}
 CAPACITY = 2.5
 SHUNT = .1
@@ -17,9 +18,10 @@ def condition(v,i,tc,ta):
     return ''
 
 class Simulator:
-    def __init__(self, initial=80):
+    def __init__(self, initial=80, noise_seed=None):
         if not 1<=initial<=100: raise ValueError('Choose a charge between 1 and 100%.')
         self.initial=initial
+        self.rng = random.Random(noise_seed) if noise_seed is not None else None
         self.sec=self.seq=0
         self.state,self.reason='READY',''
         self.ah=self.wh=0
@@ -61,12 +63,17 @@ class Simulator:
         if self.fault=='high': v=4.32
         if self.open & {'pack','plus'}: v=0
         ta=46 if self.fault=='ambient' else self.ta
-        tc=min(48,self.tc+self.age*.8) if self.fault=='heat' else self.tc
+        tc=85. if self.fault=='por85' else (min(48,self.tc+self.age*.8) if self.fault=='heat' else self.tc)
+        if self.rng is not None and self.fault == 'normal':
+            v += self.rng.gauss(0, 0.0025)
+            i = max(0.0, i + self.rng.gauss(0, 0.0015))
+            tc += self.rng.gauss(0, 0.04)
+            ta += self.rng.gauss(0, 0.04)
         return round(v,5),round(i,5),round(tc,2),round(ta,2)
 
     def invalid(self):
         if self.fault=='freeze' and self.age>=2: return 'Local sensors stale'
-        if self.fault=='probe' or 'cell' in self.open: return 'Cell probe missing'
+        if self.fault in ('probe','por85') or 'cell' in self.open: return 'Cell probe missing'
         if 'air' in self.open: return 'Ambient probe missing'
         if self.fault=='ina' or self.open & {'sda','scl'}: return 'INA219 unavailable'
         return ''

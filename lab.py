@@ -8,6 +8,12 @@ import time
 from datetime import datetime, timezone
 
 from advisory import Forest
+from analytics import (
+    Ekf2RcBias,
+    compute_battery_analytics,
+    compute_range_analytics,
+    explain_thermal_risk,
+)
 import hardware
 from qemu_bridge import QemuSerialStream, QemuVirtualBridge
 from simulator import NETS, Simulator, condition
@@ -46,6 +52,9 @@ class Lab:
         self.qemu_profile = ''
         self.serial_log = []
         self.speed = 1
+        self.ekf = Ekf2RcBias()
+        self.thermal_history = []
+        self._analytics_cache = {}
         self.new_run(True)
 
     def new_run(self, mode=True, initial=80):
@@ -70,6 +79,9 @@ class Lab:
         self.history = []
         self.events = []
         self.serial_log = []
+        self.thermal_history = []
+        self.ekf = Ekf2RcBias()
+        self._analytics_cache.pop(source, None)
         self.totals = {m: dict(seconds=0, wh=0.0) for m in ('NORMAL', 'ECO', 'LIMITED')}
         self.next = time.monotonic() + 1 / self.speed
         run_initial = initial if (source == 'synthetic' or (source == 'qemu' and self.qemu_bridge)) else None
@@ -104,6 +116,16 @@ class Lab:
         last = self.history[-1] if self.history else None
         # Serial observations never feed the controller. Start a fresh pair
         # after opt-in, reconnect, a rejected frame or a stale interval.
+        if self.sim:
+            row.setdefault('soc_source', 'simulator')
+            dt_ms = (row['ms'] - last['ms']) if (last and row['ms'] >= last['ms']) else 1000
+            sim_ekf, sim_conf = self.ekf.update(
+                row.get('v'), row.get('i'), bool(row.get('valid')), dt_ms, row.get('state') == 'FAULT', row.get('tc')
+            )
+            row['soc_ekf'] = sim_ekf
+            row['soc_conf'] = sim_conf
+            row['ekf_bias'] = round(self.ekf.i_bias * 1000.0, 2)
+            row.setdefault('diag', {'ina_ok': row.get('valid'), 'cell_ok': row.get('valid'), 'air_ok': row.get('valid'), 'dt_ms': dt_ms, 'jitter_ms': 0, 'free_heap': None})
         row['ai'] = None
         if self.sim or (self.source == 'qemu' and self.qemu_bridge):
             row['ai'] = self.forest.advise(last, row)
@@ -115,6 +137,19 @@ class Lab:
                 row['ms'] == last['ms'] and row['seq'] == last['seq'] + 1 and
                 row['tc'] == last['tc'] and row['ta'] == last['ta']):
             row['ai'] = last['ai']
+        risk_info = explain_thermal_risk(last, row, row['ai'])
+        row['thermal_risk'] = risk_info
+        prev_level = last.get('thermal_risk', {}).get('levelCode', 0) if last else 0
+        if risk_info['levelCode'] != prev_level and (risk_info['levelCode'] >= 1 or prev_level >= 1):
+            self.thermal_history.append({
+                'sec': row['ms'] // 1000,
+                'level': risk_info['level'],
+                'votes': risk_info.get('votes', 0),
+                'tc': row.get('tc'),
+                'slope': risk_info.get('slope', 0.0),
+                'reason': risk_info['reasons'][0] if risk_info['reasons'] else '',
+            })
+            self.thermal_history = self.thermal_history[-25:]
         if last and last['valid'] and row['valid'] and last['mode'] in self.totals:
             dt = (row['ms'] - last['ms']) / 1000
             if 0 < dt <= 1.6 and row['seq'] == last['seq'] + 1 and not last['disconnected']:
@@ -127,6 +162,8 @@ class Lab:
         self.total += 1
         self.db.execute('INSERT INTO frames VALUES (?,?,?,?)', (self.id, row['seq'], now(), json.dumps(row, allow_nan=False)))
         self.db.execute('UPDATE runs SET n=n+1 WHERE id=?', (self.id,))
+        if self.total <= 2 or self.total % 5 == 0:
+            self._analytics_cache.pop(self.source, None)
 
     def receive(self, data):
         if self.sim:
@@ -159,7 +196,8 @@ class Lab:
                     row['scenario'] = self.qemu_bridge.fault
                     row['disconnected'] = ' '.join(sorted(self.qemu_bridge.open))
                     row['load'] = self.qemu_bridge.load
-                    row['soc'] = round(self.qemu_bridge.soc, 6) if row['valid'] else None
+                    if row['valid'] and row.get('soc') is None:
+                        row['soc'] = round(self.qemu_bridge.soc, 6)
                 else:
                     row['scenario'] = 'qemu-bare'
             last = self.history[-1] if self.history else None
@@ -377,6 +415,17 @@ class Lab:
                 )
             )
             report = (self.forest if (s or qb) else self.research).report
+            prev_row = self.history[-2] if len(self.history) >= 2 else None
+            ref_row = None if stale else last
+            hw_ai = (ref_row.get('hw_ai') if ref_row else None)
+            diag = dict((ref_row.get('diag') if ref_row else None) or {})
+            diag['badFrames'] = self.bad
+            thermal_risk = explain_thermal_risk(prev_row, ref_row, ref_row.get('ai') if ref_row else None)
+            if self.source not in self._analytics_cache:
+                self._analytics_cache[self.source] = compute_battery_analytics(self.db, self.source, self.history)
+            battery_analytics = self._analytics_cache[self.source]
+            init_soc = s.initial if s else (qb.initial if qb else None)
+            range_analytics = compute_range_analytics(self.totals, local, init_soc)
             return dict(
                 id=self.id,
                 source=self.source,
@@ -404,9 +453,15 @@ class Lab:
                 report=report,
                 preview=bool((self.preview or qb) and link),
                 totals=self.totals,
+                embeddedAi=hw_ai,
+                thermalRisk=thermal_risk,
+                thermalHistory=self.thermal_history[-12:][::-1],
+                diagnostics=diag,
+                batteryAnalytics=battery_analytics,
+                rangeAnalytics=range_analytics,
                 events=self.events[-30:][::-1],
                 history=[
-                    {k: r[k] for k in ('v', 'i', 'w', 'tc', 'ta', 'ms', 'seq', 'valid', 'state', 'mode', 'soc')}
+                    {k: r.get(k) for k in ('v', 'i', 'w', 'tc', 'ta', 'ms', 'seq', 'valid', 'state', 'mode', 'soc', 'soc_ekf', 'soc_conf', 'ekf_bias')}
                     for r in self.history[-125:]
                 ],
             )

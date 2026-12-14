@@ -49,8 +49,8 @@ base=resources/'backend'
 (base/'src').mkdir(parents=True)
 (base/'firmware'/'BMS_Monitor').mkdir(parents=True)
 (base/'firmware'/'virtual').mkdir(parents=True)
-for name in ['server.py','hardware.py','advisory.py','lab.py','simulator.py','project_check.py',
-             'qemu_runner.py','qemu_bridge.py','src/forestData.json',
+for name in ['server.py','hardware.py','advisory.py','analytics.py','ev_range.py','twin.py','ai_benchmark.py',
+             'lab.py','simulator.py','project_check.py','qemu_runner.py','qemu_bridge.py','src/forestData.json',
              'firmware/BMS_Monitor/BMS_Monitor.ino','firmware/virtual/bms_qemu_hal.h']:
     shutil.copy2(root/name,base/name)
 shutil.copytree(root/'dist',base/'dist')
