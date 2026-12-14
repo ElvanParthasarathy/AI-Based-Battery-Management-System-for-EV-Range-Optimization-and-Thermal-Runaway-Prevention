@@ -374,7 +374,7 @@ async function start() {
     const status = await view.webContents.executeJavaScript("fetch('/api/project-check').then(r=>r.json())")
     const page = await view.webContents.executeJavaScript(`(async()=>{
       for(let n=0;n<80;n++){
-        if(document.querySelector('.hw-target-switch')&&document.querySelector('.electron-topbar')&&window.bmsDesktop&&window.bmsTerminal&&(isDev||window.bmsUpdates))return true
+        if(document.querySelector('.hw-target-picker')&&document.querySelector('.electron-topbar')&&window.bmsDesktop&&window.bmsTerminal&&(isDev||window.bmsUpdates))return true
         await new Promise(r=>setTimeout(r,100))
       }
       return false
