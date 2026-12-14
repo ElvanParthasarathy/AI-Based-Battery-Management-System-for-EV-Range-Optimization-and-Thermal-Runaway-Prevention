@@ -10,7 +10,7 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11+-3776ab?style=for-the-badge&logo=python&logoColor=white)](server.py)
 [![ESP32 30-Pin](https://img.shields.io/badge/Hardware-ESP32_30--Pin-e7352c?style=for-the-badge&logo=espressif&logoColor=white)](firmware/BMS_Monitor/BMS_Monitor.ino)
 
-*Windows x64 Electron workbench combining Virtual ESP32 firmware emulation (Espressif QEMU 9.2.2), Monaco C++/Arduino Firmware Studio with an integrated multi-tab PowerShell/CMD terminal (`@xterm/xterm` + ConPTY), 30-pin wiring diagnostics, ECO load-reduction range planning, 100-tree Elvan Navil AI thermal advisory, and read-only USB ESP32 monitoring.*
+*Windows x64 Electron engineering workbench combining classic ESP32-WROOM-32 emulation (Espressif QEMU 9.2.2), an embedded 100-tree Elvan Navil AI thermal model (`5.3 KB` RO Flash / `0 B` heap), a 4-state bias-augmented 2-RC Extended Kalman Filter, road-load EV drive-cycle physics, Monaco Firmware Studio with integrated PowerShell/CMD terminal (`@xterm/xterm` + ConPTY), 30-pin wiring diagnostics, CRC-8 + NVS telemetry hardening, and read-only USB ESP32 monitoring.*
 
 <br/>
 
@@ -21,11 +21,12 @@
 ---
 
 > [!WARNING]
+> [!WARNING]
 > **Safety & Validation Notice**
 > - **Keep physical lithium cells disconnected** until bench wiring, shunt limits, DC fuse sizing, and power protection are verified by a qualified supervisor.
-> - **AI is read-only & advisory:** The 100-tree Random Forest thermal model trains on synthetic trajectories, runs exclusively on the host computer, and **never actuates hardware loads** or overrides controller limits.
-> - **Monitor-only firmware:** [`firmware/BMS_Monitor/BMS_Monitor.ino`](firmware/BMS_Monitor/BMS_Monitor.ino) ships with `BENCH_OUTPUTS 0` and ignores serial write commands—no UI control can energize physical motors.
-> - Review [`START-HERE.md`](START-HERE.md) and [`ESP32-Pin-Guide.pdf`](ESP32-Pin-Guide.pdf) before wiring any physical components.
+> - **AI is read-only & advisory:** The 100-tree Random Forest (`rf-100-v1`) runs on both the classic ESP32 (`5,344 B` RO Flash / `0 B` heap) and host Python/TypeScript, is trained on synthetic trajectories, automatically suspends on any sensor fault (`valid = false`), and **never actuates hardware loads** or overrides controller limits.
+> - **Monitor-only firmware:** [`firmware/BMS_Monitor/BMS_Monitor.ino`](firmware/BMS_Monitor/BMS_Monitor.ino) ships with `BENCH_OUTPUTS 0` and `ENABLE_WIFI_READONLY 0`, and parses zero serial/wireless motor commands—no UI or AI control can energize physical motors.
+> - Review [`START-HERE.md`](START-HERE.md), [`ENGINEERING_UPGRADE.md`](ENGINEERING_UPGRADE.md), [`PHASE2_ENGINEERING.md`](PHASE2_ENGINEERING.md), and [`ESP32-Pin-Guide.pdf`](ESP32-Pin-Guide.pdf) before wiring any physical components.
 
 ---
 
@@ -55,15 +56,17 @@ The interactive schematic in [`circuit.js`](circuit.js), [`connections.js`](conn
 
 Electric vehicle battery packs face two coupled operational challenges:
 
-1. **Range Optimization under Variable Load:** High continuous current draw accelerates $I^2R$ heating and voltage sag. Switching non-essential loads to **ECO** cuts secondary motor demand (`Motor B` off) to reduce average power draw and extend estimated trip range.
-2. **Early Thermal Runaway Warning:** Fixed thermal cutoffs (`45 °C`) trip only *after* a dangerous threshold is crossed. Evaluating `[V, A, cell_C, ambient_C, delta_C, slope_C_s, W]` across 100 decision trees highlights abnormal rapid heating earlier while keeping deterministic hardware cutoffs strictly isolated from ML predictions.
+1. **Range Optimization under Variable Load:** High continuous current draw accelerates $I^2R$ heating and voltage sag. Switching non-essential loads to **ECO** cuts secondary motor demand (`Motor B` off) on the 1S bench while [`ev_range.py`](ev_range.py) models longitudinal road-load physics (`urban`, `highway`, and `mixed` EV drive cycles) separately from measured bench milliwatt-hours.
+2. **Early Thermal Anomaly Advisory & State Estimation:** Fixed thermal cutoffs (`45 °C`) trip only *after* a limit is crossed. On classic ESP32 and host Python/TS, a packed static 100-tree Random Forest (`rf-100-v1`) + 2-frame persistence/plausibility gate flags abnormal heating earlier alongside causal reasons (`TTE to 45 °C`, temperature slope, cell-above-ambient ΔT) and a **4-state bias-augmented 2-RC EKF** (`[SoC, V1, V2, I_bias]`) while deterministic limits stay isolated from AI outputs.
 
 ```mermaid
 flowchart LR
-    S["1S Cell & Sensors<br/>(Virtual ESP32 QEMU or USB ESP32)"] --> D["Deterministic Protection<br/>(40 °C Motor B Drop · 45 °C Fault Latch)"]
-    S --> AI["100-Tree Random Forest<br/>(Read-Only Thermal Advisory)"]
-    S --> R["Range & Energy Analytics<br/>(Normal vs ECO Comparison)"]
+    S["1S Cell & Sensors<br/>(Virtual ESP32 QEMU or USB ESP32)"] --> D["Deterministic Protection & Integrity<br/>(40 °C Warning · 45 °C Fault Latch · INA219 CAL/OVF · CRC-8)"]
+    S --> EKF["4-State 2-RC EKF + NVS<br/>(SoC, Polarization, Current Bias & Fault Log)"]
+    S --> AI["Embedded RF-100 AI (5.3 KB Flash)<br/>(Read-Only Advisory · Persistence Gated)"]
+    S --> R["Range & EV Physics Engine<br/>(1S Bench Measured vs Drive-Cycle Model)"]
     D --> UI["Jekel BMS Studio Shell<br/>(Workbench · Build · Pins · Studio · Analysis · History)"]
+    EKF --> UI
     AI --> UI
     R --> UI
 ```
@@ -115,12 +118,13 @@ flowchart LR
 
 ## Core Capabilities
 
-- **Desktop Studio Workspace ([`src/StudioShell.tsx`](src/StudioShell.tsx), [`src/MonacoEditor.tsx`](src/MonacoEditor.tsx), [`src/XtermView.tsx`](src/XtermView.tsx)):** Material-inspired dark/light/system UI (`Elvan Sans`), top-bar **Virtual ESP32 / USB ESP32** picker, Monaco code editor (`BMS_Monitor.ino`), resizable bottom dock with multi-tab PowerShell/CMD terminal sessions (`desktop/TerminalManager.cjs`), Build & Flash progress, Serial Monitor, and standalone non-resizable About window.
-- **Virtual Sensor Physics & AI Training Engine ([`simulator.py`](simulator.py) & [`src/forest.ts`](src/forest.ts)):** Simulates a 1S 2.5 Ah cell at 1 s steps (default `80%` SoC, `0.11 Ω` cell impedance, `0.100 Ω` shunt drop) to feed virtual sensors attached to QEMU's UART1 HAL bridge (`qemu_bridge.py`) and generate labeled runaway trajectories for the Thermal AI model.
-- **Shared 100-Tree Random Forest ([`advisory.py`](advisory.py) & [`src/forestData.json`](src/forestData.json)):** Uses `[V, A, cell_C, ambient_C, delta_C, slope_C_s, W]`. Trained on 80 synthetic runs (`1,120` samples) and evaluated on 20 separate holdout runs (`280` samples: **138/140** detections, **98.6% Recall**, **99.3% Precision**, **98.9% F1**, **1** false alert vs **127/140** for `Slope > 0.15 °C/s`). Identical ensemble logic runs in Python and browser TypeScript.
+- **Desktop Studio Workspace ([`src/StudioShell.tsx`](src/StudioShell.tsx), [`src/MonacoEditor.tsx`](src/MonacoEditor.tsx), [`src/XtermView.tsx`](src/XtermView.tsx)):** Material-inspired dark/light/system UI (`Elvan Sans`), top-bar **Virtual ESP32 / USB ESP32** picker, Monaco code editor (`BMS_Monitor.ino`), live **Board details** (`fw_ver`, INA219 `CAL ok`, `CRC-8`, `NVS` boots/faults, heap fragmentation), resizable bottom dock with multi-tab PowerShell/CMD terminal sessions (`desktop/TerminalManager.cjs`), Build & Flash progress, Serial Monitor, and standalone non-resizable About window.
+- **2-RC Battery Digital Twin & 4-State EKF ([`twin.py`](twin.py), [`analytics.py`](analytics.py), [`simulator.py`](simulator.py)):** Models 2-RC Thevenin polarization, Arrhenius resistance scaling, 2-node thermal balance, seeded `INA219`/`DS18B20` quantization noise (`0.0625 °C`), and optional offline `check_pybamm_available()` validation. Across 1800 s noisy dynamic pulse loads, the 4-state `[SoC, V1, V2, I_bias]` EKF cuts SoC RMSE to **`0.145%`** (`0 mA` bias) and **`0.332%`** (`+20 mA` bias) vs `1.233%` / `0.944%` for the baseline 1-state EKF.
+- **Embedded 100-Tree Random Forest & Noise Benchmark ([`advisory.py`](advisory.py), [`ai_benchmark.py`](ai_benchmark.py), [`src/forestData.json`](src/forestData.json)):** Compiles all 643 decision-tree nodes directly into `BMS_Monitor.ino` (`5,344 B` RO Flash / `0 B` heap, `7–103 µs` inference latency in QEMU) with identical Python/TypeScript/WASM parity. On quantized `DS18B20` (`0.0625 °C`) noisy holdout runs, the firmware's 2-frame persistence + plausibility gate reduces false alerts from `11.43%` (`16` FP) down to **`1.43%` (`2` FP)** while detecting **`10/10`** heating runs (`98.9%` F1 on clean holdout).
+- **Hardened ESP32-WROOM-32 Firmware (`fw_ver: "2.0.0"`):** Adds `INA219` `0x3EEF` 32-sample hardware averaging + `0x1000` CAL register readback/self-heal & `OVF` gating, `85 °C` POR / `-127 °C` disconnect probe guards, 8 s ESP-IDF `esp_task_wdt`, dirty-checked OLED rendering, CRC-8 (`poly 0x07`) UART frame integrity verified in [`hardware.py`](hardware.py), wear-bounded `<Preferences.h>` NVS persistence, and compile-time opt-in `#define ENABLE_WIFI_READONLY 0` (keeps `485.3 KB` Flash & `23.6 KB` static RAM headroom when off).
+- **Honest Battery Analytics & Road-Load EV Range ([`ev_range.py`](ev_range.py), [`lab.py`](lab.py)):** Tracks source-isolated cumulative Ah/Wh, equivalent cycles, load-step internal resistance (`|dI| >= 50 mA`), and strictly reports `insufficient_data` for SoH/RUL without calibrated multi-cycle capacity history. Separately models vehicle traction, drag, rolling resistance, grade, auxiliary load, and speed-faded regen across `urban` (`4.25%` saved), `highway` (`18.22%`), and `mixed` (`15.98%`) drive cycles.
 - **Synthesized Bench Audio ([`src/sound.ts`](src/sound.ts)):** Web Audio DC geared-motor hum (pitch/gain scaled by active motors, load %, and speed), ~2 Hz fault piezo buzzer pulse (when the `alarm` net is connected), tactile switch clicks, and mute toggle.
-- **EV Range & Energy Comparison:** Compares measured Normal vs ECO wattage and projects remaining pack SoC onto editable EV pack/trip settings (`40 kWh`, `160 Wh/km` vs `130 Wh/km`, `220 km` trip).
-- **Plug-and-Play USB Hardware Monitor ([`hardware.py`](hardware.py), [`lab.py`](lab.py), [`server.py`](server.py)):** Ranks real USB-UART bridges (`CP210x`, `CH340`, `FTDI`, `USB Serial`) above Bluetooth COM ports, handles ESP32 ROM boot banners, enforces strict 115200-baud JSON frame bounds, marks stale streams after `3 s`, logs to SQLite (`data/bms.sqlite3`), and exports CSV/JSON/Print reports.
+- **Plug-and-Play USB Hardware Monitor ([`hardware.py`](hardware.py), [`lab.py`](lab.py), [`server.py`](server.py)):** Ranks real USB-UART bridges (`CP210x`, `CH340`, `FTDI`, `USB Serial`) above Bluetooth COM ports, verifies CRC-8 (`crc_ok: true`) while preserving backward compatibility for unframed packets, marks stale streams after `3 s`, logs to SQLite (`data/bms.sqlite3`), and exports CSV/JSON/Print reports.
 
 ---
 
@@ -183,7 +187,7 @@ npm run electron:dev
 3. The monitor ranks USB serial bridges (`CP210x`, `CH340`, `FTDI`), opens `115200 baud`, and validates incoming JSON frames (`schema: 1`):
 
 ```json
-{"schema":1,"source":"hardware","seq":12,"ms":12000,"valid":true,"state":"MONITOR","reason":"","v":3.948,"i":0.182,"tc":27.4,"ta":26.8,"ah":0.0012,"wh":0.0047,"bus":3.930,"shunt_mV":18.2,"warn":false,"eco":false,"motor_a":false,"motor_b":false}
+{"schema":1,"fw_ver":"2.0.0","source":"hardware","seq":12,"ms":12000,"valid":true,"state":"MONITOR","reason":"","eco":false,"warn":false,"motor_a":false,"motor_b":false,"ina_ok":true,"ina_ovf":false,"cal_ok":true,"cell_ok":true,"air_ok":true,"ai_ver":"rf-100-v1","ai_valid":true,"ai_votes":1,"ai_trees":100,"ai_us":14,"v":3.94800,"i":0.18200,"tc":27.400,"ta":26.800,"ah":0.0012,"wh":0.0047,"bus":3.9298,"shunt_mV":18.2,"soc_ekf":80.02,"soc_conf":68.4,"ekf_bias":0.0,"crc8":"A3"}
 ```
 
 4. **Evaluate real recordings:** Export hardware runs from **History** as JSON and follow [`RESEARCH.md`](RESEARCH.md) ([`train_hardware.py`](train_hardware.py)) to benchmark an independent local `research.json` model without mixing synthetic and hardware figures.
@@ -196,25 +200,33 @@ npm run electron:dev
 ESP32-BMS-Lab/
 ├── Start-BMS.bat                        # Windows one-click Python workbench launcher
 ├── START-HERE.md                          # Hardware review walkthrough & safety notes
+├── ENGINEERING_UPGRADE.md                 # Phase 1 engineering audit, feature matrix & benchmarks
+├── PHASE2_ENGINEERING.md                  # Phase 2 scientific transformation & 32-repo audit report
+├── DEVELOPMENT_PROGRESS.md                # Concise workspace status & verification log
 ├── RESEARCH.md / train_hardware.py        # Real-data evaluation workflow (research.json)
 ├── ESP32-Pin-Guide.pdf                  # Printable 4-page wiring & pinout book
 ├── server.py                            # Loopback HTTP server & /api/* endpoints
-├── lab.py                               # State machine, SQLite storage & CSV/JSON export
-├── simulator.py                         # 1S BMS physics, ECO load, thermal & fault simulator
+├── lab.py                               # State machine, 4-state EKF sync, SQLite & CSV/JSON export
+├── twin.py                              # 2-RC Thevenin + 2-node thermal digital twin & noise model
+├── analytics.py                         # 4-state 2-RC EKF, step R_int, causal risk & SoH/range math
+├── ai_benchmark.py                      # Reproducible clean vs quantized noisy holdout AI benchmark
+├── ev_range.py                          # Road-load EV traction/regen/grade drive-cycle physics
+├── simulator.py                         # 1S bench physics, ECO load, thermal & fault simulator
 ├── advisory.py                          # 100-tree Random Forest thermal advisory trainer/runner
-├── hardware.py                          # USB COM classifier & strict 115200-baud JSON parser
+├── hardware.py                          # USB COM classifier, CRC-8 checker & strict JSON decoder
 ├── project_check.py                     # Automated deterministic simulation check
 ├── qemu_runner.py / qemu_bridge.py      # Reusable QEMU 9.2.2 flash/boot runner & UART1 sensor bridge
 ├── qemu_check.py / Test-ESP32.bat       # Standalone bare-board QEMU flash & telemetry test
 ├── circuit.js / connections.js          # Interactive 30-pin SVG schematic & wire definitions
-├── firmware/BMS_Monitor/BMS_Monitor.ino # Classic 30-pin ESP32 read-only USB monitor sketch
+├── firmware/BMS_Monitor/BMS_Monitor.ino # Classic ESP32-WROOM-32 v2.0.0 monitor, EKF, RF-100 & NVS sketch
 ├── firmware/virtual/bms_qemu_hal.h      # Emulator-only UART1 virtual peripheral adapter
+├── .agents/rules/jekel-bms.md           # Project engineering constraints & safety rules
 ├── desktop/                             # Electron shell, TerminalManager, QemuManager, UpdateManager, build-installer.ps1 & Inno Setup
 ├── src/                                 # React + TypeScript UI (StudioShell, MonacoEditor, XtermView, M3 controls, Icons, BenchSound)
 ├── docs/                                # Workbench, CircuitDiagram, FirmwareStudio, VirtualLab, Pins, ThermalAI & History screenshots
 ├── archive/tamil-support/               # Archived bilingual Tamil assets (discontinued from active UI)
 ├── dist/                                # Prebuilt production frontend bundle
-└── tests/                               # Python backend/QEMU (32 tests) + Node updater/Studio/QEMU/terminal tests (26 tests)
+└── tests/                               # Python backend/analytics/QEMU (38 tests) + Node updater/Studio/QEMU/terminal tests (27 tests)
 ```
 
 ---
@@ -222,11 +234,11 @@ ESP32-BMS-Lab/
 ## Testing & Verification
 
 ```bash
-# Run Python backend, simulator, serial parser, lifecycle, advisory & QEMU bridge tests (32 tests)
+# Run Python backend, EKF/twin analytics, serial CRC-8 parser, advisory & QEMU bridge tests (38 tests)
 python -B -m unittest discover -s tests -v
 
-# Run Node updater, Studio, QemuManager & TerminalManager tests (26 tests)
-node --test tests/updater.test.cjs tests/studio.test.mjs tests/qemu_manager.test.mjs tests/terminal_manager.test.mjs
+# Run Node updater, Studio, WASM, QemuManager & TerminalManager tests (27 tests)
+node --test tests/studio.test.mjs tests/qemu_manager.test.mjs tests/terminal_manager.test.mjs tests/updater.test.cjs
 
 # Strict TypeScript check & production frontend bundle
 npx tsc --noEmit
@@ -235,11 +247,14 @@ npm run build
 # Build & smoke-test the Windows x64 installer locally
 npm run desktop:installer
 
-# Check the source hash against the virtual build
+# Check the source hash against prebuilt ESP32 & virtual binaries
 node firmware/verify.cjs
 
-# Print synthetic holdout Random Forest evaluation
+# Scientific & model benchmarks (digital twin, holdout AI noise test, EV physics)
+python ai_benchmark.py
+python ev_range.py
 python advisory.py
+python project_check.py
 ```
 
 ---
