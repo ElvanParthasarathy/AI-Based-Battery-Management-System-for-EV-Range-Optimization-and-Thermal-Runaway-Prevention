@@ -50,7 +50,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'UI build failed' }
           npx tsc --noEmit
           if ($LASTEXITCODE -ne 0) { throw 'TypeScript check failed' }
-          node --test tests/updater.test.cjs tests/studio.test.mjs tests/qemu_manager.test.mjs
+          node --test tests/updater.test.cjs tests/studio.test.mjs tests/qemu_manager.test.mjs tests/terminal_manager.test.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Updater or Studio tests failed' }
           $pkg = Get-Content -Raw desktop/package.json | ConvertFrom-Json
           $line = ([version]$pkg.version).ToString(2)

@@ -7,7 +7,7 @@ const { createServer } = await import(pathToFileURL(path.join(deps, 'vite/dist/n
 
 const backendUrl = (process.env.BMS_BACKEND_URL || 'http://127.0.0.1:8765').replace(/\/$/, '')
 const alias = Object.fromEntries(
-  ['react-dom', 'react', 'lucide-react'].map(id => [id, path.join(deps, id).replaceAll('\\', '/')])
+  ['react-dom', 'react'].map(id => [id, path.join(deps, id).replaceAll('\\', '/')])
 )
 
 const server = await createServer({

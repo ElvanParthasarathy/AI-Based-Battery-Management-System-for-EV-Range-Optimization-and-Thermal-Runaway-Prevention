@@ -284,6 +284,9 @@ async function start() {
     getAllowedSender: () => view?.webContents,
     defaultCwd: workspaceDir && fs.existsSync(workspaceDir) ? workspaceDir : folder
   })
+  view.webContents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
+    if (isMainFrame && !isInPlace) terminal.cleanupAll()
+  })
   ipcMain.handle('bms:open-about', event => {
     if (!view || event.sender !== view.webContents) return false
     if (aboutWin && !aboutWin.isDestroyed()) {
@@ -338,13 +341,14 @@ async function start() {
   })
 
   if (app.isPackaged && !isDev) {
-    updates = require('./UpdateManager.cjs').createUpdater({
+    const { createUpdater, createElectronRequest } = require('./UpdateManager.cjs')
+    updates = createUpdater({
       app,
       view,
       dialog,
       ipcMain,
       home,
-      request: net?.fetch ? net.fetch.bind(net) : fetch,
+      request: createElectronRequest(net),
       canUpdate: () => !board.isBusy(),
       extraWindows: () => (aboutWin && !aboutWin.isDestroyed() ? [aboutWin] : [])
     })
@@ -436,7 +440,8 @@ else {
     const hasChild = child && child.exitCode === null
     const hasDev = devServer && devServer.exitCode === null
     const hasQemu = board.isQemuRunning()
-    if (quitting || (!hasChild && !hasDev && !hasQemu)) return
+    const hasUpdate = Boolean(updates?.hasReady?.())
+    if (quitting || (!hasChild && !hasDev && !hasQemu && !hasUpdate)) return
     event.preventDefault()
     quitting = true
     const waiters = []
@@ -453,7 +458,10 @@ else {
     }
     Promise.allSettled(waiters).then(async () => {
       if (board.isBusy()) return
-      try { await updates?.applyOnExit() }
+      try {
+        if (aboutWin && !aboutWin.isDestroyed()) aboutWin.close()
+        await updates?.applyOnExit()
+      }
       catch { dialog.showErrorBox(appName, 'Update failed verification or could not start. Your installation is unchanged.') }
       app.quit()
     })

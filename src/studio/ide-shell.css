@@ -8,16 +8,18 @@
   #app-shell.desktop-only-app {
     --rail: 198px;
     --bar: 72px;
-    --edge: 22px;
-    --gap: 16px;
-    --ui-radius: 23px;
+    --edge: 20px;
+    --bottom-space: 26px;
+    --gap: 10px;
+    --ui-radius: 20px;
     --ui-inner-radius: 13px;
-    --ui-pad: 20px 22px;
+    --ui-pad: 16px 18px;
     --action: var(--text-main);
     --active: var(--floating-pill-active);
-    --ui-soft: color-mix(in srgb, var(--text-main) 4.5%, transparent);
-    --ui-border: color-mix(in srgb, var(--text-main) 7%, transparent);
+    --ui-soft: color-mix(in srgb, var(--text-main) 5%, transparent);
+    --ui-border: color-mix(in srgb, var(--text-main) 8%, transparent);
     --ui-shadow: none;
+    --meter-pill-fill: #1d1d1f;
     background: var(--bg-app);
     color: var(--text-main);
     display: block !important;
@@ -30,6 +32,7 @@
     --bg-panel: #141416;
     --ui-border: rgba(255,255,255,.08);
     --ui-soft: rgba(255,255,255,.055);
+    --meter-pill-fill: #ffffff;
   }
   #app-shell .ide-topbar {
     position: fixed;
@@ -38,7 +41,7 @@
     align-items: center;
     justify-content: space-between;
     height: var(--bar);
-    padding: 0 var(--edge) 0 0;
+    padding: 6px var(--edge) 2px 0;
     z-index: 1200;
     background: var(--bg-app) !important;
     pointer-events: auto;
@@ -63,17 +66,17 @@
   }
   .ide-topbar .ide-brand-btn {
     width: var(--rail);
-    padding: 0 0 0 24px;
+    padding: 0 0 0 21px;
     font-size: 18px;
     font-weight: 700;
     letter-spacing: -.4px;
   }
   .ide-brand-mark {width: 34px; height: 34px}
   .ide-topbar h1 {
-    margin: 0;
-    font-size: 25px;
+    margin: 0 0 0 var(--ui-radius);
+    font-size: 24px;
     font-weight: 700;
-    letter-spacing: -.65px;
+    letter-spacing: -.6px;
     line-height: 1.2;
   }
   .ide-topbar .ide-target-chip {
@@ -96,13 +99,12 @@
     width: var(--rail) !important;
     height: auto !important;
     max-height: none;
-    padding: 0 14px max(22px,env(safe-area-inset-bottom)) !important;
+    padding: 4px 12px max(var(--bottom-space, 26px), env(safe-area-inset-bottom)) !important;
     flex-direction: column;
     align-items: stretch;
     justify-content: space-between;
     gap: 24px;
     overflow: auto !important;
-    scrollbar-width: thin;
     z-index: 1100;
     border-radius: 0 !important;
     transform: none !important;
@@ -112,61 +114,123 @@
   .workspace-links {
     --item-size: 46px;
     --item-gap: 4px;
-    position: relative;
-    isolation: isolate;
-    padding: 5px;
+    padding: 4px 0;
     gap: var(--item-gap);
     grid-auto-rows: var(--item-size);
     background: transparent;
   }
-  .nav-selection {
-    position: absolute;
-    inset: 5px 5px auto;
-    height: var(--item-size);
-    transform: translateY(calc(var(--nav-index) * (100% + var(--item-gap))));
-    background: var(--active);
-    border-radius: 999px;
-    z-index: -1;
-    pointer-events: none;
-    transition: transform 225ms cubic-bezier(.2,.7,.3,1);
-  }
-  .workspace-nav a {
+  .workspace-nav a, .workspace-nav .sidebar-tool-btn {
+    position: relative;
+    overflow: hidden;
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 0 10px;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 0 16px;
     min-height: 44px;
-    color: var(--text-main);
+    color: var(--text-muted);
     font-size: 14px;
-    font-weight: 550;
+    font-weight: 500;
     text-decoration: none;
     border-radius: 999px;
-    transition: background .16s;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    transition: background .16s, color .16s;
   }
-  .workspace-nav a svg {width: 20px; height: 20px; stroke-width: 1.8; flex: none}
-  .workspace-nav a:hover, .ide-topbar .ide-target-chip:hover {background: var(--ui-soft)}
-  .workspace-nav a[aria-current] {color: var(--action); font-weight: 700}
-  .workspace-tools a[aria-current] {background: var(--active)}
-  .workspace-tools a {margin-inline: 5px}
-  .workspace-nav .appearance-preferences {margin: 14px 5px 0}
+  .workspace-nav .press-wave {
+    position: absolute;
+    border-radius: 50%;
+    background: currentColor;
+    pointer-events: none;
+    opacity: 0;
+    will-change: transform, opacity;
+  }
+  .workspace-nav a svg, .workspace-nav .sidebar-tool-btn svg {width: 20px; height: 20px; stroke-width: 1.8; flex: none; opacity: 0.88; transition: opacity .16s}
+  .workspace-nav a:hover, .workspace-nav .sidebar-tool-btn:hover {color: var(--text-main); background: var(--ui-soft)}
+  .ide-topbar .ide-target-chip:hover {background: var(--ui-soft)}
+  .workspace-nav a[aria-current], .workspace-nav a.active {color: var(--text-main); font-weight: 650; background: var(--active)}
+  .workspace-nav a:is(:hover, [aria-current], .active) svg, .workspace-nav .sidebar-tool-btn:hover svg {opacity: 1}
+  .workspace-tools a, .workspace-tools .sidebar-tool-btn {margin-inline: 0}
+  .workspace-nav .appearance-preferences {margin: 14px 0 0}
   .workspace-nav .appearance-preferences > span {display: none}
   #app-shell.desktop-only-app > #app-main-content {
     position: fixed !important;
-    inset: var(--bar) 0 0 var(--rail) !important;
+    inset: var(--bar) var(--edge) var(--bottom-space, var(--edge)) var(--rail) !important;
     width: auto !important;
     height: auto !important;
     min-height: 0 !important;
     min-width: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
-    overflow: auto !important;
-    mask-image: none !important;
+    border-radius: var(--ui-radius) !important;
+    clip-path: inset(0 round var(--ui-radius));
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+  }
+  #app-shell :is(
+    #app-main-content,
+    .bms .workspace-panes > [data-panel],
+    .bms .ide-inspector-stack,
+    .bms .details-card .fold-content,
+    .bms .terminal-card pre.bms-terminal,
+    .bms .history-split .runbuttons,
+    .bms .history-detail
+  )[data-fade-top="1"] {
+    --fade-top: 26px;
+  }
+  #app-shell :is(
+    #app-main-content,
+    .bms .workspace-panes > [data-panel],
+    .bms .ide-inspector-stack,
+    .bms .details-card .fold-content,
+    .bms .terminal-card pre.bms-terminal,
+    .bms .history-split .runbuttons,
+    .bms .history-detail
+  )[data-fade-bottom="1"] {
+    --fade-bottom: 38px;
+  }
+  #app-shell :is(
+    #app-main-content,
+    .bms .workspace-panes > [data-panel],
+    .bms .ide-inspector-stack,
+    .bms .details-card .fold-content,
+    .bms .terminal-card pre.bms-terminal,
+    .bms .history-split .runbuttons,
+    .bms .history-detail
+  ):is([data-fade-top="1"], [data-fade-bottom="1"]) {
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0px,
+      rgba(0, 0, 0, 0.14) calc(var(--fade-top, 0px) * 0.25),
+      rgba(0, 0, 0, 0.55) calc(var(--fade-top, 0px) * 0.6),
+      #000 var(--fade-top, 0px),
+      #000 calc(100% - var(--fade-bottom, 0px)),
+      rgba(0, 0, 0, 0.55) calc(100% - var(--fade-bottom, 0px) * 0.6),
+      rgba(0, 0, 0, 0.14) calc(100% - var(--fade-bottom, 0px) * 0.25),
+      transparent 100%
+    );
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0px,
+      rgba(0, 0, 0, 0.14) calc(var(--fade-top, 0px) * 0.25),
+      rgba(0, 0, 0, 0.55) calc(var(--fade-top, 0px) * 0.6),
+      #000 var(--fade-top, 0px),
+      #000 calc(100% - var(--fade-bottom, 0px)),
+      rgba(0, 0, 0, 0.55) calc(100% - var(--fade-bottom, 0px) * 0.6),
+      rgba(0, 0, 0, 0.14) calc(100% - var(--fade-bottom, 0px) * 0.25),
+      transparent 100%
+    );
   }
   #app-shell.desktop-only-app > #app-main-content > .main-content-body {
     min-height: 100%;
-    padding: 0 var(--edge) var(--edge) 0 !important;
+    padding: 0 !important;
     box-sizing: border-box;
   }
+  #app-shell * {
+    scrollbar-width: none;
+  }
+  #app-shell *::-webkit-scrollbar {width: 0 !important; height: 0 !important; display: none}
   #app-shell.is-ide-split #app-main-content > .main-content-body,
   #app-shell.is-ide-split .bms.writings-page, #app-shell.is-ide-split .bms .lab-grid {
     height: 100%;
@@ -191,10 +255,137 @@
   }
   #app-shell .preference-pill::before {
     border-radius: inherit;
-    background: var(--bg-card) !important;
+    background: var(--active) !important;
     box-shadow: none !important;
   }
-  #app-shell .preference-pill > button[aria-pressed=true] {color: var(--action)}
+  #app-shell .bms svg.ms-icon {width: 17px; height: 17px}
+  #app-shell .bms h2 svg.ms-icon, #app-shell .bms .cat-title svg.ms-icon {width: 18.5px; height: 18.5px}
+  #app-shell .bms .cat-title {font-size: 14.5px; font-weight: 600}
+  #app-shell .ui-page-bar .preference-pill {
+    background: var(--bg-card) !important;
+  }
+  #app-shell .preference-pill > button {min-block-size: 36px; font-size: 13px; font-weight: 550; padding: 6px 10px}
+  #app-shell .preference-pill > button[aria-pressed=true] {color: var(--action); font-weight: 600}
+  #app-shell .bms .m3-slider {
+    position: relative;
+    height: 26px;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    user-select: none;
+    touch-action: none;
+  }
+  #app-shell .bms .m3-slider-track {
+    position: relative;
+    width: 100%;
+    height: 8px;
+    pointer-events: none;
+  }
+  #app-shell .bms .m3-slider-seg-wrap {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+  }
+  #app-shell .bms .m3-slider-active,
+  #app-shell .bms .m3-slider-inactive {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    overflow: hidden;
+  }
+  #app-shell .bms .m3-slider-active {
+    background: var(--text-main);
+    z-index: 1;
+  }
+  #app-shell .bms .m3-slider-inactive {
+    background: color-mix(in srgb, var(--text-main) 20%, transparent);
+    z-index: 0;
+  }
+  #app-shell .bms .m3-slider-stop {
+    position: absolute;
+    right: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 4px;
+    height: 4px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text-main) 44%, transparent);
+  }
+  #app-shell .bms .m3-slider-handle-wrap {
+    position: absolute;
+    top: 50%;
+    width: 24px;
+    height: 24px;
+    transform: translate(-50%, -50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 3;
+    pointer-events: none;
+  }
+  #app-shell .bms .m3-slider-thumb {
+    width: 18px;
+    height: 18px;
+    border-radius: 999px;
+    background: var(--text-main);
+    box-shadow: 0 1px 4px rgba(0,0,0,0.28);
+    transition: transform .12s cubic-bezier(.2,0,0,1);
+  }
+  #app-shell .bms .m3-slider.is-active .m3-slider-thumb {
+    transform: scale(1.1);
+  }
+  #app-shell .bms .m3-slider input[type=range] {
+    position: absolute;
+    inset: -2px 0;
+    z-index: 4;
+    width: 100%;
+    height: 32px;
+    margin: 0;
+    opacity: 0;
+    cursor: grab;
+    background: transparent;
+  }
+  #app-shell .bms .m3-slider input[type=range]::-webkit-slider-runnable-track {height: 32px; background: transparent}
+  #app-shell .bms .m3-slider input[type=range]::-webkit-slider-thumb {width: 18px; height: 18px; margin: 0; border-radius: 999px; box-shadow: none}
+  #app-shell .bms .m3-slider input[type=range]::-moz-range-track {height: 32px; background: transparent}
+  #app-shell .bms .m3-slider input[type=range]::-moz-range-thumb {width: 18px; height: 18px; border-radius: 999px; box-shadow: none}
+  #app-shell .bms .m3-slider.is-active input[type=range] {
+    cursor: grabbing;
+  }
+  #app-shell .bms input[type=range] {
+    height: 22px;
+    margin: 2px 0;
+    border-radius: 999px;
+    overflow: visible;
+    background: transparent;
+  }
+  #app-shell .bms input[type=range]::-webkit-slider-runnable-track {
+    height: 22px;
+    border-radius: 999px;
+    background: linear-gradient(to right, var(--meter-pill-fill) var(--fill, 50%), var(--ui-soft) var(--fill, 50%));
+  }
+  #app-shell .bms input[type=range]::-webkit-slider-thumb {
+    width: 16px;
+    height: 16px;
+    margin-top: 3px;
+    border-radius: 999px;
+    background: var(--bg-card);
+    border: 0;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.32);
+  }
+  #app-shell .bms input[type=range]::-moz-range-track {height: 22px; border-radius: 999px; background: var(--ui-soft)}
+  #app-shell .bms input[type=range]::-moz-range-progress {height: 22px; border-radius: 999px; background: var(--meter-pill-fill)}
+  #app-shell .bms input[type=range]::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 999px;
+    background: var(--bg-card);
+    border: 0;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.32);
+  }
   #app-shell .bms .status:not(.amber,.green,.red) {color: var(--muted); background: transparent; padding-inline: 0 !important}
   #app-shell .bms :is(.trip-note,.lab-values>span,.lead-pair strong,.playbar,.tight,.about-feature) {
     background: transparent;
@@ -203,29 +394,337 @@
     box-shadow: none;
   }
   #app-shell .bms .trip-note {padding-block: 4px}
-  #app-shell .bms .playbar {flex-wrap: wrap}
-  #app-shell .bms .control {min-height: 0; --panel-height: auto}
-  #app-shell .bms .drive-controls {min-height: 0}
-  #app-shell .bms .control-col {
-    background: var(--bg-card);
-    border-radius: var(--ui-radius);
-    padding: var(--ui-pad);
-    gap: 18px;
+  #app-shell .bms .playbar {flex-wrap: wrap; min-height: 34px}
+  #app-shell .bms .control {display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; justify-items: stretch; min-height: 0; --panel-height: auto; gap: 10px}
+  #app-shell .bms #arm {min-height: 40px; width: 100%; box-sizing: border-box; font-size: 13.5px; font-weight: 600}
+  #app-shell .bms .drive-controls {min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; width: 100%; min-width: 0; justify-items: stretch}
+  #app-shell .bms :is(.drive-controls, .motor-actions) > *,
+  #app-shell .bms .load-slider,
+  #app-shell .bms .playbar,
+  #app-shell .bms .preference-pill {width: 100%; min-width: 0; box-sizing: border-box}
+  #app-shell .bms .load-slider {display: grid; gap: 6px}
+  #app-shell .bms .load-slider .between {align-items: baseline}
+  #app-shell .bms .load-slider label {font-size: 13px; font-weight: 500; color: var(--muted); line-height: 1.3}
+  #app-shell .bms .load-slider output {
+    font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums;
+    color: var(--text-main); line-height: 1.3;
   }
-  #app-main-content .bms .control-col > .category-card {
+  #app-shell .bms .playbar {
+    flex-wrap: nowrap; min-height: 38px; gap: 6px;
+    padding: 4px 6px 4px 12px !important; border-radius: var(--tile-radius) !important;
+    background: var(--ui-soft) !important; border: 0 !important;
+  }
+  #app-shell .bms .playbar b {font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums}
+  #app-shell .bms .playbar button.icon {width: 30px !important; height: 30px !important; min-height: 30px !important; border-radius: 9px !important; background: transparent}
+  #app-shell .bms .playbar button.icon:hover:not(:disabled) {background: var(--active)}
+  #app-shell .bms .playbar .picker {min-height: 28px !important; padding: 3px 9px !important; border-radius: 9px !important; background: var(--bg-card) !important; font-size: 12px !important; border: 0 !important}
+  #app-shell .bms .board-controls,
+  #app-shell .bms .hw-usb-controls {display: grid; gap: 12px; min-width: 0}
+  #app-shell .bms .details-card .fold-content,
+  #app-shell .bms .board-controls .fold-content,
+  #app-shell .bms .hw-usb-controls .fold-content {display: grid; gap: 12px; padding-top: 10px; padding-bottom: 6px}
+  #app-shell .bms :is(.details-card, .board-controls, .hw-usb-controls) .fold-content > * {margin-top: 0}
+  #app-shell .bms :is(.details-card, .board-controls, .hw-usb-controls) .tonal-disclosure {border: 0; padding: 0}
+  #app-shell .bms :is(.details-card, .board-controls, .hw-usb-controls) .tonal-disclosure > summary {
+    width: fit-content;
+    max-width: 100%;
+    min-height: 34px;
+    font-size: 15.5px;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+    color: var(--text-main);
+    padding: 5px 12px;
+    margin: -3px 0 -3px -12px;
+    border-radius: 999px;
+    overflow: hidden;
+    transition: background-color 160ms ease, color 160ms ease;
+  }
+  #app-shell .bms :is(.details-card, .board-controls, .hw-usb-controls) .tonal-disclosure > summary:hover {
+    background: var(--ui-soft);
+  }
+  #app-shell .bms .hw-scan-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 450;
+    line-height: 1.25;
+    white-space: nowrap;
+  }
+  #app-shell .bms .hw-scan-status svg.ms-icon {
+    width: 12px !important;
+    height: 12px !important;
+    flex: none;
+    animation: hw-scan-spin 1.6s linear infinite;
+  }
+  @keyframes hw-scan-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) {
+    #app-shell .bms .hw-scan-status svg.ms-icon { animation: none; }
+  }
+  #app-shell .bms .hw-usb-controls button.picker.port {padding: 10px 14px 10px 16px !important; font-weight: 500 !important; font-size: 13.5px !important}
+  #app-shell .bms .board-details-card {display: grid; gap: 12px}
+  #app-shell .bms .details-card .fold-content > p:not(.footnote, .warntext) {
+    color: color-mix(in srgb, var(--text-main) 88%, transparent) !important;
+    font-size: 13.5px !important;
+    font-weight: 500 !important;
+    line-height: 1.5 !important;
+  }
+  #app-shell .bms .details-card .hw-steps,
+  #app-shell .bms .details-card .notice:not(.amber) {
+    margin: 0;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: var(--ui-soft);
+    font-size: 12.8px;
+    line-height: 1.5;
+    color: color-mix(in srgb, var(--text-main) 78%, transparent);
+  }
+  #app-shell .bms .details-card .hw-steps li {
+    color: color-mix(in srgb, var(--text-main) 64%, transparent);
+    font-size: 13px;
+    font-weight: 450;
+    line-height: 1.45;
+  }
+  #app-shell .bms .details-card .hw-steps li.done {
+    color: var(--text-main);
+    font-weight: 550;
+  }
+  #app-shell .bms .details-card .hw-guide-list {
+    padding-left: 18px;
+    margin: 0;
+    gap: 8px;
+    color: color-mix(in srgb, var(--text-main) 76%, transparent) !important;
+    font-size: 12.8px !important;
+    font-weight: 450 !important;
+    line-height: 1.52 !important;
+  }
+  #app-shell .bms .details-card .hw-guide-list li::marker {
+    color: var(--text-main);
+    font-weight: 600;
+    font-size: 12px;
+  }
+  #app-shell .bms .details-card .footnote {
+    color: var(--muted) !important;
+    font-size: 12px !important;
+    font-weight: 450 !important;
+    line-height: 1.45 !important;
+  }
+  #app-shell .bms :is(.details-card, .board-details-card, .board-controls, .hw-usb-controls) dl {margin: 0; row-gap: 8px; font-size: 13px; line-height: 1.45}
+  #app-shell .bms :is(.details-card, .board-details-card, .board-controls, .hw-usb-controls) dt {color: var(--muted); font-size: 12.5px !important; font-weight: 450; white-space: nowrap}
+  #app-shell .bms :is(.details-card, .board-details-card, .board-controls, .hw-usb-controls) dd {max-width: none; color: var(--text-main); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis}
+  #app-shell .bms :is(.board-controls, .hw-usb-controls) button.full {
+    min-height: 38px !important;
+    padding: 8px 16px !important;
+    border-radius: 999px !important;
+    font-size: 13px !important;
+  }
+  #app-shell .bms :is(.details-card, .board-controls, .hw-usb-controls) .fold-content button.full {
+    background: var(--ui-soft) !important;
+    color: var(--text-main) !important;
+  }
+  #app-shell .bms :is(.details-card, .board-controls, .hw-usb-controls) .fold-content button.full:hover:not(:disabled) {
+    background: var(--active) !important;
+  }
+  #app-shell .bms .terminal-card {
+    display: grid;
+    gap: 10px;
+  }
+  #app-shell .bms .terminal-card .flash-terminal-panel.compact {
+    background: transparent;
+    border-radius: 0;
+    border: 0;
+    padding: 0;
+    display: grid;
+    gap: 8px;
+  }
+  #app-shell .bms .terminal-card .flash-progress-head,
+  #app-shell .bms .board-controls .flash-progress-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+  }
+  #app-shell .bms .terminal-card .bms-terminal-bar,
+  #app-shell .bms .board-controls .bms-terminal-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  #app-shell .bms .terminal-card .bms-terminal-bar span,
+  #app-shell .bms .board-controls .bms-terminal-bar span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  #app-shell .bms .terminal-card .bms-terminal-toggle,
+  #app-shell .bms .board-controls .bms-terminal-toggle {
+    min-height: 30px !important;
+    padding: 4px 12px !important;
+    border-radius: 999px !important;
+    font-size: 12px !important;
+    background: var(--ui-soft) !important;
+    color: var(--text-main);
+  }
+  #app-shell .bms .terminal-card .bms-terminal-toggle:hover:not(:disabled),
+  #app-shell .bms .board-controls .bms-terminal-toggle:hover:not(:disabled) {
+    background: var(--active) !important;
+  }
+  #app-shell .bms .hw-usb-controls .port.full {width: 100%}
+  #app-shell .bms .hw-toggle-row,
+  #app-shell .bms .m3-switch-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    gap: 12px;
+    min-height: 36px;
+    padding: 0;
+    cursor: default;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--text-main);
+    user-select: none;
+  }
+  #app-shell .bms .m3-switch-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    cursor: default;
+  }
+  #app-shell .bms .m3-switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    width: 48px;
+    height: 28px;
+    cursor: pointer;
+  }
+  #app-shell .bms .m3-switch[data-disabled] {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  #app-shell .bms .m3-switch input[type=checkbox] {
+    position: absolute;
+    inset: -6px;
+    width: calc(100% + 12px);
+    height: calc(100% + 12px);
+    min-height: 0 !important;
+    margin: 0;
     padding: 0 !important;
-    border-radius: 0 !important;
+    opacity: 0;
+    cursor: inherit;
+    z-index: 2;
   }
-  #app-shell .bms .control-col .board-controls {display: grid; min-width: 0}
-  #app-shell .bms .board-controls .fold-content {display: grid; gap: 12px}
-  #app-shell .bms .board-controls .fold-content .text {justify-content: flex-start}
-  #app-shell .bms .control-col .hardware {gap: 12px}
-  #app-shell .bms .control-col .message {min-height: 0; margin: 0}
-  #app-shell .bms .test-tools {margin-top: 0}
-  #app-shell .bms .drive-controls .playbar {padding: 0}
-  #app-shell .bms .control-col .test-tools {padding-top: 9px}
+  #app-shell .bms .m3-switch-track {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text-main) 8%, var(--bg-card));
+    border: 1.75px solid color-mix(in srgb, var(--text-main) 34%, transparent);
+    box-sizing: border-box;
+    transition: background-color 180ms cubic-bezier(.2,.8,.2,1), border-color 180ms ease;
+  }
+  #app-shell .bms .m3-switch[data-checked] .m3-switch-track {
+    background: var(--text-main);
+    border-color: var(--text-main);
+  }
+  #app-shell .bms .m3-switch-thumb-wrap {
+    position: absolute;
+    left: 1px;
+    top: 50%;
+    width: 22px;
+    height: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transform: translate(0px, -50%);
+    transition: transform 200ms cubic-bezier(.2,.8,.2,1);
+    pointer-events: none;
+  }
+  #app-shell .bms .m3-switch[data-checked] .m3-switch-thumb-wrap {
+    transform: translate(20.5px, -50%);
+  }
+  #app-shell .bms .m3-switch-halo {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text-main) 12%, transparent);
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.75);
+    transition: opacity 150ms ease, transform 180ms cubic-bezier(.2,.8,.2,1), background-color 150ms ease;
+    pointer-events: none;
+  }
+  #app-shell .bms .m3-switch[data-checked] .m3-switch-halo {
+    background: color-mix(in srgb, var(--text-main) 14%, transparent);
+  }
+  #app-shell .bms .m3-switch:hover:not([data-disabled]) .m3-switch-halo {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  #app-shell .bms .m3-switch:has(input:focus-visible) .m3-switch-halo {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.06);
+    background: color-mix(in srgb, var(--text-main) 18%, transparent);
+  }
+  #app-shell .bms .m3-switch:has(input:focus-visible) .m3-switch-track {
+    outline: 2px solid var(--text-main);
+    outline-offset: 2px;
+  }
+  #app-shell .bms :is(.m3-switch:active, .m3-switch.is-pressed):not([data-disabled]) .m3-switch-halo {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.1);
+    background: color-mix(in srgb, var(--text-main) 20%, transparent);
+  }
+  #app-shell .bms .m3-switch.is-pulsing .m3-switch-halo {
+    animation: m3-switch-pulse 300ms cubic-bezier(.2,.8,.2,1);
+  }
+  @keyframes m3-switch-pulse {
+    0% { opacity: 0.9; transform: translate(-50%, -50%) scale(0.8); }
+    60% { opacity: 0.5; transform: translate(-50%, -50%) scale(1.2); }
+    100% { opacity: 0; transform: translate(-50%, -50%) scale(1.26); }
+  }
+  #app-shell .bms .m3-switch-thumb {
+    position: relative;
+    flex: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text-main) 64%, transparent);
+    transition: width 180ms cubic-bezier(.2,.8,.2,1), height 180ms cubic-bezier(.2,.8,.2,1), background-color 180ms ease;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+  }
+  #app-shell .bms .m3-switch:hover:not([data-checked]):not([data-disabled]) .m3-switch-thumb {
+    background: var(--text-main);
+  }
+  #app-shell .bms .m3-switch[data-checked] .m3-switch-thumb {
+    width: 20px;
+    height: 20px;
+    background: var(--bg-app);
+    box-shadow: 0 1px 4px rgba(0,0,0,0.34);
+  }
+  #app-shell .bms :is(.m3-switch:active, .m3-switch.is-pressed):not([data-disabled]) .m3-switch-thumb {
+    width: 22px;
+    height: 22px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #app-shell .bms .m3-switch-track,
+    #app-shell .bms .m3-switch-thumb-wrap,
+    #app-shell .bms .m3-switch-halo,
+    #app-shell .bms .m3-switch-thumb { transition: none; }
+    #app-shell .bms .m3-switch.is-pulsing .m3-switch-halo { animation: none; }
+  }
+  #app-shell .bms .hardware {gap: 10px}
+  #app-shell .bms .message {min-height: 0; margin: 0; font-size: 12px; padding: 0 2px}
   #app-shell .bms .playbar b + .icon {margin-left: auto}
-  #app-shell .bms .test-tools > .emergency, #app-shell .tests summary {padding-inline: 6px !important; border-radius: 12px}
   #app-shell .bms .runbuttons .chosen {box-shadow: none; background: var(--active)}
   #app-shell .bms .board {background-size: 20px 20px; border-radius: 0}
   #app-shell .bms .board .circuitSvg {padding: 0}
@@ -233,6 +732,13 @@
   #app-shell .bms .circuit .tight button {background: transparent}
   #app-shell .bms .circuit .tight button:enabled:hover {background: var(--ui-soft)}
   #app-shell .bms .wire-key {border: 0; padding: 0}
+  #app-shell .bms .wire-key summary {color: var(--muted); transition: color .15s}
+  #app-shell .bms .wire-key summary:hover,
+  #app-shell .bms .wire-key[open] summary {color: var(--text-main)}
+  #app-shell .bms .bench-inspector-panel .control .cat-title {font-size: 12.5px !important; font-weight: 600 !important; color: var(--muted)}
+  #app-shell .bms .bench-inspector-panel .board-controls summary {color: var(--muted); font-weight: 550}
+  #app-shell .bms .bench-inspector-panel .board-controls summary:hover,
+  #app-shell .bms .bench-inspector-panel .board-controls[open] summary {color: var(--text-main)}
   #app-shell .bms .pinlist-group .connection {padding-inline: 4px !important}
   #app-shell .bms .pinlist-group .connection[aria-expanded=true] {color: var(--action); background: transparent}
   #app-shell .bms .ui-page-bar {justify-content: flex-start; padding: 0; flex-wrap: wrap}
@@ -240,7 +746,7 @@
   #app-shell .bms .ui-page-bar-title:empty {display: none}
   #app-shell #app-main-content .bms .studio-bottom-dock {padding: 0 !important; gap: 0 !important}
   #app-shell .bms .studio-dock-header {background: transparent; min-height: 48px; overflow: visible; padding-inline: 10px}
-  .bms .studio-dock-tabs {overflow-x: auto; min-width: 0; scrollbar-width: thin}
+  .bms .studio-dock-tabs {overflow-x: auto; min-width: 0}
   .bms .studio-dock-header > .row {flex: none}
   .bms .studio-dock-header .status {max-width: 105px; white-space: nowrap; overflow: hidden}
   .bms .studio-editor-pane .editor-position {align-self: flex-end; font-size: 12px !important}
@@ -302,9 +808,9 @@
   gap: 8px !important;
 }
 
-.bms h2 svg.lucide {
-  width: 17px !important;
-  height: 17px !important;
+.bms h2 svg.ms-icon {
+  width: 18.5px !important;
+  height: 18.5px !important;
 }
 
 .bms h3 {
@@ -321,11 +827,14 @@
   line-height: 1.48 !important;
 }
 
-.bms :is(.panel, dialog) :is(p, ol),
+.bms :is(.panel, .bench-card, dialog) :is(p, ol),
 .bms :is(.hint, .footnote, .legend, .subtle, .chartlegend, small, .events .mono, dt, .runbuttons span) {
+  color: var(--muted);
   font-size: 0.865rem !important;
+  font-weight: 450;
   line-height: 1.48 !important;
 }
+.bms .bench-card p {margin: 0}
 
 .bms .status {
   font-size: 0.75rem !important;
@@ -509,10 +1018,342 @@
 .bms .metric > span {font-size: 14px; gap: 6px}
 .bms .metric strong {margin-top: 5px; font-size: clamp(21px,1.9vw,29px); letter-spacing: -.5px}
 .bms .metric .chargebar {margin-top: 6px; height: 6px}
-.bms .bench-monitor {min-height: 0; min-width: 0; overflow: auto; flex: 1}
-.bms .bench-monitor > .category-card {width: 100%; min-height: 100%}
-.bms .bench-monitor > .circuit {grid-template-rows: auto minmax(220px,1fr) auto}
-.bms .bench-monitor .board {height: 100%}
+.bms .bench-monitor {min-height: 0; min-width: 0; overflow: visible; flex: 1}
+.bms .bench-monitor > .category-card {width: 100%}
+.bms .bench-monitor > .circuit, .bms .circuit {grid-template-rows: auto minmax(220px,1fr) auto}
+.bms .circuit .board {height: 100%; border-radius: 16px}
+.bms .bench-inspector-panel {
+  --tile-radius: 999px;
+  background: transparent;
+  border-radius: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+}
+.bms .bench-inspector-panel :where(button:not(.icon,.telemetry-advisory,.dock-tile), .button, input:not([type=range])) {
+  border-radius: var(--tile-radius) !important;
+  border: 0 !important;
+}
+.bms .bench-inspector-panel > :is(.inspector-section, .notice) {
+  margin: 0 !important;
+  border: 0 !important;
+  box-shadow: var(--ui-shadow) !important;
+  flex: 0 0 auto;
+}
+.bms .bench-inspector-panel > .bench-card {
+  background: var(--bg-card) !important;
+  border-radius: var(--ui-radius) !important;
+  padding: 16px 18px !important;
+}
+.bms .bench-inspector-panel > .bench-card.control-dock {
+  padding: 14px 16px !important;
+  display: grid;
+  gap: 12px;
+}
+.bms .bench-card.control-dock > :is(.drive-card, .board-controls, .hw-usb-controls) {
+  background: transparent;
+  border-radius: 0;
+  padding: 0;
+  border-top: 0;
+}
+.bms .bench-inspector-panel > .notice.amber {
+  padding: 12px 14px !important;
+  border-radius: var(--ui-radius) !important;
+  background: var(--warning) !important;
+}
+.bms .bench-inspector-panel > .thermal-link {
+  margin-top: 0 !important;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  text-align: left;
+  padding: 14px 18px !important;
+  border-radius: var(--ui-radius) !important;
+  border: 0 !important;
+  background: var(--bg-card) !important;
+}
+.bms .bench-inspector-panel > .thermal-link:hover {background: var(--ui-soft) !important}
+#app-shell .bms .firmware-action {
+  width: 100%;
+  min-height: 40px !important;
+  border-radius: 999px !important;
+  padding-inline: 16px !important;
+}
+#app-shell .bms button.square-control {
+  inline-size: var(--control-size, 84px) !important;
+  block-size: var(--control-size, 84px) !important;
+  min-block-size: var(--control-size, 84px) !important;
+  padding: 6px !important;
+  border-radius: var(--control-radius, 20px) !important;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+  font-size: 11.5px;
+  line-height: 1.15;
+  white-space: normal;
+}
+#app-shell .bms button.square-control svg {width: 20px; height: 20px; flex: none}
+.bms .board-action[data-tone="stop"] {
+  background: var(--text-main) !important;
+  color: var(--bg-card) !important;
+}
+
+.bms .telemetry-stack {
+  display: grid;
+  gap: 12px;
+}
+.bms .battery-pill-meter {
+  width: 100%;
+  height: 6px;
+  margin-top: 5px;
+  border-radius: 999px;
+  background: var(--ui-soft);
+  overflow: hidden;
+}
+.bms .battery-pill-meter i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--meter-pill-fill);
+  transition: width .25s ease;
+}
+.bms .telemetry-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 12px;
+}
+.bms .telemetry-cell {
+  min-width: 0;
+  min-height: 59px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding-top: 6px;
+}
+.bms .telemetry-cell > span {font-size: 12px; font-weight: 550; color: var(--muted)}
+.bms .telemetry-cell strong {font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap}
+.bms .telemetry-cell small {font-size: 11px; font-weight: 500; color: var(--muted)}
+.bms .telemetry-advisory {
+  display: flex !important;
+  align-items: center;
+  justify-content: flex-start !important;
+  gap: 10px !important;
+  width: 100%;
+  min-height: 40px !important;
+  padding: 8px 12px !important;
+  border-radius: var(--ui-inner-radius) !important;
+  background: var(--ui-soft) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  color: var(--muted) !important;
+  text-align: left;
+}
+.bms .telemetry-advisory:hover {color: var(--text-main) !important; background: var(--active) !important}
+.bms .telemetry-advisory b {color: var(--text-main); font-weight: 600}
+.bms .telemetry-advisory span {flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis}
+.bms .telemetry-advisory small {font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums}
+.bms .drive-card {
+  display: grid;
+  gap: 12px;
+  container-type: inline-size;
+}
+.bms .drive-buttons,
+.bms .board-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(66px, 84px));
+  justify-content: center;
+  gap: 8px;
+}
+.bms .board-actions-grid.cols-3 {
+  grid-template-columns: repeat(3, minmax(66px, 84px));
+  justify-content: center;
+  gap: 10px;
+}
+.bms .drive-button-pair {display: contents}
+#app-shell .bms :is(.drive-buttons, .board-actions-grid) .square-control {
+  inline-size: 100% !important;
+  block-size: auto !important;
+  min-block-size: 0 !important;
+  aspect-ratio: 1 / 1;
+  padding: 6px 5px !important;
+  border-radius: 20px !important;
+  font-size: 11px;
+  line-height: 1.15;
+  overflow-wrap: normal;
+}
+#app-shell .bms .drive-buttons .emergency-tile {
+  font-size: 10.5px;
+  letter-spacing: -0.01em;
+}
+#app-shell .bms .board-actions-grid .square-control:not(.board-action,.primary) {
+  background: var(--ui-soft);
+  color: var(--text-main);
+}
+#app-shell .bms .board-actions-grid .square-control:not(.board-action,.primary):hover:not(:disabled) {
+  background: var(--active);
+}
+#app-shell .bms .drive-modes .square-control {background: var(--ui-soft); color: var(--text-main)}
+#app-shell .bms .drive-modes .square-control[aria-pressed="true"] {background: var(--active)}
+#app-shell .bms .drive-buttons .emergency-tile {
+  background: color-mix(in srgb, var(--bad) 14%, transparent) !important;
+  color: var(--bad) !important;
+}
+#app-shell .bms .drive-buttons .emergency-tile:enabled:hover {
+  background: color-mix(in srgb, var(--bad) 22%, transparent) !important;
+}
+.bms .run-tools {display: grid; gap: 10px}
+.bms .run-time {font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums}
+.bms .player-transport-row {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) 42px;
+  align-items: center;
+  gap: 12px;
+}
+#app-shell .bms button.player-circle {
+  width: 42px !important; height: 42px !important; min-height: 42px !important;
+  padding: 0 !important;
+  border-radius: 999px !important;
+  background: color-mix(in srgb, var(--text-main) 10%, transparent) !important;
+  color: var(--text-main);
+  flex: none;
+}
+#app-shell .bms button.player-circle svg {width: 18px !important; height: 18px !important; flex: none}
+#app-shell .bms button.player-circle:hover:not(:disabled) {background: color-mix(in srgb, var(--text-main) 16%, transparent) !important}
+#app-shell .bms button.player-circle:disabled {
+  opacity: 1 !important;
+  background: color-mix(in srgb, var(--text-main) 6.5%, transparent) !important;
+  color: color-mix(in srgb, var(--text-main) 34%, transparent) !important;
+}
+#app-shell .bms button.player-circle.emergency-circle {
+  background: color-mix(in srgb, var(--bad) 20%, transparent) !important;
+  color: var(--bad) !important;
+}
+#app-shell .bms button.player-circle.emergency-circle:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--bad) 28%, transparent) !important;
+}
+#app-shell .bms button.player-circle.emergency-circle:disabled {
+  opacity: 1 !important;
+  background: color-mix(in srgb, var(--bad) 11%, transparent) !important;
+  color: color-mix(in srgb, var(--bad) 48%, transparent) !important;
+}
+#app-shell .bms button.player-hero-btn {
+  justify-self: center;
+  width: 100%;
+  min-width: 112px;
+  max-width: 184px;
+  height: 42px !important; min-height: 42px !important;
+  padding: 0 20px !important;
+  border-radius: 999px !important;
+  background: var(--text-main) !important;
+  color: var(--bg-app) !important;
+  font-size: 15px !important;
+  font-weight: 650 !important;
+  letter-spacing: -0.01em;
+  gap: 8px;
+  justify-content: center;
+}
+#app-shell .bms button.player-hero-btn svg {width: 19px !important; height: 19px !important; flex: none}
+#app-shell .bms button.player-hero-btn[data-tone="stop"] {
+  background: #b43128 !important;
+  color: #ffffff !important;
+}
+#app-shell .bms button.player-hero-btn[data-tone="warn"] {
+  background: color-mix(in srgb, #f59e0b 20%, var(--ui-soft)) !important;
+  color: #f59e0b !important;
+}
+#app-shell .bms button.player-hero-btn:hover:not(:disabled) {opacity: .9; background: var(--text-main) !important}
+#app-shell .bms button.player-hero-btn[data-tone="stop"]:hover:not(:disabled) {background: #b43128 !important}
+#app-shell .bms button.player-hero-btn[data-tone="warn"]:hover:not(:disabled) {background: color-mix(in srgb, #f59e0b 26%, var(--ui-soft)) !important}
+.bms .session-options-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ui-border);
+}
+.bms .mode-switch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--ui-soft);
+}
+.bms .mode-switch-pill button {
+  min-height: 30px !important;
+  padding: 4px 12px !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  border: 0 !important;
+  color: var(--muted);
+  font-size: 12px !important;
+  font-weight: 550 !important;
+  gap: 5px;
+}
+.bms .mode-switch-pill button.chosen {
+  background: var(--active) !important;
+  color: var(--text-main);
+  font-weight: 650 !important;
+}
+.bms .mode-switch-pill svg {width: 14px !important; height: 14px !important}
+.bms .session-options-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.bms .session-options-right .picker {
+  min-height: 34px !important;
+  padding: 4px 12px !important;
+  border-radius: 999px !important;
+  background: var(--ui-soft) !important;
+  font-size: 12px !important;
+  font-weight: 550 !important;
+  color: var(--muted) !important;
+  flex: none;
+}
+.bms .session-options-right .picker:hover:not(:disabled) {color: var(--text-main) !important; background: var(--active) !important}
+.bms .session-options-right .fault-picker {min-width: 0; max-width: 140px}
+.bms .qemu-board-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ui-border);
+  font-size: 12px;
+  color: var(--muted);
+}
+.bms .qemu-board-actions {display: flex; align-items: center; gap: 6px}
+.bms .qemu-board-actions button {
+  min-height: 30px !important;
+  padding: 4px 10px !important;
+  border-radius: 999px !important;
+  background: var(--ui-soft) !important;
+  color: var(--text-main);
+  font-size: 12px !important;
+  gap: 5px;
+}
+.bms .qemu-board-actions button:hover:not(:disabled) {background: var(--active) !important}
+.bms .qemu-board-actions .qemu-power-off:hover:not(:disabled) {color: var(--bad)}
+.bms .drive-card .recovery {
+  background: color-mix(in srgb, var(--text-main) 6%, transparent);
+  border-radius: 999px;
+  padding: 4px 4px 4px 14px;
+}
 .bms .view-switch {display: flex; gap: 3px; align-items: center}
 .bms .view-switch button {
   padding: 8px 12px !important;
@@ -545,7 +1386,11 @@
   display: flex;
   flex-direction: column;
   gap: var(--gap);
+  border-radius: var(--ui-radius);
+  clip-path: inset(0 round var(--ui-radius));
   overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
   padding-right: 0;
 }
 
@@ -578,10 +1423,7 @@
 .bms .workspace-inspector {display: grid; gap: var(--gap); grid-template-columns: minmax(0,1fr)}
 .bms .workspace-pane {width: 100%}
 .bms .build-left-pane {min-width: 0}
-.bms .build-left-pane .board-scroll {min-height: 0}
-.bms .build-left-pane .board-scroll:not(.zoom) .assembly {width: 100%; height: auto; max-height: max(300px,calc(100dvh - var(--bar) - 180px))}
-.bms .build-left-pane .board-scroll.zoom {max-height: min(66dvh,680px)}
-.bms .build-left-pane .board-scroll.zoom .assembly {max-height: none}
+.bms .build-left-pane .build-board {width: 100%}
 .bms .workspace-inspector .lab-parts, .bms .workspace-inspector .connections {min-width: 0}
 .bms .workspace-inspector .wire-summary {width: 100%}
 .bms .workspace-inspector .terminals > button.between {min-height: 36px !important}
@@ -600,21 +1442,129 @@
     position: sticky;
     top: 0;
   }
-  .bms .workspace-columns {--canvas: clamp(285px,calc(100dvh - var(--bar) - 280px),750px)}
-  .bms .pin-layout {--canvas: clamp(290px,calc(100dvh - var(--bar) - 252px),750px)}
-  .bms .workspace-pane .circuit > .board {aspect-ratio: auto; height: var(--canvas); max-height: none}
+  .bms :is(.bench-layout, .workshop) .workspace-panes > [data-panel]:first-child,
+  .bms :is(.bench-layout, .workshop) .workspace-panes > [data-panel]:last-child {
+    position: static;
+    height: calc(100dvh - var(--bar) - var(--bottom-space, var(--edge))) !important;
+    max-height: calc(100dvh - var(--bar) - var(--bottom-space, var(--edge))) !important;
+    border-radius: var(--ui-radius) !important;
+    clip-path: inset(0 round var(--ui-radius));
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    overscroll-behavior: contain;
+  }
+  .bms .bench-layout .workspace-panes > [data-panel]:last-child:has(.details-card .fold-content, .terminal-card pre.bms-terminal) {
+    overflow-y: hidden !important;
+  }
+  .bms .bench-layout .workspace-panes > [data-panel]:last-child:has(.details-card .fold-content, .terminal-card pre.bms-terminal) > .workspace-pane {
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .bms .bench-layout .workspace-panes > [data-panel]:last-child:has(.details-card .fold-content, .terminal-card pre.bms-terminal) .workspace-inspector {
+    flex: 1 1 auto;
+    height: 100%;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .bms .bench-layout .bench-inspector-panel:has(.details-card .fold-content, .terminal-card pre.bms-terminal) {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+  #app-shell .bms .bench-inspector-panel > .bench-card.details-card {
+    flex: 0 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow: hidden;
+  }
+  #app-shell .bms .bench-inspector-panel > .bench-card.details-card > .inspector-heading {
+    flex: 0 0 auto;
+  }
+  #app-shell .bms .bench-inspector-panel > .bench-card.details-card > .fold-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    align-content: start;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    overscroll-behavior: contain;
+    padding-top: 2px;
+    padding-bottom: 18px;
+  }
+  #app-shell .bms .bench-inspector-panel > .bench-card.terminal-card:has(pre.bms-terminal) {
+    flex: 0 1 auto;
+    min-height: 130px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  #app-shell .bms .bench-inspector-panel > .bench-card.terminal-card:has(pre.bms-terminal) .flash-terminal-panel.compact {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  #app-shell .bms .bench-inspector-panel > .bench-card.terminal-card:has(pre.bms-terminal) .bms-terminal-box {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    gap: 8px;
+  }
+  #app-shell .bms .bench-inspector-panel > .bench-card.terminal-card:has(pre.bms-terminal) :is(.flash-progress-head, .m3-progress, .flash-live-line, .bms-terminal-bar, .warntext) {
+    flex: 0 0 auto;
+  }
+  #app-shell .bms .bench-inspector-panel > .bench-card.terminal-card:has(pre.bms-terminal) pre.bms-terminal {
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: none;
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: var(--ui-inner-radius);
+    background: color-mix(in srgb, var(--bg-app) 45%, var(--ui-soft));
+    font-size: 12.2px;
+    line-height: 1.5;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+  }
+  .bms .workspace-pane .circuit,
+  .bms .workspace-pane .bench-chart,
+  .bms .workspace-pane .bench-events {
+    height: calc(100dvh - var(--bar) - var(--bottom-space, var(--edge)));
+    min-height: 440px;
+  }
+  .bms .workspace-pane .circuit {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .bms .workspace-pane .circuit > .board {aspect-ratio: auto; height: 100%; min-height: 0; max-height: none}
   .bms .workspace-pane .bench-monitor {overflow: visible}
-  .bms .workspace-pane :is(.bench-chart,.bench-events) {height: calc(var(--canvas) + 132px)}
   .bms .workspace-pane .bench-monitor > .category-card {min-height: auto}
 }
-.bms .build-board .lab-actions button, .bms .parts-shelf button, .bms .terminals > button.between {
+.bms .build-board .lab-actions {display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-top: 2px}
+.bms .build-board .lab-actions button, .bms .parts-shelf button {
   background: transparent;
-  color: var(--action);
+  color: var(--muted);
+  padding-inline: 5px !important;
+  transition: color .15s;
+}
+.bms .build-board .lab-actions button:enabled:hover, .bms .parts-shelf button:enabled:hover {color: var(--text-main)}
+.bms .terminals > button.between {
+  background: transparent;
+  color: var(--text-main);
   padding-inline: 5px !important;
 }
 .bms .build-board .lab-actions button:last-child {margin-left: auto}
-.bms .terminals > button.between {justify-content: flex-start; color: inherit}
-.bms .terminals > button.between span {margin-left: auto}
+.bms .terminals > button.between {justify-content: flex-start}
+.bms .terminals > button.between span {margin-left: auto; color: var(--muted); font-weight: 500}
+.bms .terminals > button.between svg {color: var(--muted)}
+.bms .component-card .between small {color: var(--muted); font-weight: 500}
+.bms .pinlist-group .pin-row .connection span:first-of-type {font-weight: 600; color: var(--text-main)}
+.bms .pinlist-group .pin-row .connection span:nth-of-type(2) {color: color-mix(in srgb, var(--text-main) 68%, transparent)}
 
 /* Single unified Pin Card instead of fragmented shadowed pill cards */
 .bms .pinlist-group {background: transparent}
@@ -652,6 +1602,7 @@
   height: 100%;
 }
 
+#app-shell #app-main-content .bms .studio-editor-pane,
 .bms .studio-editor-pane {
   flex: 1 1 auto;
   min-height: 0;
@@ -659,14 +1610,15 @@
   display: flex !important;
   flex-direction: column;
   gap: 10px !important;
-  padding: 16px 18px !important;
+  padding: 14px 0 0 !important;
+  overflow: hidden;
 }
 
 .bms .studio-editor-pane .code-editor {
   flex: 1 1 auto;
   height: auto !important;
   min-height: 160px !important;
-  border-radius: var(--ui-inner-radius);
+  border-radius: 0;
 }
 
 .bms .studio-editor-bar {
@@ -674,7 +1626,20 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  padding: 0 18px;
   flex-wrap: wrap;
+}
+
+.bms .studio-editor-pane > .notice {
+  margin: 0 18px 12px;
+}
+
+.bms .ide-group.dock-animating > [data-panel] {
+  transition: flex-grow 210ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bms .ide-pane.dock-panel {
+  min-height: 44px;
 }
 
 .bms .studio-editor-bar .row {
@@ -766,6 +1731,19 @@
   .bms .studio-dock-tab {padding-inline: 4px !important}
 }
 
+#app-shell .bms .studio-dock-header .dock-toggle-btn > .dock-chevron {
+  transform: rotate(0deg);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#app-shell .bms .studio-bottom-dock[data-collapsed='true'] .dock-toggle-btn > .dock-chevron {
+  transform: rotate(180deg);
+}
+
+.bms .studio-bottom-dock[data-collapsed='true'] .studio-dock-header {
+  border-bottom-color: transparent;
+}
+
 .bms .studio-dock-body {
   flex: 1 1 auto;
   min-height: 0;
@@ -774,6 +1752,14 @@
   display: grid;
   gap: 10px;
   align-content: start;
+  opacity: 1;
+  transition: opacity 180ms ease;
+}
+
+.bms .studio-bottom-dock[data-collapsed='true'] .studio-dock-body {
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden !important;
 }
 
 .bms .studio-dock-body .lab-log {
@@ -804,14 +1790,47 @@
 .bms .insights .plot svg {position: absolute; inset: 0; height: 100%}
 
 .bms .history-split {
-  grid-template-columns: minmax(245px,26%) minmax(0,1fr);
+  grid-template-columns: minmax(256px,26%) minmax(0,1fr);
   gap: var(--gap);
-  align-items: start;
+  align-items: stretch;
 }
-.bms .history-split .runlist {position: sticky; top: 0}
-.bms .history-split .runbuttons {max-height: max(180px,calc(100dvh - var(--bar) - 180px)); gap: 2px}
-.bms .history-split .runbuttons button {padding: 11px 12px !important; background: transparent}
-.bms .history-detail, .bms .about-bento {display: grid; grid-template-columns: minmax(0,1fr); gap: var(--gap); min-width: 0}
+.bms .history-split .runlist {
+  position: static;
+  height: calc(100dvh - var(--bar) - var(--bottom-space, var(--edge)));
+  max-height: calc(100dvh - var(--bar) - var(--bottom-space, var(--edge)));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-radius: var(--ui-radius);
+  overflow: hidden;
+}
+.bms .history-split .runbuttons {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  gap: 4px;
+  padding: 2px;
+  border-radius: var(--ui-inner-radius);
+  clip-path: inset(0 round var(--ui-inner-radius));
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.bms .history-split .runbuttons button {padding: 11px 12px !important; border-radius: var(--ui-inner-radius) !important; background: transparent}
+.bms .history-detail {
+  height: calc(100dvh - var(--bar) - var(--bottom-space, var(--edge)));
+  max-height: calc(100dvh - var(--bar) - var(--bottom-space, var(--edge)));
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  align-content: start;
+  gap: var(--gap);
+  min-width: 0;
+  border-radius: var(--ui-radius);
+  clip-path: inset(0 round var(--ui-radius));
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+.bms .about-bento {display: grid; grid-template-columns: minmax(0,1fr); gap: var(--gap); min-width: 0}
 .bms .empty-runs {align-items: center; justify-content: center; min-height: 230px}
 .bms .empty-runs .button, .bms .about-guide {background: transparent; text-decoration: none; color: var(--text-main); display: inline-flex; gap: 8px; align-items: center; font-weight: 600}
 .bms .charts-view .chart .plot svg {height: clamp(220px,32vh,425px) !important}
@@ -883,13 +1902,34 @@
    ========================================================================== */
 
 .bms .code-editor.monaco-container {
+  position: relative;
   display: block !important;
   grid-template-columns: none !important;
   padding: 0 !important;
   overflow: hidden;
-  border-radius: var(--ui-inner-radius);
+  border-radius: 0;
   border: 0;
-  background: var(--bg-card);
+  background: transparent;
+}
+
+.bms .code-editor.monaco-container > .editor-position {
+  position: absolute;
+  right: 22px;
+  bottom: 8px;
+  z-index: 8;
+  pointer-events: none;
+  margin: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg-card) 84%, transparent);
+  backdrop-filter: blur(4px);
+  font-size: 11.5px !important;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+[data-theme='dark'] .bms .code-editor.monaco-container > .editor-position {
+  background: color-mix(in srgb, #141416 86%, transparent);
 }
 
 .bms .monaco-host {
@@ -897,11 +1937,69 @@
   width: 100%;
   height: 100%;
   min-height: 220px;
+  --editor-fade-bg: #ffffff;
+}
+
+[data-theme='dark'] .bms .monaco-host {
+  --editor-fade-bg: #141416;
+}
+
+.bms .monaco-host::before,
+.bms .monaco-host::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 12px;
+  pointer-events: none;
+  z-index: 6;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.bms .monaco-host::before {
+  top: 0;
+  height: 26px;
+  background: linear-gradient(to bottom, var(--editor-fade-bg) 0%, transparent 100%);
+}
+
+.bms .monaco-host::after {
+  bottom: 0;
+  height: 28px;
+  background: linear-gradient(to top, var(--editor-fade-bg) 0%, transparent 100%);
+}
+
+.bms .monaco-host[data-fade-top='true']::before,
+.bms .monaco-host[data-fade-bottom='true']::after {
+  opacity: 1;
 }
 
 .bms .monaco-mount {
   width: 100%;
   height: 100%;
+}
+
+.bms .monaco-editor .scrollbar .slider {
+  border-radius: 999px !important;
+  background: rgba(15, 23, 42, 0.26) !important;
+  transition: background-color 140ms ease;
+}
+
+.bms .monaco-editor .scrollbar .slider:hover,
+.bms .monaco-editor .scrollbar .slider.active {
+  background: rgba(15, 23, 42, 0.48) !important;
+}
+
+[data-theme='dark'] .bms .monaco-editor .scrollbar .slider {
+  background: rgba(255, 255, 255, 0.26) !important;
+}
+
+[data-theme='dark'] .bms .monaco-editor .scrollbar .slider:hover,
+[data-theme='dark'] .bms .monaco-editor .scrollbar .slider.active {
+  background: rgba(255, 255, 255, 0.46) !important;
+}
+
+.bms .monaco-editor .scroll-decoration {
+  box-shadow: none !important;
 }
 
 .bms .sr-only-sync {
@@ -920,7 +2018,7 @@
 }
 
 .bms .studio-dock-body.is-xterm {
-  padding: 8px 12px 10px !important;
+  padding: 0 !important;
   display: flex !important;
   flex-direction: column;
   overflow: hidden !important;
@@ -931,72 +2029,291 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .bms .xterm-toolbar {
   flex: none;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--ui-border);
+  min-width: 0;
 }
 
-.bms .xterm-tab-strip,
-.bms .xterm-actions {
+.bms .xterm-tab-strip {
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
+  gap: 4px;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.bms .xterm-tab-strip::-webkit-scrollbar {
+  display: none;
 }
 
 .bms .xterm-shell-tab {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  border-radius: 999px;
-  background: var(--ui-soft);
-  padding: 0 6px 0 2px;
-  border: 1px solid transparent;
+  flex: 0 0 auto;
+  max-width: 170px;
+  height: 26px;
+  padding: 0 4px 0 9px;
+  border-radius: 8px;
+  background: transparent;
+  transition: background-color 140ms ease;
+}
+
+.bms .xterm-shell-tab:not(.active):hover {
+  background: rgba(15, 23, 42, 0.045);
+}
+
+[data-theme='dark'] .bms .xterm-shell-tab:not(.active):hover {
+  background: rgba(255, 255, 255, 0.045);
 }
 
 .bms .xterm-shell-tab.active {
-  background: var(--bg-app);
-  border-color: var(--ui-border);
+  background: var(--ui-soft);
 }
 
 .bms .xterm-shell-tab button {
-  min-height: 26px !important;
-  height: 26px;
-  padding: 0 8px !important;
   background: transparent !important;
-  font-size: 0.77rem !important;
+  border: 0 !important;
+  box-shadow: none !important;
 }
 
-.bms .xterm-shell-tab .xterm-shell-close {
-  padding: 0 4px !important;
-  color: var(--muted);
-}
-
-.bms .xterm-actions button {
-  min-height: 26px !important;
-  height: 26px;
-  padding: 0 10px !important;
-  font-size: 0.77rem !important;
-}
-
-.bms .xterm-viewport {
+.bms .xterm-shell-select {
   flex: 1 1 auto;
-  min-height: 110px;
-  border-radius: var(--ui-inner-radius);
-  border: 0;
-  padding: 8px 10px;
-  background: #f8f8fa;
+  min-width: 0;
+  height: 100% !important;
+  min-height: 0 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start !important;
+  gap: 6px;
+  padding: 0 !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  color: var(--muted) !important;
+}
+
+.bms .xterm-shell-select svg {
+  flex: none;
+  opacity: 0.72;
+}
+
+.bms .xterm-shell-select > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bms .xterm-shell-tab.active .xterm-shell-select {
+  color: var(--text-main) !important;
+  font-weight: 600 !important;
+}
+
+.bms .xterm-shell-tab.active .xterm-shell-select svg {
+  opacity: 1;
+}
+
+.bms .xterm-shell-close {
+  flex: none;
+  width: 18px !important;
+  height: 18px !important;
+  min-width: 18px !important;
+  min-height: 18px !important;
+  padding: 0 !important;
+  margin-left: 5px;
+  border-radius: 999px !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted) !important;
+  opacity: 0.72;
+}
+
+.bms .xterm-shell-close:hover {
+  opacity: 1;
+  color: var(--text-main) !important;
+  background: rgba(15, 23, 42, 0.08) !important;
+}
+
+[data-theme='dark'] .bms .xterm-shell-close:hover {
+  background: rgba(255, 255, 255, 0.12) !important;
+}
+
+.bms .xterm-new-split {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.05);
   overflow: hidden;
 }
 
-[data-theme='dark'] .bms .xterm-viewport {
-  background: #141416;
+[data-theme='dark'] .bms .xterm-new-split {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.bms .xterm-new-split button {
+  height: 24px !important;
+  min-height: 24px !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--muted) !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0 !important;
+}
+
+.bms .xterm-new-btn {
+  width: 24px !important;
+}
+
+.bms .xterm-new-menu-btn {
+  width: 20px !important;
+  border-left: 1px solid rgba(15, 23, 42, 0.1) !important;
+}
+
+[data-theme='dark'] .bms .xterm-new-menu-btn {
+  border-left: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
+
+.bms .xterm-new-split button:hover {
+  color: var(--text-main) !important;
+  background: rgba(15, 23, 42, 0.08) !important;
+}
+
+[data-theme='dark'] .bms .xterm-new-split button:hover {
+  background: rgba(255, 255, 255, 0.1) !important;
+}
+
+.bms.picker-menu.xterm-profile-menu {
+  padding: 6px;
+  border-radius: 14px;
+  display: grid;
+  gap: 2px;
+}
+
+.bms.picker-menu.xterm-profile-menu button[role='menuitem'] {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-main);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bms.picker-menu.xterm-profile-menu button[role='menuitem']:hover {
+  background: var(--ui-soft);
+}
+
+.bms.picker-menu.xterm-profile-menu button[role='menuitem'].danger-opt {
+  color: #e5534b;
+}
+
+.bms .xterm-stage {
+  flex: 1 1 auto;
+  min-height: 110px;
+  border-radius: 0;
+  border: 0;
+  padding: 0 4px 0 16px;
+  background: transparent;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.bms .xterm-mount {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  --term-fade-bg: #ffffff;
+}
+
+.bms .xterm-mount > .xterm {
+  flex: 0 0 auto;
+}
+
+[data-theme='dark'] .bms .xterm-mount {
+  --term-fade-bg: #141416;
+}
+
+.bms .xterm-mount::before,
+.bms .xterm-mount::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 10px;
+  pointer-events: none;
+  z-index: 12;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.bms .xterm-mount::before {
+  top: 0;
+  height: 28px;
+  background: linear-gradient(to bottom, var(--term-fade-bg) 0%, transparent 100%);
+}
+
+.bms .xterm-mount::after {
+  bottom: 0;
+  height: 40px;
+  background: linear-gradient(to top, var(--term-fade-bg) 0%, transparent 100%);
+}
+
+.bms .xterm-mount[data-fade-top='true']::before,
+.bms .xterm-mount[data-fade-bottom='true']::after {
+  opacity: 1;
+}
+
+.bms .xterm .xterm-scrollable-element > .scrollbar.vertical {
+  width: 8px !important;
+}
+
+.bms .xterm .xterm-scrollable-element > .scrollbar.vertical > .slider {
+  width: 6px !important;
+  left: 1px !important;
+  border-radius: 999px !important;
+}
+
+.bms .xterm .xterm-scrollable-element > .scrollbar.horizontal {
+  height: 8px !important;
+}
+
+.bms .xterm .xterm-scrollable-element > .scrollbar.horizontal > .slider {
+  height: 6px !important;
+  top: 1px !important;
+  border-radius: 999px !important;
+}
+
+.bms .xterm .xterm-scrollable-element > .shadow {
+  display: none !important;
+}
+
+.bms .xterm-err-banner {
+  margin: 8px 14px 0;
 }
 
 .bms .xterm-empty {
@@ -1005,6 +2322,23 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
+}
+
+.bms .xterm-err-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.bms .xterm-err-banner > button {
+  flex: none;
+  min-height: 28px !important;
+  height: 28px;
+  padding: 0 12px !important;
+  font-size: 12px !important;
+  border-radius: 999px !important;
 }
 
 /* ==========================================================================
@@ -1084,15 +2418,14 @@ body:has(.about-win-root) {
 }
 
 @media screen and (max-width: 1219px) {
-  #app-shell.desktop-only-app {--rail: 92px; --bar: 62px; --edge: 16px; --gap: 12px; --ui-pad: 16px}
+  #app-shell.desktop-only-app {--rail: 92px; --bar: 68px; --edge: 16px; --gap: 10px; --ui-pad: 14px 16px}
   #app-shell #app-sidebar.workspace-nav {padding-inline: 9px !important}
   .ide-topbar .ide-brand-btn {padding: 0; justify-content: center}
   .ide-brand-btn span, .workspace-nav .full-name, .workspace-nav .appearance-preferences > span {display: none}
   .workspace-nav .short-name {display: inline}
   .workspace-links {--item-size: 56px; padding: 4px; border-radius: 34px}
-  .nav-selection {inset: 4px 4px auto}
-  .workspace-nav a {flex-direction: column; padding: 7px 1px; gap: 3px; font-size: 11px}
-  .workspace-tools a {margin-inline: 0}
+  .workspace-nav a, .workspace-nav .sidebar-tool-btn {flex-direction: column; padding: 7px 1px; gap: 3px; font-size: 11px}
+  .workspace-tools a, .workspace-tools .sidebar-tool-btn {margin-inline: 0}
   .workspace-nav .appearance-preferences {margin: 4px 0 0}
   .workspace-nav .preference-pill button {padding: 0; min-height: 36px}
   .workspace-nav .preference-pill svg {width: 15px}
@@ -1108,28 +2441,96 @@ body:has(.about-win-root) {
   .about-win-root .about-overview, .about-win-root .about-bento.two-col {grid-template-columns: minmax(0,1fr)}
 }
 
-.bms .module-name {paint-order: stroke; stroke: var(--bg-card) !important; stroke-width: 6px !important; stroke-linejoin: round}
 .bms .build-board .panelhead .row {flex-wrap: wrap}
+.bms .module-name {paint-order: stroke; stroke: var(--bg-card) !important; stroke-width: 6px !important; stroke-linejoin: round}
 @media screen and (max-height: 800px) {
-  #app-shell.desktop-only-app {--bar: 58px; --gap: 12px; --edge: 15px; --ui-pad: 15px 18px}
-  #app-main-content .bms .ide-compact-stats .readings {padding: 12px 18px !important}
-  #app-shell .bms .control-col {gap: 8px}
-  .bms .workspace-columns {--canvas: max(250px,calc(100dvh - var(--bar) - 240px))}
-  .bms .pin-layout {--canvas: max(250px,calc(100dvh - var(--bar) - 215px))}
+  #app-shell.desktop-only-app {--bar: 66px; --gap: 10px; --edge: 16px; --bottom-space: 22px; --ui-pad: 14px 16px}
+  #app-shell .bms .control-col {gap: var(--gap)}
   #app-shell .bms {--section: 9px; --group: 8px}
 }
 
-/* The fill stays proportional to the measurement. Only unknown durations move. */
+/* Material Expressive solid-pill linear progress indicators (zero gradient smear). */
 .bms, .ide-topbar {
-  --meter-track: color-mix(in srgb, var(--text-main) 10%, transparent);
-  --meter-soft: color-mix(in srgb, var(--text-main) 72%, transparent);
-  --meter-fill: linear-gradient(100deg, var(--meter-soft), var(--text-main));
+  --meter-track: color-mix(in srgb, var(--text-main) 18%, transparent);
+  --meter-soft: var(--text-main);
+  --meter-fill: var(--text-main);
+}
+.bms .m3-progress {
+  position: relative;
+  width: 100%;
+  height: 6px;
+  flex-shrink: 0;
+}
+.bms .m3-progress-track {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--meter-track);
+}
+.bms .m3-progress-track.is-split {
+  background: transparent;
+  overflow: visible;
+}
+.bms .m3-progress-active {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: var(--text-main);
+  transition: width 220ms cubic-bezier(.2,0,0,1);
+}
+.bms .m3-progress-inactive {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: var(--meter-track);
+}
+.bms .m3-progress-stop {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-main) 65%, transparent);
+}
+.bms .m3-progress-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  border-radius: 999px;
+  background: var(--text-main);
+  transform-origin: left center;
+  will-change: transform;
+}
+.bms .m3-progress.is-indeterminate .m3-progress-bar.primary {
+  animation: m3-indeterminate-1 2s cubic-bezier(0.65, 0.815, 0.735, 0.395) infinite;
+}
+.bms .m3-progress.is-indeterminate .m3-progress-bar.secondary {
+  animation: m3-indeterminate-2 2s cubic-bezier(0.165, 0.84, 0.44, 1) infinite;
+}
+@keyframes m3-indeterminate-1 {
+  0% { transform: translateX(-35%) scaleX(0.35); }
+  55% { transform: translateX(65%) scaleX(0.6); }
+  100% { transform: translateX(100%) scaleX(0.15); }
+}
+@keyframes m3-indeterminate-2 {
+  0% { transform: translateX(-100%) scaleX(0.1); }
+  45% { transform: translateX(-10%) scaleX(0.45); }
+  100% { transform: translateX(105%) scaleX(0.2); }
 }
 .bms progress, .ide-topbar progress {
   appearance: none;
   display: block;
   width: 100%;
-  height: 7px;
+  height: 6px;
   flex-shrink: 0;
   overflow: hidden;
   border: none;
@@ -1138,32 +2539,194 @@ body:has(.about-win-root) {
 }
 .ide-topbar progress {width: 68px; height: 6px}
 progress::-webkit-progress-bar {background: transparent; border-radius: inherit}
-progress::-webkit-progress-value {border-radius: inherit; background: var(--meter-fill); transition: width .26s ease}
-progress::-moz-progress-bar {border-radius: inherit; background: var(--meter-fill)}
-.bms .vote-scale i {background: var(--meter-fill)}
-.bms .build-track i[data-done=true] {background: linear-gradient(100deg, #159972be, #159972)}
+progress::-webkit-progress-value {border-radius: inherit; background: var(--text-main); transition: width .24s cubic-bezier(.2,0,0,1)}
+progress::-moz-progress-bar {border-radius: inherit; background: var(--text-main)}
+.bms .vote-scale i {background: var(--text-main)}
+.bms .build-track i[data-done=true] {background: #159972}
 .bms progress:indeterminate, .ide-topbar progress:indeterminate {
-  background: linear-gradient(100deg, transparent 28%,var(--meter-soft) 48%,var(--text-main) 53%,transparent 72%) var(--meter-track);
-  background-size: 280% 100%;
-  animation: meter-sweep 1.65s ease-in-out infinite;
+  background: linear-gradient(90deg, transparent 25%, var(--text-main) 25%, var(--text-main) 60%, transparent 60%) var(--meter-track);
+  background-size: 200% 100%;
+  animation: meter-sweep 1.4s cubic-bezier(.4,0,.2,1) infinite;
 }
-@keyframes meter-sweep {from {background-position: 100% 0} to {background-position: 0 0}}
+@keyframes meter-sweep {from {background-position: 100% 0} to {background-position: -100% 0}}
 @media (prefers-reduced-motion: reduce) {
-  .nav-selection, progress::-webkit-progress-value {transition: none}
-  progress:indeterminate {animation: none !important; background-position: 50% 0 !important}
+  progress::-webkit-progress-value, .m3-progress-active {transition: none}
+  progress:indeterminate, .m3-progress.is-indeterminate .m3-progress-bar {animation: none !important}
+  .m3-progress.is-indeterminate .m3-progress-bar.primary {transform: translateX(25%) scaleX(0.45)}
+  .m3-progress.is-indeterminate .m3-progress-bar.secondary {display: none}
 }
 @media (forced-colors: active) {
   .bms progress, .ide-topbar progress {appearance: auto}
 }
 
 @media screen and (max-height: 680px) {
-  #app-shell.desktop-only-app {--bar: 52px; --edge: 12px; --ui-pad: 12px 16px}
-  #app-shell #app-sidebar.workspace-nav {gap: 10px; padding-bottom: 12px !important}
+  #app-shell.desktop-only-app {--bar: 60px; --edge: 12px; --bottom-space: 16px; --ui-pad: 12px 16px}
+  #app-shell #app-sidebar.workspace-nav {gap: 10px; padding-bottom: 16px !important}
   .workspace-links {--item-size: 44px; --item-gap: 1px}
   .workspace-nav .appearance-preferences {margin-top: 2px}
   .workspace-nav a {min-height: 40px}
   .workspace-nav .short-name {line-height: 1}
   .workspace-nav a svg {height: 17px}
-  .bms .studio-editor-pane .editor-position {display: none}
-  .bms .workspace-columns {--canvas: max(240px,calc(100dvh - var(--bar) - 237px))}
+  .bms .workspace-pane .circuit {height: calc(100dvh - var(--bar) - var(--bottom-space, var(--edge)))}
 }
+
+/* Secondary controls use the same rows on the right-hand panels. */
+.bms .build-try > summary {min-height: 40px}
+.bms .build-try-actions {display: grid; gap: 8px; padding-top: 6px}
+.bms .build-try-actions > button {justify-content: flex-start; text-align: start}
+.bms .firmware-inspector .device-info {order: 1}
+.bms .drive-footer-bar .fault-picker {min-width: 0; max-width: 145px}
+
+/* The active device lives in the desktop header. */
+#app-shell .ide-topbar {
+  gap: 12px;
+}
+#app-shell .ide-topbar-left {flex: none}
+#app-shell .ide-topbar-right {flex: none}
+#app-shell .topbar-device {
+  position: relative;
+  inset: auto;
+  transform: none;
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  -webkit-app-region: no-drag;
+}
+.bms .picker-main,
+.bms.picker-menu .picker-row-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.bms.picker-menu {
+  border: 0 !important;
+  background: var(--bg-card) !important;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.14) !important;
+}
+[data-theme="dark"] .bms.picker-menu {
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.55) !important;
+}
+.bms.picker-menu .picker-row-label svg.ms-icon {width: 16px; height: 16px; flex: none; color: var(--muted)}
+.bms.picker-menu [aria-selected=true] .picker-row-label svg.ms-icon {color: var(--text-main)}
+#app-shell .bms button.picker.hw-target-picker {
+  width: 196px;
+  min-width: 196px;
+  height: 36px !important;
+  min-height: 36px !important;
+  padding: 0 14px !important;
+  border-radius: 999px !important;
+  background: var(--ui-soft) !important;
+  color: var(--text-main) !important;
+  border: 0 !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  gap: 10px;
+  flex: none;
+}
+#app-shell .bms button.picker.hw-target-picker:hover:not(:disabled),
+#app-shell .bms button.picker.hw-target-picker[aria-expanded=true] {
+  background: var(--active) !important;
+}
+#app-shell .bms button.picker.hw-target-picker .picker-main svg {color: var(--text-main); flex: none}
+.topbar-device-status {
+  position: static;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--ui-soft);
+  border: 0 !important;
+  flex: none;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.topbar-device-status svg.ms-icon {width: 14px !important; height: 14px !important; flex: none}
+.topbar-device-status[data-tone="live"] {
+  background: color-mix(in srgb, #10b981 16%, transparent);
+  color: #067052;
+}
+[data-theme="dark"] .topbar-device-status[data-tone="live"] {color: #34d399}
+.topbar-device-status[data-tone="warn"] {
+  background: color-mix(in srgb, #f59e0b 16%, transparent);
+  color: #936320;
+}
+[data-theme="dark"] .topbar-device-status[data-tone="warn"] {color: #fbbf24}
+.topbar-device-status[data-tone="fault"] {
+  background: color-mix(in srgb, var(--bad, #b43128) 16%, transparent);
+  color: var(--bad, #b43128);
+}
+
+/* A shared surface and consistent spacing for the task controls. */
+#app-shell .bms .inspector-heading {font-size: 15.5px; line-height: 1.3; letter-spacing: -0.015em; margin: 0; font-weight: 650; color: var(--text-main)}
+#app-shell .bms .build-inspector {
+  --inspector-pad: 18px;
+  padding: var(--inspector-pad);
+  background: var(--bg-card);
+  border-radius: var(--ui-radius);
+}
+#app-shell .bms .firmware-inspector {
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+  align-content: start;
+  gap: 12px;
+}
+#app-shell .bms .firmware-inspector > section.panel {
+  background: var(--bg-card) !important;
+  border-radius: var(--ui-radius) !important;
+  padding: 16px 18px !important;
+}
+#app-shell .bms .firmware-inspector .panelhead {min-width: 0; gap: 8px}
+#app-shell .bms .firmware-inspector .status {flex: none; white-space: nowrap}
+#app-shell .bms .firmware-inspector .inside {min-width: 0; display: grid; gap: 10px}
+#app-shell .bms .firmware-inspector .port.full {width: 100%}
+#app-shell .bms .firmware-inspector .player-transport-row {padding-top: 2px}
+#app-shell .bms .bench-inspector-panel {gap: 12px}
+#app-shell .bms .bench-inspector-panel > .bench-card {padding: 16px 18px !important}
+#app-shell .bms .bench-inspector-panel > .bench-card.hw-auto-card {padding: 11px 18px !important}
+#app-shell .bms .bench-inspector-panel > .bench-card.details-card {padding: 16px 18px 0 !important}
+#app-shell .bms .drive-range input[type="range"] {
+  appearance: none;
+  background: transparent !important;
+  width: 100%;
+  height: 24px;
+}
+#app-shell .bms .drive-range input[type="range"]::-webkit-slider-runnable-track {
+  height: 5px;
+  background: linear-gradient(to right, var(--meter-pill-fill) var(--fill), var(--ui-soft) var(--fill));
+}
+#app-shell .bms .drive-range input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  margin-top: -4px;
+  background: var(--text-main);
+  box-shadow: none;
+}
+#app-shell .bms .drive-range input[type="range"]::-moz-range-track {height: 5px}
+#app-shell .bms .drive-range input[type="range"]::-moz-range-progress {height: 5px}
+#app-shell .bms .drive-range input[type="range"]::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  background: var(--text-main);
+  box-shadow: none;
+}
+#app-shell .bms .device-actions {display: flex; align-items: center; flex-wrap: wrap; gap: 10px}
+#app-shell .bms .workshop .build-inspector > :is(section, details).panel {
+  padding: 0 !important;
+  background: transparent !important;
+  border-radius: 0 !important;
+}
+.bms .build-inspector {display: grid; gap: 12px; min-width: 0}
+#app-shell .bms .workshop .build-inspector > details.panel {
+  border-top: 1px solid var(--ui-border) !important;
+  padding-top: 5px !important;
+}
+.bms .build-inspector > p {margin: 4px 0 0}

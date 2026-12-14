@@ -5,7 +5,7 @@ const {tmpdir}=require('node:os')
 const fs=require('node:fs/promises')
 const {createHash}=require('node:crypto')
 const {EventEmitter}=require('node:events')
-const {candidate,createUpdater,newer,download}=require('../desktop/UpdateManager.cjs')
+const {candidate,createUpdater,createElectronRequest,newer,download}=require('../desktop/UpdateManager.cjs')
 const bytes=Buffer.from('simulated release artifact')
 const repo='ElvanParthasarathy/JekelBMS'
 const asset={name:'BMS-Lab-Setup-x64.exe',state:'uploaded',size:bytes.length,
@@ -58,16 +58,20 @@ test('focus is throttled, Later suppresses automatic repeat, manual check works'
 })
 test('verified download, restart and exactly one Inno launch',async t=>{
   const {manager,meta,launch}=await environment(t,[0,0])
+  assert.equal(manager.hasReady(),false)
   const [result]=await Promise.all([manager.check(),manager.check()])
   assert.equal(result.status,'ready')
+  assert.equal(manager.hasReady(),true)
   assert.equal(meta.calls,1)
   assert.equal(meta.quit,1)
   assert.ok(meta.progress.includes(1))
   assert.equal(meta.launch.length,0)
   await manager.applyOnExit(launch)
+  assert.equal(manager.hasReady(),false)
   await manager.applyOnExit(launch)
   assert.equal(meta.launch.length,1)
   assert.ok(meta.launch[0].args.includes('/SILENT'))
+  assert.ok(meta.launch[0].args.includes('/CLOSEAPPLICATIONS'))
   assert.ok(meta.launch[0].args.includes('/BMSRESTART=1'))
 })
 test('deferred install waits for normal quit and stays closed',async t=>{
@@ -78,9 +82,23 @@ test('deferred install waits for normal quit and stays closed',async t=>{
   assert.equal(meta.launch.length,1)
   assert.ok(!meta.launch[0].args.includes('/BMSRESTART=1'))
 })
-test('reject altered downloads, unsafe redirects and modified cached installers',async t=>{
+test('follows safe multi-hop GitHub redirects and rejects altered or unsafe second redirects',async t=>{
   const {manager,meta,launch,dir}=await environment(t,[0,1])
   const info=candidate(release,'1.0.0')
+  let hops=0
+  const okPath=await download(info,dir,()=>{},async url=>{
+    hops++
+    if(url===info.url)return Response.redirect('https://release-assets.githubusercontent.com/hop1')
+    if(url==='https://release-assets.githubusercontent.com/hop1')return Response.redirect('https://objects.githubusercontent.com/hop2')
+    assert.equal(url,'https://objects.githubusercontent.com/hop2')
+    return new Response(bytes)
+  })
+  assert.equal(hops,3)
+  assert.ok(okPath.endsWith(asset.name))
+  await assert.rejects(download(info,dir,()=>{},async url=>{
+    if(url===info.url)return Response.redirect('https://release-assets.githubusercontent.com/hop1')
+    return Response.redirect('https://evil.example/setup.exe')
+  }),/Invalid release redirect/)
   await assert.rejects(download(info,dir,()=>{},async()=>Response.redirect('https://example.com/setup.exe')))
   await assert.rejects(download(info,dir,()=>{},async()=>new Response(Buffer.alloc(bytes.length))),/checksum/)
   await manager.check()
@@ -89,4 +107,36 @@ test('reject altered downloads, unsafe redirects and modified cached installers'
   await fs.writeFile(path,Buffer.alloc(bytes.length))
   await assert.rejects(manager.applyOnExit(launch),/checksum/)
   assert.equal(meta.launch.length,0)
+})
+test('retries transient connection failures cleanly and exposes createElectronRequest',async t=>{
+  assert.equal(typeof createElectronRequest,'function')
+  const {dir}=await environment(t,[0,1])
+  const info=candidate(release,'1.0.0')
+  let attempts=0
+  const okPath=await download(info,dir,()=>{},async()=>{
+    attempts++
+    if(attempts===1)throw new TypeError('fetch failed')
+    return new Response(bytes)
+  })
+  assert.equal(attempts,2)
+  assert.ok(okPath.endsWith(asset.name))
+})
+test('packaged updater targets current executable directory with /DIR=',async t=>{
+  const dir=await fs.mkdtemp(join(tmpdir(),'bms-pkg-dir-'))
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}))
+  const installDir='C:\\Apps\\Jekel BMS Custom'
+  let launched=null
+  const manager=createUpdater({
+    app:{isPackaged:true,getVersion:()=>'1.2.9',getPath:k=>k==='exe'?installDir+'\\Jekel BMS.exe':dir,quit:()=>{}},
+    view:{isDestroyed:()=>false,setProgressBar:()=>{}},
+    dialog:{showMessageBox:async()=>({response:0})},
+    request:async url=>url.startsWith('https://api.github.com/')?Response.json(release):new Response(bytes),
+    clock:()=>1000
+  })
+  await manager.check()
+  await manager.applyOnExit((file,args)=>{
+    launched={file,args}
+    const ev=new EventEmitter();ev.unref=()=>{};process.nextTick(()=>ev.emit('spawn'));return ev
+  })
+  assert.ok(launched.args.includes('/DIR='+installDir))
 })

@@ -750,6 +750,7 @@ export function initializeNavilShell() {
   }
 
   window.addEventListener('scroll', onChromeScroll, { passive: true });
+  document.addEventListener('scroll', markScrolling, { passive: true, capture: true });
   window.addEventListener('scrollend', onChromeScrollEnd, { passive: true });
   window.addEventListener('resize', syncMobileChrome);
   mobileChrome.addEventListener('change', function () {

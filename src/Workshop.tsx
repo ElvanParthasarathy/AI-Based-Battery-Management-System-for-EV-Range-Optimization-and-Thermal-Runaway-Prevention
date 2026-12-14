@@ -14,12 +14,15 @@ import {
   FlaskConical,
   Pause,
   Play,
+  Square,
+  RefreshCw,
   Plus,
   RotateCcw,
   Undo2,
   Unplug,
   Usb
-} from 'lucide-react'
+} from './Icons'
+import { M3Slider } from './M3Slider'
 import {
   blank,
   complete,
@@ -38,9 +41,9 @@ import {
 import { adviseForest } from './forest'
 import drawCircuit from '../circuit.js'
 import { Picker } from './Picker'
-import { bindChoiceMotion } from './studio/choice-motion.js'
 import monitor from './monitor.json'
 import { WorkspaceColumns } from './IdeSplit'
+import { CircuitCard } from './CircuitCard'
 import './workshop.css'
 
 type Board = { at: Record<string, number[]>; links: string[] }
@@ -59,7 +62,15 @@ const SIM_NETS = new Set([
 
 function read(): Board {
   try {
-    return normalize(JSON.parse(localStorage.getItem(key) || 'null') || complete())
+    const raw = JSON.parse(localStorage.getItem(key) || 'null')
+    const norm = normalize(raw || complete()) as Board
+    const legacy = raw?.at && (raw.at.power?.[1] > 515 || raw.at.air?.[1] > 530 || raw.at.esp?.[0] === 440)
+    if (legacy) {
+      norm.at = Object.fromEntries(Object.keys(norm.at).map(k => [k, layout[k]]))
+    } else {
+      for (const k of Object.keys(norm.at)) norm.at[k] = clamp(k, norm.at[k][0], norm.at[k][1])
+    }
+    return norm
   } catch {
     return complete()
   }
@@ -102,20 +113,20 @@ export function LabTabs({ go, tab }: { tab: number } & Nav) {
 }
 
 const boxes: Record<string, number[]> = {
-  esp: [411, 48, 232, 442, 146, 278],
-  ina: [832, 182, 224, 150, 182, 122],
-  oled: [832, 18, 224, 158, 182, 128],
-  cell: [188, 435, 155, 40, 172, 46],
-  air: [188, 488, 155, 40, 172, 46],
-  buttons: [187, 78, 176, 97, 155, 85],
-  driver: [174, 186, 179, 190, 160, 170],
-  motorA: [13, 30, 124, 165, 116, 155],
-  motorB: [13, 236, 124, 165, 116, 155],
-  strip: [752, 380, 300, 57, 204, 42],
-  buzz: [706, 21, 102, 84, 90, 76],
-  power: [715, 474, 340, 84, 276, 72],
-  switch: [596, 485, 74, 66, 78, 70],
-  rail: [0, 0, 165, 42, 165, 42]
+  esp: [411, 48, 232, 442, 198, 378],
+  ina: [832, 182, 224, 150, 202, 136],
+  oled: [832, 18, 224, 158, 202, 142],
+  cell: [188, 435, 155, 40, 158, 42],
+  air: [188, 488, 155, 40, 158, 42],
+  buttons: [187, 78, 176, 97, 164, 90],
+  driver: [174, 186, 179, 190, 170, 180],
+  motorA: [13, 30, 124, 165, 114, 152],
+  motorB: [13, 236, 124, 165, 114, 152],
+  strip: [752, 380, 300, 57, 276, 52],
+  buzz: [706, 21, 102, 84, 94, 78],
+  power: [715, 474, 340, 84, 318, 78],
+  switch: [596, 485, 74, 66, 72, 64],
+  rail: [0, 0, 165, 42, 166, 42]
 }
 const drawing = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
 drawing.innerHTML = drawCircuit()
@@ -151,8 +162,8 @@ const colors: Record<string, string> = {
 const tint = (w: Wire) => colors[w.net] || '#1c9a75'
 function clamp(id: string, x: number, y: number) {
   return [
-    Math.max(8, Math.min(992 - boxes[id][4], Math.round(x / 10) * 10)),
-    Math.max(10, Math.min(662 - boxes[id][5], Math.round(y / 10) * 10))
+    Math.max(8, Math.min(1072 - boxes[id][4], Math.round(x / 10) * 10)),
+    Math.max(10, Math.min(572 - boxes[id][5], Math.round(y / 10) * 10))
   ]
 }
 const pads: Record<string, Record<string, number[]>> = {
@@ -189,7 +200,7 @@ function socket(id: string, pin: string, at: Record<string, number[]>, right: bo
     const n = pin.replace('GPIO', '')
     const left = ['EN', 'VP', 'VN', '34', '35', '32', '33', '25', '26', '27', '14', '12', '13', 'GND', 'VIN']
     const other = ['23', '22', 'TX', 'RX', '21', '19', '18', '5', '17', '16', '4', '2', '15', 'GND', '3V3']
-    return [x + (left.includes(n) ? 17 : 129), y + ((61 + 23 * (left.includes(n) ? left : other).indexOf(n)) * box[5]) / 442]
+    return [x + (left.includes(n) ? 23 : box[4] - 23), y + ((61 + 23 * (left.includes(n) ? left : other).indexOf(n)) * box[5]) / 442]
   }
   const terms = terminals(id)
   return [x + (right ? box[4] : 0), y + (box[5] * (1 + terms.indexOf(pin))) / (terms.length + 1)]
@@ -210,36 +221,36 @@ function leadPath(w: Wire, at: Board['at']) {
   const moved = [w.a,w.b].some(id => at[id].some((n,i) => n !== layout[id][i]))
   if (moved) return Math.abs(x-u) > Math.abs(y-v) ? across((x+u)/2) : down((y+v)/2)
   switch (w.net) {
-    case 'ma': case 'mb': return across(w.q === 'M1' ? 172 : 157)
-    case 'arm': return start + 'H401V28H' + u + 'V' + v
-    case 'eco': return across(388)
-    case 'a': return across(375)
-    case 'b': return across(388)
-    case 'stby': return across(401)
-    case 'cell': return across(414)
-    case 'air': return across(425)
-    case 'sda': return across(w.b === 'oled' ? 734 : 724)
-    case 'scl': return across(w.b === 'oled' ? 748 : 711)
-    case 'alarm': return across(609)
-    case 'led': return across(647)
-    case 'usb': return down(408)
-    case 'pack': return across(610)
-    case 'plus': return start + 'H693V511H971V392H' + u + 'V' + v
-    case 'vm': return start + 'V399H637V675H180V418H' + u + 'V' + v
+    case 'ma': case 'mb': return across(w.q === 'M1' ? 168 : 154)
+    case 'arm': return start + 'H412V16H' + u + 'V' + v
+    case 'eco': return across(398)
+    case 'a': return across(374)
+    case 'b': return across(386)
+    case 'stby': return across(398)
+    case 'cell': return across(410)
+    case 'air': return across(422)
+    case 'sda': return across(w.b === 'oled' ? 768 : 756)
+    case 'scl': return across(w.b === 'oled' ? 780 : 744)
+    case 'alarm': return across(658)
+    case 'led': return across(670)
+    case 'usb': return down(416)
+    case 'pack': return across(694)
+    case 'plus': return start + 'H694V474H1046V344H' + u + 'V' + v
+    case 'vm': return start + 'V344H686V580H170V376H' + u + 'V' + v
     case 'logic': case 'gnd': {
       const ground = w.net === 'gnd'
-      if (w.a === 'esp') return start + 'H' + (ground ? 433 : 599) + 'V' + (ground ? 427 : 416) + 'H' + u + 'V' + v
-      if (w.a === 'power') return across(626)
-      if (w.b === 'cell' || w.b === 'air') return across(ground ? 404 : 395)
-      if (w.b === 'buttons') return start + 'H431V168H' + u + 'V' + v
+      if (w.a === 'esp') return start + 'H' + (ground ? 426 : 644) + 'V' + (ground ? 416 : 422) + 'H' + u + 'V' + v
+      if (w.a === 'power') return across(694)
+      if (w.b === 'cell' || w.b === 'air') return across(ground ? 386 : 374)
+      if (w.b === 'buttons') return start + 'H430V162H' + u + 'V' + v
       if (w.b === 'driver') {
-        if (w.q === 'GND') return down(424)
-        if (w.q.startsWith('PWM')) return start + 'H365V197H' + u + 'V' + v
-        return across(ground ? 360 : 370)
+        if (w.q === 'GND') return down(395)
+        if (w.q.startsWith('PWM')) return start + 'H364V166H' + u + 'V' + v
+        return across(ground ? 364 : 374)
       }
-      const lane = ground ? 683 : 696
-      if (w.b === 'ina') return start + 'H' + lane + 'V222H' + u + 'V' + v
-      if (w.b === 'buzz') return across(619)
+      const lane = ground ? 706 : 718
+      if (w.b === 'ina') return start + 'H' + lane + 'V205H' + u + 'V' + v
+      if (w.b === 'buzz') return across(646)
       return across(lane)
     }
     default: return across((x+u)/2)
@@ -247,6 +258,7 @@ function leadPath(w: Wire, at: Board['at']) {
 }
 
 function Assembly({
+  svg,
   board,
   select,
   chosen,
@@ -257,6 +269,7 @@ function Assembly({
   wireLock,
   view
 }: {
+  svg: React.RefObject<SVGSVGElement>
   view: WireView
   board: Board
   select: (id: string) => void
@@ -267,7 +280,6 @@ function Assembly({
   live: any
   wireLock?: boolean
 }) {
-  const svg = useRef<SVGSVGElement>(null)
   const [offset, setOffset] = useState<null | { id: string; pos: number[] }>(null)
   const drag = useRef<null | { id: string; x: number; y: number; p: number[] }>(null)
   const visible = (w: Wire) => w === focus || view === 'all' || (view === 'power') === supplies.has(w.net)
@@ -281,27 +293,8 @@ function Assembly({
     select(id)
   }
   return (
-    <svg
-      className="assembly"
-      ref={svg}
-      viewBox="0 0 1000 700"
-      aria-label="Virtual breadboard. Select a component to see its terminals."
-      onDragOver={e => e.preventDefault()}
-      onDrop={e => {
-        e.preventDefault()
-        const id = e.dataTransfer.getData('text/plain')
-        if (!Object.hasOwn(layout, id)) return
-        const p = point(e.clientX, e.clientY)
-        place(id, [p.x - boxes[id][4] / 2, p.y - boxes[id][5] / 2])
-      }}
-    >
+    <>
       <g dangerouslySetInnerHTML={{ __html: defs }} />
-      <defs>
-        <pattern id="holes" width="20" height="20" patternUnits="userSpaceOnUse">
-          <circle cx="10" cy="10" r="1.25" fill="var(--dots)" />
-        </pattern>
-      </defs>
-      <rect width="1000" height="700" fill="url(#holes)" />
       {Object.keys(layout)
         .filter(id => !at[id])
         .map(id => (
@@ -397,13 +390,13 @@ function Assembly({
             <svg width={width} height={height} viewBox={[vx, vy, vw, vh].join(' ')} dangerouslySetInnerHTML={{ __html: art[id] }} />
             {id === 'oled' && live?.display && (
               <g fill="#72dbfe" textAnchor="middle" fontSize="13" fontFamily="monospace">
-                <text x="102" y="48">
+                <text x={width * 0.56} y={height * 0.37}>
                   {live.state}
                 </text>
-                <text x="102" y="68">
+                <text x={width * 0.56} y={height * 0.53}>
                   {live.valid ? live.v.toFixed(2) + ' V   ' + Math.round(live.i * 1000) + ' mA' : live.reason || 'No data'}
                 </text>
-                <text x="102" y="88">
+                <text x={width * 0.56} y={height * 0.69}>
                   {live.valid ? live.tc.toFixed(1) + ' °C' : ''}
                 </text>
               </g>
@@ -413,9 +406,9 @@ function Assembly({
               Array.from({ length: 8 }, (_, i) => (
                 <circle
                   key={i}
-                  cx={23 + i * 22.5}
-                  cy={20}
-                  r={6}
+                  cx={30.8 + i * 30.36}
+                  cy={25.3}
+                  r={8}
                   fill={
                     live.warn || !live.valid
                       ? '#ff5a4a'
@@ -428,9 +421,9 @@ function Assembly({
                 />
               ))}
             {id === 'buzz' && buzzLit && (live.warn || live.reason) && (
-              <circle cx="42" cy="36" r="36" stroke="#e35037" fill="none" strokeWidth="5" />
+              <circle cx="42" cy="36" r="34" stroke="#e35037" fill="none" strokeWidth="5" />
             )}
-            <text className="module-name" x={width / 2} y={height + 23} textAnchor="middle">
+            <text className="module-name" x={width / 2} y={height + 16} textAnchor="middle">
               {names[id]}
             </text>
           </g>
@@ -453,7 +446,7 @@ function Assembly({
         ].map(([x, y], i) => (
           <circle key={i} cx={x} cy={y} r={8} stroke="white" strokeWidth={3} fill={tint(focus)} pointerEvents="none" />
         ))}
-    </svg>
+    </>
   )
 }
 
@@ -507,7 +500,7 @@ function Rig({ board, row, setRow, test, go, qemuLive, act }: { board: Board; ro
       <div className="panelhead">
         <h2 className="cat-title">
           <Cpu />
-          Virtual ESP32
+          Circuit test
         </h2>
         <span className={'status ' + (qemuLive || row ? 'green' : '')}>
           {qemuLive ? 'QEMU live' : row ? (paused ? 'Paused' : row.state) : 'Off'}
@@ -532,13 +525,11 @@ function Rig({ board, row, setRow, test, go, qemuLive, act }: { board: Board; ro
           <label className="between">
             Battery at start <b>{charge}%</b>
           </label>
-          <input
-            style={{ '--fill': (charge - 10) / 0.9 + '%' } as React.CSSProperties}
-            type="range"
+          <M3Slider
             aria-label="Starting charge"
-            min="10"
-            max="100"
-            step="5"
+            min={10}
+            max={100}
+            step={5}
             value={charge}
             onChange={e => setCharge(+e.target.value)}
           />
@@ -546,27 +537,30 @@ function Rig({ board, row, setRow, test, go, qemuLive, act }: { board: Board; ro
             <CheckCircle />
             Run six checks
           </button>
-          <button className="full" onClick={() => start(true)}>
-            <Play />
-            Try virtual motors
-          </button>
-          <button className="full" onClick={() => start(false)}>
-            <Cpu />
-            Preview USB monitor
-          </button>
-          {hasDesktop && (
-            <button
-              className="full"
-              onClick={() => {
-                localStorage.setItem('bms-hw-target', 'virtual')
-                go(6)
-              }}
-            >
-              <Code2 />
-              Compile & run in QEMU ESP32
-            </button>
-          )}
-
+          <details className="build-try">
+            <summary>Try the board</summary>
+            <div className="build-try-actions">
+              <button className="full" onClick={() => start(true)}>
+                <Play />
+                Try virtual motors
+              </button>
+              <button className="full" onClick={() => start(false)}>
+                <Cpu />
+                Preview USB monitor
+              </button>
+              {hasDesktop && (
+                <button
+                  className="full"
+                  onClick={() => {
+                    go(6)
+                  }}
+                >
+                  <Code2 />
+                  Open Firmware Studio
+                </button>
+              )}
+            </div>
+          </details>
         </>
       ) : (
         <>
@@ -599,6 +593,7 @@ function Rig({ board, row, setRow, test, go, qemuLive, act }: { board: Board; ro
           <div className="lab-actions">
             {(drive || row.reason) && (
               <button className="primary" onClick={() => push('arm')}>
+                {row.reason ? <RefreshCw/> : row.motor_a ? <Square/> : <Play/>}
                 {row.reason ? 'Clear fault' : row.motor_a ? 'Stop' : 'Start'}
               </button>
             )}
@@ -678,6 +673,7 @@ export function saveFile(filename: string, contents: string) {
 }
 
 export function Workshop({ go, s, act }: WorkshopProps) {
+  const boardSvg = useRef<SVGSVGElement>(null)
   const [board, set] = useState<Board>(read)
   const [undo, remember] = useState<Board[]>([])
   const [chosen, select] = useState('esp')
@@ -686,7 +682,6 @@ export function Workshop({ go, s, act }: WorkshopProps) {
   const [row, setRow] = useState<any>(null)
   const [result, show] = useState<ReturnType<typeof validateRig> | null>(null)
   const [wireView, setWireView] = useState<WireView>('all')
-  const [zoom, magnify] = useState(false)
   const [manual, switchTool] = useState(false)
   const [focus, highlight] = useState<Wire>()
   const ok = prepared(board)
@@ -790,68 +785,96 @@ export function Workshop({ go, s, act }: WorkshopProps) {
   }
   const leftColumn = (
     <div className="build-left-pane">
-      <section className={panel + ' build-board'}>
-        <div className="panelhead">
-          <h2 className="cat-title">
-            <FlaskConical />
-            Wiring
-          </h2>
+      <CircuitCard
+        className="build-board"
+        svgRef={boardSvg}
+        dialogLabel="Wiring breadboard"
+        ariaLabel="Virtual breadboard. Select a component to see its terminals."
+        title={
           <div className="row">
-            <span className="subtle">{board.links.length} / {wires.length}</span>
-            <Picker label="Visible wires" value={wireView} onChange={v => setWireView(v as WireView)}
-              options={[{value:'all',label:'All wires'},{value:'signal',label:'Signals'},{value:'power',label:'Power'}]}/>
+            <h2 className="cat-title">
+              <FlaskConical />
+              Wiring
+            </h2>
+            <span className="subtle">
+              {board.links.length} / {wires.length}
+            </span>
           </div>
-        </div>
-        <div className={'board-scroll' + (zoom ? ' zoom' : '')}>
-          <Assembly
-            board={board}
-            select={choose}
-            chosen={chosen}
-            change={change}
-            remove={remove}
-            focus={focus || (!unplaced ? lead : undefined)}
-            live={liveOverlay}
-            wireLock={Boolean(row)}
-            view={wireView}
+        }
+        headerExtra={
+          <Picker
+            label="Visible wires"
+            value={wireView}
+            onChange={v => setWireView(v as WireView)}
+            options={[
+              { value: 'all', label: 'All wires' },
+              { value: 'signal', label: 'Signals' },
+              { value: 'power', label: 'Power' }
+            ]}
           />
-        </div>
-        <div className="lab-actions compact">
-          <button onClick={() => magnify(!zoom)}>{zoom ? 'Fit' : 'Zoom'}</button>
-          <button
-            disabled={!undo.length || !!row}
-            onClick={() => {
-              const b = undo[undo.length - 1]
-              change(b)
-              remember(undo.slice(0, -1))
-            }}
-          >
-            <Undo2 />
-            Undo
-          </button>
-          <button
-            onClick={() =>
-              change({ ...board, at: Object.fromEntries(Object.keys(board.at).map(k => [k, layout[k]])) }, true)
-            }
-          >
-            Tidy
-          </button>
-          <button
-            disabled={!!row}
-            onClick={() => {
-              change(done ? blank() : complete())
-              switchTool(false)
-            }}
-          >
-            {done ? 'Build from scratch' : 'Wire all'}
-          </button>
-        </div>
-        {row&&<p>Power off before changing wires.</p>}
-      </section>
+        }
+        onSvgDragOver={e => e.preventDefault()}
+        onSvgDrop={e => {
+          e.preventDefault()
+          const id = e.dataTransfer.getData('text/plain')
+          if (!Object.hasOwn(layout, id) || !boardSvg.current) return
+          const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(boardSvg.current.getScreenCTM()!.inverse())
+          change({ ...board, at: { ...board.at, [id]: clamp(id, p.x - boxes[id][4] / 2, p.y - boxes[id][5] / 2) } }, !!board.at[id])
+          select(id)
+        }}
+        footer={
+          <>
+            <div className="lab-actions compact build-footer-actions">
+              <button
+                disabled={!undo.length || !!row}
+                onClick={() => {
+                  const b = undo[undo.length - 1]
+                  change(b)
+                  remember(undo.slice(0, -1))
+                }}
+              >
+                <Undo2 />
+                Undo
+              </button>
+              <button
+                onClick={() =>
+                  change({ ...board, at: Object.fromEntries(Object.keys(board.at).map(k => [k, layout[k]])) }, true)
+                }
+              >
+                Tidy
+              </button>
+              <button
+                disabled={!!row}
+                onClick={() => {
+                  change(done ? blank() : complete())
+                  switchTool(false)
+                }}
+              >
+                {done ? 'Build from scratch' : 'Wire all'}
+              </button>
+            </div>
+            {row && <p className="subtle">Power off before changing wires.</p>}
+          </>
+        }
+      >
+        <Assembly
+          svg={boardSvg}
+          board={board}
+          select={choose}
+          chosen={chosen}
+          change={change}
+          remove={remove}
+          focus={focus || (!unplaced ? lead : undefined)}
+          live={liveOverlay}
+          wireLock={Boolean(row)}
+          view={wireView}
+        />
+      </CircuitCard>
     </div>
   )
 
   const rightColumn = (
-    <>
+    <div className="build-inspector">
       {!done && (
         <section className={panel + ' build-step'}>
           <div className="panelhead">
@@ -1036,19 +1059,17 @@ export function Workshop({ go, s, act }: WorkshopProps) {
         </details>
       )}
       <p className="subtle">Keep the physical 18650 disconnected.</p>
-    </>
+    </div>
   )
   return <WorkspaceColumns className="workshop" primary={leftColumn}>{rightColumn}</WorkspaceColumns>
 }
 
-export function Guide({ go, s }: Nav & { s?: any }) {
+export function Guide({ go, s, target }: Nav & { s?: any; target: 'virtual' | 'usb' }) {
   const board = read()
   const ok = prepared(board)
   const checksDone = verified()
-  const [mode, setMode] = useState<'virtual' | 'physical'>('virtual')
+  const mode = target === 'usb' ? 'physical' : 'virtual'
   const [boardInfo, setBoardInfo] = useState<any>(null)
-  const pillRef = useRef<HTMLDivElement>(null)
-  React.useLayoutEffect(() => bindChoiceMotion(pillRef.current), [])
 
   useEffect(() => {
     const tool = (window as any).bmsBoard
@@ -1067,10 +1088,10 @@ export function Guide({ go, s }: Nav & { s?: any }) {
     ['Explore the circuit', 'Open Virtual Build to see the 14 parts and 41 connections.', 5, 'Open Build', ok.some(Boolean)],
     ['Assemble the example', 'Follow all eight wiring steps or choose Wire all to load the example.', 5, 'Complete wiring', ok.every(Boolean)],
     ['Check the connections', 'Choose Run six checks in Virtual Build and review the results.', 5, 'Run six checks', checksDone],
-    ['Select Virtual ESP32', 'In Firmware Studio, choose Virtual ESP32 under Device.', 6, 'Open Studio', boardInfo?.target !== 'usb'],
+    ['Select Virtual ESP32', 'Choose Virtual ESP32 in the top bar.', 6, 'Open Studio', boardInfo?.target !== 'usb'],
     ['Prepare the compiler & QEMU', 'Install the verified Espressif QEMU 9.2.2 runtime and Arduino CLI + ESP32 2.0.17 core once.', 6, 'Prepare tools', qemuReady && compilerReady],
     ['Compile the firmware', 'Choose Virtual sensors or Bare chip, then compile BMS_Monitor.ino.', 6, 'Compile in Studio', compiled],
-    ['Flash the virtual board', 'Choose Flash & Start Virtual ESP32 and wait for verification.', 6, 'Flash Virtual ESP32', qemuFlashed],
+    ['Flash the virtual board', 'Choose Flash & start and wait for verification.', 6, 'Flash Virtual ESP32', qemuFlashed],
     ['Start monitoring', 'Start the virtual board and look for live readings on the Workbench.', 0, 'Open Workbench', qemuRunning && (s?.total ?? 0) > 0],
     ['Test Normal and ECO modes', 'Click Start motors, observe both wheels and power draw, then switch to ECO to verify Motor B stops.', 0, 'Open Workbench', qemuRunning && s?.current?.mode === 'ECO'],
     ['Run thermal scenarios', 'Inject Heat rise or unplug a virtual probe in Fault tests / Pins and watch the ESP32 firmware trip and latch.', 0, 'Try Fault tests', false],
@@ -1083,7 +1104,7 @@ export function Guide({ go, s }: Nav & { s?: any }) {
     ['Detect the correct device', 'Verify the CP210x / CH340 USB-UART COM port appears in Studio or Bench (Bluetooth ports are automatically rejected).', 6, 'Refresh ports', usbRunning],
     ['Prepare the compiler', 'Install Arduino CLI 1.5.1, ESP32 core 2.0.17, and sensor/OLED libraries in Studio.', 6, 'Prepare tools', compilerReady],
     ['Review the firmware', 'Confirm BENCH_OUTPUTS is 0 in BMS_Monitor.ino so motor outputs remain safely disabled.', 6, 'Inspect sketch', false],
-    ['Confirm the upload target', 'Choose USB ESP32 under Device and verify the COM port before proceeding.', 6, 'Select USB target', boardInfo?.target === 'usb'],
+    ['Confirm the upload target', 'Choose USB ESP32 in the top bar and check the COM port in Studio.', 6, 'Select USB target', boardInfo?.target === 'usb'],
     ['Flash the monitor firmware', 'Compile and upload after confirming the warning prompt. Keep USB connected until verification passes.', 6, 'Upload in Studio', Boolean(boardInfo?.uploaded)],
     ['Check serial messages', 'Choose USB on the Workbench and check that the accepted frame count increases.', 0, 'Open Workbench', usbRunning && (s?.total ?? 0) > 0],
     ['Review the pin guide', 'Check GPIO21/22 (I²C), GPIO14/13 (DS18B20 + 4.7kΩ pull-ups), GPIO25/26/27 (TB6612), and GPIO32/33 (buttons).', 1, 'Open Pin guide', false],
@@ -1099,30 +1120,8 @@ export function Guide({ go, s }: Nav & { s?: any }) {
     setStep(index)
     currentStep.current?.scrollIntoView({block:'nearest'})
   }
-  const changeMode = (next: typeof mode) => {
-    if (mode !== next) { setMode(next); setStep(0) }
-  }
-
   return (
     <>
-      <div className="ui-page-bar">
-        <div
-          ref={pillRef}
-          className="preference-pill guide-mode-switch"
-          role="group"
-          aria-label="Guide mode"
-          style={{ '--preference-count': 2 } as React.CSSProperties}
-        >
-          <button aria-pressed={mode === 'virtual'} onClick={() => changeMode('virtual')}>
-            <Cpu />
-            Virtual ESP32
-          </button>
-          <button aria-pressed={mode === 'physical'} onClick={() => changeMode('physical')}>
-            <Usb />
-            USB ESP32
-          </button>
-        </div>
-      </div>
       <div className="guide-grid">
         <section ref={currentStep} className={panel + ' guide-current'}>
           <div className="between">

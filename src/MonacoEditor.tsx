@@ -37,9 +37,9 @@ function ensureMonacoEnvironment() {
     inherit: true,
     rules: [],
     colors: {
-      'editor.background': '#f8f8fa',
-      'editorGutter.background': '#f8f8fa',
-      'editor.lineHighlightBackground': '#efeff3'
+      'editor.background': '#ffffff',
+      'editorGutter.background': '#ffffff',
+      'editor.lineHighlightBackground': '#f5f5f7'
     }
   })
 }
@@ -86,6 +86,7 @@ export function MonacoEditor({
   onChange: (next: string) => void
   onCursor?: (line: number, column: number) => void
 }) {
+  const containerRef = useRef<HTMLDivElement>(null)
   const host = useRef<HTMLDivElement>(null)
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
   const onChangeRef = useRef(onChange)
@@ -112,8 +113,23 @@ export function MonacoEditor({
       fontFamily: 'Consolas, "Cascadia Mono", ui-monospace, monospace',
       tabSize: 2,
       minimap: { enabled: false },
+      overviewRulerLanes: 0,
+      overviewRulerBorder: false,
+      hideCursorInOverviewRuler: true,
+      scrollbar: {
+        vertical: 'auto',
+        horizontal: 'auto',
+        verticalScrollbarSize: 8,
+        horizontalScrollbarSize: 8,
+        verticalSliderSize: 6,
+        horizontalSliderSize: 6,
+        useShadows: false,
+        verticalHasArrows: false,
+        horizontalHasArrows: false,
+        alwaysConsumeMouseWheel: false
+      },
       scrollBeyondLastLine: false,
-      padding: { top: 10, bottom: 10 },
+      padding: { top: 14, bottom: 38 },
       renderLineHighlight: 'line',
       bracketPairColorization: { enabled: true },
       smoothScrolling: true,
@@ -121,6 +137,22 @@ export function MonacoEditor({
     })
     editorRef.current = editor
 
+    const syncFadeMask = () => {
+      const wrap = containerRef.current
+      if (!wrap) return
+      const top = editor.getScrollTop()
+      const viewH = editor.getLayoutInfo().height
+      const totalH = editor.getScrollHeight()
+      const nextTop = top > 2 ? 'true' : 'false'
+      const nextBottom = totalH - (top + viewH) > 2 ? 'true' : 'false'
+      if (wrap.dataset.fadeTop !== nextTop) wrap.dataset.fadeTop = nextTop
+      if (wrap.dataset.fadeBottom !== nextBottom) wrap.dataset.fadeBottom = nextBottom
+    }
+    syncFadeMask()
+
+    const dScroll = editor.onDidScrollChange(syncFadeMask)
+    const dSize = editor.onDidContentSizeChange(syncFadeMask)
+    const dLayout = editor.onDidLayoutChange(syncFadeMask)
     const dContent = editor.onDidChangeModelContent(() => {
       if (suppressing.current) return
       onChangeRef.current(editor.getValue())
@@ -136,6 +168,9 @@ export function MonacoEditor({
 
     return () => {
       obs.disconnect()
+      dScroll.dispose()
+      dSize.dispose()
+      dLayout.dispose()
       dContent.dispose()
       dCursor.dispose()
       editor.dispose()
@@ -167,7 +202,7 @@ export function MonacoEditor({
   }, [readOnly])
 
   return (
-    <div className="monaco-host" aria-label="VS Code Multi-Language Editor">
+    <div ref={containerRef} className="monaco-host" aria-label="VS Code Multi-Language Editor">
       <textarea className="sr-only-sync" tabIndex={-1} aria-hidden="true" readOnly value={value} />
       <div ref={host} className="monaco-mount" />
     </div>

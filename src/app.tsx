@@ -1,17 +1,21 @@
 import React,{useState,useEffect,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
-import {Zap,Activity,Cpu,History,Play,Pause,RotateCcw,Power,Plug,PlugZap,
-  BatteryMedium,Thermometer,Wind,Usb,ChevronDown,ChevronRight,ChevronLeft,Plus,Minus,Maximize2,
-  SlidersHorizontal,ShieldAlert,AlertTriangle,Info,Download,X,RefreshCw,MoveRight,Square,Leaf,
+import {Activity,BatteryMedium,Cpu,History,Play,Pause,RotateCcw,Power,Plug,PlugZap,
+  Thermometer,Usb,Zap,ChevronDown,ChevronRight,ChevronLeft,Plus,
+  ShieldAlert,AlertTriangle,Info,Download,X,RefreshCw,MoveRight,Square,
   FlaskConical,ChartSpline,Printer,Unplug,Cable,BrainCircuit,Car,Layers,MousePointer2,SkipForward,
-  Database,CheckCircle,Mail,Briefcase,Code2,MapPin,Bug,Lock,ShieldCheck,ExternalLink,Volume2,VolumeX} from 'lucide-react'
+  Database,CheckCircle,Mail,Briefcase,Code2,MapPin,Bug,Lock,ShieldCheck,ExternalLink,Volume2,VolumeX} from './Icons'
 import {Picker} from './Picker'
+import {M3Slider} from './M3Slider'
+import {M3Progress} from './M3Progress'
+import {M3Switch} from './M3Switch'
 import {usePresence} from './motion'
 import PARTS from '../connections.js'
 import drawCircuit from '../circuit.js'
 import {bindChoiceMotion} from './studio/choice-motion.js'
 import {StudioShell,useLabPages,type IdeStatusSummary} from './StudioShell'
 import {WorkspaceColumns} from './IdeSplit'
+import {CircuitCard} from './CircuitCard'
 import {BenchSound} from './sound'
 import {ABOUT_SUITE_TEXT,APP_TEXT,CASES_TEXT,SHELL_TEXT,SIGNAL_LABELS,WIRE_NAMES,translateBackendText} from './i18n'
 import './style.css'
@@ -61,21 +65,29 @@ const risk=(r:Sample|null,_lang?:string)=>{
 }
 const getPartCopy=(p:typeof PARTS[number],_lang?:string)=>p
 
-function Stats({s}:{s:Lab}){
+function Stats({s,footer}:{s:Lab,footer?:React.ReactNode}){
  const lang=useLang(),sig=SIGNAL_LABELS[lang],r=raw(s)
- const stats=[
- [BatteryMedium,sig.soc.name,fmt(r?.soc,1),sig.soc.unit,'mint'],
- [Zap,sig.v.name,fmt(r?.v,3),sig.v.unit,'blue'],
- [Activity,sig.i.name,r?fmt(1000*r.i,0):'—',sig.i.unit,'purple'],
- [Power,sig.w.name,fmt(r?.w,3),sig.w.unit,'yellow'],
- [Thermometer,sig.tc.name,fmt(r?.tc,1),sig.tc.unit,'orange'],
- [Wind,sig.ta.name,fmt(r?.ta,1),sig.ta.unit,'teal']
- ] as const
- return <div className="category-card static-card readings"><div className="stats">{stats.map(([Icon,key,num,unit,tone],i)=><div className="metric" key={key}>
-   <span><Icon size={16} className={tone}/>{key}</span>
-   <strong>{num} <small>{unit}</small></strong>
-   {!i&&r?.soc!=null&&<progress className="chargebar" aria-label={key} value={r.soc} max={100}/>}
- </div>)}</div></div>
+ if(!r)return null
+ const pct=Math.max(0,Math.min(100,Number(r.soc??0)))
+ const tiles=[
+  {label:sig.soc.name,value:fmt(r.soc,1),unit:sig.soc.unit,charge:true},
+  {label:sig.v.name,value:fmt(r.v,3),unit:sig.v.unit},
+  {label:sig.i.name,value:fmt(1000*r.i,0),unit:sig.i.unit},
+  {label:sig.w.name,value:fmt(r.w,3),unit:sig.w.unit},
+  {label:sig.tc.name,value:fmt(r.tc,1),unit:sig.tc.unit},
+  {label:sig.ta.name,value:fmt(r.ta,1),unit:sig.ta.unit}
+ ]
+ return <section className="inspector-section bench-card telemetry-stack" aria-labelledby="readings-title">
+  <h2 className="inspector-heading" id="readings-title">Live readings</h2>
+  <div className="telemetry-grid">{tiles.map(({label,value,unit,charge})=><div className="telemetry-cell" key={label}>
+   <span>{label}</span>
+   <strong>{value} <small>{unit}</small></strong>
+   {charge&&r.soc!=null&&<div className="battery-pill-meter" role="progressbar" aria-label={sig.soc.name} aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
+    <i style={{width:pct+'%'}}/>
+   </div>}
+  </div>)}</div>
+  {footer}
+ </section>
 }
 
 const signalColors={i:[1000,'#128867'],tc:[1,'#e4723a'],ta:[1,'#3984d3'],v:[1,'#4382d8'],w:[1,'#9760be'],soc:[1,'#159b78']} as const
@@ -150,30 +162,9 @@ type CircuitProps={tabs?:React.ReactNode,act:Command,s:Lab,select:(id:string)=>v
 function Circuit({s,select,selected,net,inspect,act,tabs}:CircuitProps){
  const lang=useLang(),t=APP_TEXT[lang]
  const [zoom,setZoom]=useState(1)
- const [offset,pan]=useState({x:0,y:0})
- const [expanded,expand]=useState(false)
- const frame=useRef<HTMLDialogElement>(null)
- const drag=useRef<{pointer:number,x:number,y:number,ox:number,oy:number,scale:number,moved:boolean}|null>(null)
- const suppress=useRef(false)
- const limit=(value:number,max:number)=>Math.min(max,Math.max(-max,value))
- const x=limit(offset.x,540*(1-1/zoom)),y=limit(offset.y,297*(1-1/zoom))
- function fit(){setZoom(1);pan({x:0,y:0})}
- function adjust(z:number){pan({x:limit(x,540*(1-1/z)),y:limit(y,297*(1-1/z))});setZoom(z)}
- React.useLayoutEffect(()=>{
-   if(expanded)frame.current?.showModal()
-   else frame.current?.close()
- },[expanded])
- function move(e:React.PointerEvent<SVGSVGElement>){
-   const d=drag.current
-   if(!d||d.pointer!==e.pointerId)return
-   const dx=e.clientX-d.x,dy=e.clientY-d.y
-   if(!d.moved&&Math.hypot(dx,dy)<5)return
-   if(!d.moved){d.moved=true;suppress.current=true;e.currentTarget.setPointerCapture(e.pointerId)}
-   pan({x:d.ox-dx/d.scale,y:d.oy-dy/d.scale})
- }
  const svg=useRef<SVGSVGElement>(null)
- const hit=(el:Element)=>{
-   if(expanded&&el.closest('[data-part], [data-net]'))expand(false)
+ const hit=(el:Element,closeExpand:()=>void)=>{
+   if(el.closest('[data-part], [data-net]'))closeExpand()
    const btn=el.closest('[data-press]')?.getAttribute('data-press')
    if(btn&&isInteractive(s)&&!selected){if(btn==='switch')act('wire','plus');else act(btn);return}
    const p=el.closest('[data-part]')?.getAttribute('data-part'),n=el.closest('.trace,.pin[data-net]')?.getAttribute('data-net')
@@ -211,45 +202,34 @@ function Circuit({s,select,selected,net,inspect,act,tabs}:CircuitProps){
       el.classList.toggle('flowing',!!local&&local.valid&&!s.paused&&lit(n)&&(n==='ma'?local.motor_a:n==='mb'?local.motor_b:local.motor_a||local.motor_b))
    })
    root.querySelectorAll<SVGElement>('[data-part]').forEach(el=>el.classList.toggle('selected',selected===el.dataset.part))
- },[s.id,s.local?.seq,s.local?.valid,s.local?.state,s.local?.mode,s.paused,wiresKey,net,selected,expanded])
- const toolbar=<div className="panelhead">
-   {!expanded&&tabs?tabs:<h2 className="cat-title"><Cpu/>{t.circuitView}</h2>}
-   <div className="row tight">
-     <button className="icon" title={t.zoomOut} disabled={zoom<=1} aria-label={t.zoomOut} onClick={()=>adjust(zoom-.25)}><Minus/></button>
-     <button className="resetZoom fit-circuit" title={t.fitCircuit} aria-label={t.fitCircuit} onClick={fit}>{Math.round(zoom*100)}%</button>
-     <button className="icon" title={t.zoomIn} disabled={zoom>=3} aria-label={t.zoomIn} onClick={()=>adjust(zoom+.25)}><Plus/></button>
-     <button className="icon expand" title={expanded?t.close:t.expandCircuit} aria-label={expanded?t.close:t.expandCircuit} onClick={()=>expand(!expanded)}>{expanded?<X/>:<Maximize2/>}</button>
-   </div>
- </div>
- const board=<div className={'board'+(zoom>1?' zoomed':'')}>
-   <svg ref={svg} viewBox={[540+x-540/zoom,297+y-297/zoom,1080/zoom,594/zoom].join(' ')} className="circuitSvg"
-     tabIndex={zoom>1?0:undefined} aria-label={t.diagramAria}
-     onPointerDown={e=>{
-       suppress.current=false
-       if(!e.isPrimary||e.button||zoom===1)return
-       const scale=e.currentTarget.getScreenCTM()?.a??1
-       drag.current={pointer:e.pointerId,x:e.clientX,y:e.clientY,ox:x,oy:y,scale,moved:false}
-     }}
-     onPointerMove={move} onPointerUp={()=>{drag.current=null}} onPointerCancel={()=>{drag.current=null}}
-     onClick={e=>{if(!suppress.current||e.detail===0)hit(e.target as Element);suppress.current=false}}
-     onKeyDown={e=>{
-       if(e.key==='Enter'||e.key===' '){e.preventDefault();hit(e.target as Element)}
-       if(zoom>1&&e.key.startsWith('Arrow')){
-         e.preventDefault()
-         pan({x:x+(e.key==='ArrowLeft'?-40:e.key==='ArrowRight'?40:0),y:y+(e.key==='ArrowUp'?-40:e.key==='ArrowDown'?40:0)})
-       }
-     }} dangerouslySetInnerHTML={diagram}/>
- </div>
+ },[s.id,s.local?.seq,s.local?.valid,s.local?.state,s.local?.mode,s.paused,wiresKey,net,selected,zoom])
  const guide=<Disclosure className="wire-key" label={t.wireKey} hint={zoom>1?t.dragDiagram:undefined}>
    <div className="legend">{t.legendItems.map(([c,n])=><span key={n}><i style={{background:c}}/>{n}</span>)}<span><i className="dashed"/>{t.checkFirst}</span></div>
    <div className="footnote"><MousePointer2/>{isInteractive(s)&&!selected?t.footnoteSim:t.footnoteSelected}</div>
  </Disclosure>
- return <section className="category-card static-card panel circuit">
-   {!expanded&&<>{toolbar}{board}</>}{guide}
-   {expanded&&<dialog className="circuit-dialog" aria-label={t.circuitView} ref={frame} onCancel={()=>expand(false)}>
-     {toolbar}{board}
-   </dialog>}
- </section>
+ return <CircuitCard
+   svgRef={svg}
+   title={tabs||<h2 className="cat-title"><Cpu/>{t.circuitView}</h2>}
+   dialogLabel={t.circuitView}
+   zoomInLabel={t.zoomIn}
+   zoomOutLabel={t.zoomOut}
+   fitLabel={t.fitCircuit}
+   expandLabel={t.expandCircuit}
+   closeLabel={t.close}
+   ariaLabel={t.diagramAria}
+   onZoomChange={setZoom}
+   onSvgClick={(e,closeExpand)=>hit(e.target as Element,closeExpand)}
+   onSvgKeyDown={(e,panBy)=>{
+     if(e.key==='Enter'||e.key===' '){e.preventDefault();hit(e.target as Element,()=>{})}
+     if(zoom>1&&e.key.startsWith('Arrow')){
+       e.preventDefault()
+       panBy(e.key==='ArrowLeft'?-40:e.key==='ArrowRight'?40:0,e.key==='ArrowUp'?-40:e.key==='ArrowDown'?40:0)
+     }
+   }}
+   footer={guide}
+ >
+   <g dangerouslySetInnerHTML={diagram}/>
+ </CircuitCard>
 }
 
 
@@ -279,9 +259,8 @@ function LoadSlider({value,act}:{value:number,act:Command}){
  }
  return <div className="load-slider">
    <label className="between" htmlFor="motor-load">{t.motorDrag}<output htmlFor="motor-load">{displayed}%</output></label>
-   <input type="range" id="motor-load" min="0" max="100" step="1" value={displayed}
+   <M3Slider id="motor-load" min={0} max={100} step={1} value={displayed}
      aria-label={t.motorDrag} aria-valuetext={displayed+'%'}
-     style={{'--fill':displayed+'%'} as React.CSSProperties}
      onPointerDown={e=>{
        if(!e.isPrimary||e.button!==0)return
        pending.current++;holding.current=true
@@ -299,7 +278,11 @@ function LoadSlider({value,act}:{value:number,act:Command}){
  </div>
 }
 
-function Control({s,act,reset,soundOn,onToggleSound}:{s:Lab,act:Command,reset:()=>void,soundOn:boolean,onToggleSound:()=>void}){
+function Control({s,act,reset,readings,busy=false,onQemuAction}:{
+ s:Lab,act:Command,reset:()=>void,readings:React.ReactNode,
+ busy?:boolean,
+ onQemuAction?:(action:'qemu:restart'|'qemu:stop')=>void
+}){
  const lang=useLang(),t=APP_TEXT[lang],cases=CASES_TEXT[lang]
  const l=s.local??{state:'READY',mode:'OFF',warn:false,eco:false,reason:'',motor_a:false,motor_b:false,valid:false}
  const run=l.state==='RUNNING',fault=l.state==='FAULT'
@@ -320,52 +303,58 @@ function Control({s,act,reset,soundOn,onToggleSound}:{s:Lab,act:Command,reset:()
  const desc=fault&&l.reason==='Low voltage'&&!problem&&!s.wires.length&&!s.ready?projectCopy[lang].weak:fault?(!s.ready?t.descRestoreInputs:t.descClearLatch):l.warn?t.descHeatWarn:
    run&&s.wires.some(n=>['a','b','ma','mb','stby','vm'].includes(n))?t.descMotorPathOpen:
    run?(l.eco?t.descMotorAOnly:t.descBothMotors):!s.ready?t.restoreBeforeStart:t.descPressArm
- return <section className="category-card static-card panel control">
-   <div className="drive-controls">
-     <div className="panelhead">
-       <h2 className="cat-title"><SlidersHorizontal/>{isQemu(s)?'Motor controls':t.benchControls}</h2>
-       <span className={'status '+(fault?'red':l.warn?'amber':run?'green':'')}><i/>{fault?t.fault:l.warn?t.warning:run?stateLabel(l.mode,lang):stateLabel(l.state,lang)}</span>
+ return <>
+   <section className="inspector-section bench-card control-dock drive-card" aria-labelledby="drive-title">
+     <div className="between">
+       <h2 className="inspector-heading" id="drive-title">Drive controls</h2>
+       <time className="run-time" aria-label="Elapsed time">{clock(s.sec)}</time>
      </div>
-     <div className="motor-actions">
-       <button className={(run?'stop':'primary')+' full'} id="arm" disabled={s.wires.includes('arm')||(!run&&!s.ready)} onClick={()=>act('arm')}>
-         {run?<Square/>:fault?<RefreshCw/>:<Power/>}{fault?t.clearFault:run?t.stop:t.armMotors}
+     <div className="player-transport-row" role="group" aria-label="Player controls">
+       <button type="button" className="icon player-circle" title={t.newRun} aria-label={t.newRun} onClick={reset}><RotateCcw/></button>
+       <button type="button" id="arm" className="player-hero-btn" data-tone={run?'stop':fault?'warn':'start'}
+         disabled={s.wires.includes('arm')||(!run&&!s.ready)} onClick={()=>act('arm')}>
+         {run?<Square/>:fault?<RefreshCw/>:<Power/>}
+         <span>{run?'Stop':fault?'Reset fault':'Start'}</span>
        </button>
-       {showMessage&&<p role="status" className={'message '+(fault?'warntext':'')}>{fault&&<b>{translateBackendText(l.reason,lang)}. </b>}{desc}{s.paused&&' '+t.timePaused}</p>}
-       <Choices label={t.thMode} kind="motor-mode">
-         <button id="normal" disabled={!canChoose} aria-pressed={!desired} onClick={()=>requestMode(false)}>{t.normal}</button>
-         <button id="eco" disabled={!canChoose} aria-pressed={desired} onClick={()=>requestMode(true)}><Leaf/>{t.eco}</button>
-       </Choices>
+       <button type="button" className="icon player-circle emergency-circle" disabled={!run} aria-label={t.emergencyStop} title={t.emergencyStop} onClick={()=>act('fault','stop')}><ShieldAlert/></button>
      </div>
      <LoadSlider value={loadVal} act={act} key={s.id}/>
-     <div className="playbar">
-       {sim(s)&&<button className="icon" aria-label={s.paused?t.resumeTime:t.pauseTime} title={s.paused?t.resumeTime:t.pauseTime} onClick={()=>act('pause')}>{s.paused?<Play/>:<Pause/>}</button>}
-       <b className="mono">{clock(s.sec)}</b>
-       {sim(s)&&<Picker label={t.simSpeed} value={String(s.speed)} onChange={v=>act('speed',Number(v))}
-         options={[1,5,20,60].map(n=>({value:String(n),label:n+'×'}))}/>}
-       {sim(s)&&s.paused&&<button className="icon" aria-label={t.advanceSec} title={t.advanceSec} onClick={()=>act('step')}><SkipForward/></button>}
-       <button className="icon" aria-pressed={soundOn} title={soundOn?t.soundOn:t.soundOff} aria-label={soundOn?t.soundOn:t.soundOff} onClick={onToggleSound}>{soundOn?<Volume2/>:<VolumeX/>}</button>
-       <button className="icon" title={t.newRun} aria-label={t.newRun} onClick={reset}><RotateCcw/></button>
-     </div>
-   </div>
-   <div className="test-tools">
-     <Disclosure className="tests" label={<><FlaskConical/>{t.faultTests}</>}>
-       <div className="test-options">
-         <Picker className="full" label={t.allFaultTests} value={s.scenario} onChange={v=>act('fault',v)}
-           options={Object.entries(cases).map(([id,label])=>({value:id,label:id==='normal'?t.noFault:label,
-             disabled:(id==='over'||id==='stall')&&!(l.motor_a||l.motor_b)}))}/>
-         <button className="full" onClick={()=>act('wire','usb')}>{s.link?<Unplug/>:<Plug/>}{s.link?t.unplugUsb:t.restoreUsb}</button>
+     <div className="session-options-bar">
+       <div className="mode-switch-pill" role="group" aria-label={t.thMode}>
+         <button id="normal" type="button" className={!desired?'chosen':''} disabled={!canChoose} aria-pressed={!desired} onClick={()=>requestMode(false)}><Activity/>{t.normal}</button>
+         <button id="eco" type="button" className={desired?'chosen':''} disabled={!canChoose} aria-pressed={desired} onClick={()=>requestMode(true)}><Zap/>{t.eco}</button>
        </div>
-     </Disclosure>
-     <button className="text warntext emergency" disabled={fault} onClick={()=>act('fault','stop')}><ShieldAlert/>{t.emergencyStop}</button>
-   </div>
-   {problem&&<div className="recovery" data-fault={s.scenario!=='normal'}><span>{s.scenario!=='normal'?cases[s.scenario]:t.motorDrag}</span>
-     <button onClick={()=>act('restore')}><RotateCcw/>{t.restoreInputs}</button></div>}
- </section>
+       <div className="session-options-right">
+         {sim(s)&&<Picker label={t.simSpeed} value={String(s.speed)} onChange={v=>act('speed',Number(v))}
+           options={[1,5,20,60].map(n=>({value:String(n),label:n+'×'}))}/>}
+         <Picker className="fault-picker" label={t.faultTests} value={s.scenario} onChange={v=>{if(v==='__usb__')void act('wire','usb');else void act('fault',v)}}
+           options={[
+             ...Object.entries(cases).map(([id,label])=>({value:id,label:id==='normal'?t.faultTests:label,
+               disabled:(id==='over'||id==='stall')&&!(l.motor_a||l.motor_b)})),
+             {value:'__usb__',label:s.link?t.unplugUsb:t.restoreUsb}
+           ]}/>
+       </div>
+     </div>
+     {!sim(s)&&isQemu(s)&&onQemuAction&&<div className="qemu-board-strip">
+       <span>Virtual ESP32</span>
+       <div className="qemu-board-actions">
+         <button type="button" disabled={busy} onClick={()=>onQemuAction('qemu:restart')}><RefreshCw/>Restart</button>
+         <button type="button" className="qemu-power-off" disabled={busy} onClick={()=>onQemuAction('qemu:stop')}><Power/>Power off</button>
+       </div>
+     </div>}
+     {showMessage&&<p role="status" className={'message '+(fault?'warntext':'')}>{fault&&<b>{translateBackendText(l.reason,lang)}. </b>}{desc}{s.paused&&' '+t.timePaused}</p>}
+     {problem&&<div className="recovery" data-fault={s.scenario!=='normal'}><span>{s.scenario!=='normal'?cases[s.scenario]:t.motorDrag}</span>
+       <button onClick={()=>act('restore')}><RotateCcw/>{t.restoreInputs}</button></div>}
+   </section>
+   {readings}
+ </>
 }
 
 
 
-function VirtualHardware({s,act,go,reset,soundOn,onToggleSound}:{s:Lab,act:Command,go:(i:number)=>void,reset:()=>void,soundOn:boolean,onToggleSound:()=>void}){
+function VirtualHardware({s,act,go,reset,readings}:{
+ s:Lab,act:Command,go:(i:number)=>void,reset:()=>void,readings:React.ReactNode
+}){
  const tool=(window as any).bmsBoard
  const [status,setStatus]=useState<any>(null)
  const [working,setWorking]=useState(false)
@@ -396,41 +385,50 @@ function VirtualHardware({s,act,go,reset,soundOn,onToggleSound}:{s:Lab,act:Comma
  }
 
  const driving=running&&isQemuCircuit(s)
+ if(driving)return <Control s={s} act={act} readings={readings} reset={reset} busy={busy} onQemuAction={a=>void runQemu(a)}/>
+ const tileAction=!rt?.available
+   ?{label:busy?'Installing':'Install',icon:<Download/>,tone:'boot' as const,fn:()=>runQemu('qemu:install'),disabled:busy}
+   :!dev?.flashed
+   ?{label:busy?'Flashing':'Flash',icon:<Play/>,tone:'boot' as const,fn:()=>runQemu('qemu:restore-bundled',{profile:'virtual'}),disabled:busy}
+   :{label:busy&&!running?'Starting':'Start',icon:<Power/>,tone:'boot' as const,fn:()=>runQemu('qemu:start'),disabled:busy||running}
  return <>
-  {driving&&<Control s={s} act={act} reset={reset} soundOn={soundOn} onToggleSound={onToggleSound}/>}
-  <section className="panel board-controls">
+  <section className="inspector-section bench-card control-dock board-controls">
+   <h2 className="inspector-heading">Virtual board</h2>
+   {s.port&&s.stale&&<M3Progress aria-label="Waiting for the board"/>}
    {!tool?<p>Use the Windows app to run virtual firmware.</p>:<div className="inside hardware">
+     <div className="player-transport-row" role="group" aria-label="Virtual board controls">
+       <button type="button" className="icon player-circle" title="Restart Virtual ESP32" aria-label="Restart" disabled={busy||!running} onClick={()=>void runQemu('qemu:restart')}><RefreshCw/></button>
+       <button type="button" className="player-hero-btn" data-tone={running?'stop':'start'} disabled={running?busy:tileAction.disabled}
+         onClick={()=>void (running?runQemu('qemu:stop'):tileAction.fn())}>
+         {running?<><Square/><span>Stop</span></>:<>{tileAction.icon}<span>{tileAction.label}</span></>}
+       </button>
+       <button type="button" className="icon player-circle" title="Open Firmware Studio" aria-label="Studio" onClick={()=>go(6)}><Code2/></button>
+     </div>
      {dev?.flashCorrupt&&<p role="alert" className="warntext">Virtual flash is corrupted.</p>}
-     {!rt?.available?<div className="lab-actions compact"><button className="primary" disabled={busy} onClick={()=>runQemu('qemu:install')}><Download/>{busy?'Installing…':'Install Virtual ESP32'}</button><button disabled={busy} onClick={()=>runQemu('qemu:import-local')}>Import local QEMU…</button></div>:
-      !dev?.flashed?<button className="primary full" disabled={busy} onClick={()=>runQemu('qemu:restore-bundled',{profile:'virtual'})}><Play/>{busy?(status?.progress?.phase==='downloading'?'Installing tools…':'Flashing Virtual ESP32…'):status?.prebuilt?.virtual?'Flash & start Virtual ESP32 (instant)':'Compile & flash bundled firmware'}</button>:
-      !running?<button className="primary full" disabled={busy} onClick={()=>runQemu('qemu:start')}><Play/>{busy?'Booting QEMU…':'Start Virtual ESP32'}</button>:
-      null}
-     {(busy||err||status?.error)&&<FlashTerminal status={status} busy={busy} error={err} compact />}
-     {(err||status?.error)&&<p className="warntext" role="alert">{err||status?.error}</p>}
-     <Disclosure label={running?'Board controls':'Board details'}>
-       {running&&<div className="lab-actions compact">
-         <button disabled={busy} onClick={()=>runQemu('qemu:restart')}><RefreshCw/>Restart board</button>
-         <button disabled={busy} onClick={()=>runQemu('qemu:stop')}><Square/>Stop board</button>
-       </div>}
-       <dl>
-         <dt>QEMU runtime</dt><dd>{rt?.available?'Espressif QEMU 9.2.2':'Not installed'}</dd>
-         <dt>Virtual flash</dt><dd>{dev?.flashCorrupt?'Corrupted':dev?.flashed?(dev.firmwareLabel||'Flashed'):'Blank'}</dd>
-         <dt>Mode</dt><dd>{s.qemuProfile==='production'?'Production bare board':dev?.flashed?'Virtual sensor circuit':'Not booted'}</dd>
-       </dl>
-       {!busy&&!err&&!status?.error&&<FlashTerminal status={status} busy={false} compact />}
-       <button className="text" onClick={()=>go(6)}><Code2/>Firmware Studio<ChevronRight/></button>
-     </Disclosure>
+     {!rt?.available&&<button type="button" className="full" disabled={busy} onClick={()=>runQemu('qemu:import-local')}>Import local QEMU…</button>}
      {running&&s.qemuProfile==='production'&&<>
        <div className="notice"><Info/>Running unmodified production firmware on a bare virtual ESP32 (no external sensors attached; "INA219 unavailable" is expected).</div>
        <dl><dt>Controller</dt><dd>{s.current?.state?stateLabel(s.current.state,'en'):'—'}</dd><dt>Accepted frames</dt><dd>{s.total}</dd><dt>Rejected lines</dt><dd>{s.bad}</dd></dl>
      </>}
    </div>}
   </section>
-
+  {tool&&<section className="inspector-section bench-card board-details-card">
+    <h2 className="inspector-heading">Board details</h2>
+    <dl>
+      <dt>QEMU runtime</dt><dd>{rt?.available?'Espressif QEMU 9.2.2':'Not installed'}</dd>
+      <dt>Virtual flash</dt><dd>{dev?.flashCorrupt?'Corrupted':dev?.flashed?(dev.firmwareLabel||'Flashed'):'Blank'}</dd>
+      <dt>Mode</dt><dd>{s.qemuProfile==='production'?'Production bare board':dev?.flashed?'Virtual sensor circuit':'Not booted'}</dd>
+    </dl>
+  </section>}
+  {tool&&(busy||err||status?.error||status?.log)&&<section className="inspector-section bench-card terminal-card" aria-label="Terminal output">
+    <FlashTerminal status={status} busy={busy} error={err} compact defaultOpen />
+    {(err||status?.error)&&<p className="warntext" role="alert">{err||status?.error}</p>}
+  </section>}
+  {readings}
  </>
 }
 
-function Hardware({s,act}:{s:Lab,act:Command}){
+function Hardware({s,act,go,readings}:{s:Lab,act:Command,go:(i:number)=>void,readings:React.ReactNode}){
  const lang=useLang(),t=APP_TEXT[lang]
  const [list,ports]=useState<any[]>([]),[port,pick]=useState('')
  const [autoUsb,setAutoUsb]=useState(()=>localStorage.getItem('bms-hw-auto')!=='0')
@@ -471,39 +469,48 @@ function Hardware({s,act}:{s:Lab,act:Command}){
    [t.stepSerialOpen,linkOpen],
    [t.stepTelemetry,framesLive]
  ]
- return <section className="category-card static-card panel control">
- <div className="panelhead"><h2 className="cat-title"><Usb/>{t.usbMonitor}</h2><span className={'status '+(!s.stale?'green':'')}><i/>{s.port?s.stale?t.waiting:t.live:t.offline}</span></div>
- <div className="inside hardware">
- <div className="between hw-head">
-   <label htmlFor="choose-port">{t.serialPortLabel}</label>
-   {!s.port&&<span className="subtle">{t.autoScanning}</span>}
+ return <>
+ <section className="inspector-section bench-card hw-auto-card">
+   <M3Switch className="hw-auto hw-toggle-row" label={t.autoConnectUsb} checked={autoUsb} onChange={toggleAuto}/>
+ </section>
+ <section className="inspector-section bench-card control-dock hw-usb-controls">
+ <div className="between">
+   <h2 className="inspector-heading">Serial connection</h2>
+   {!s.port&&<span className="hw-scan-status" role="status" aria-live="polite"><RefreshCw aria-hidden="true"/><span>Scanning…</span></span>}
  </div>
- <div className="row"><Picker className="port" id="choose-port" label={t.serialPortLabel} disabled={!!s.port||!list.length}
+ <Picker className="port full" id="choose-port" label={t.serialPortLabel} disabled={!!s.port||!list.length}
    value={port} onChange={pick} options={[{value:'',label:list.length?t.selectPort:t.noPorts},
    ...list.map(p=>({value:p.port,label:p.port+' · '+(p.label||p.name)}))]}/>
- <button title={t.refreshPorts} aria-label={t.refreshPorts} onClick={scan}><RefreshCw/></button></div>
- <button className="primary full connect" disabled={!port&&!s.port} onClick={()=>{
-   if(s.port){ skipAuto.current=s.port; void act('disconnect',s.port) }
-   else { skipAuto.current=''; void act('connect',port) }
- }}><PlugZap/>{s.port?t.disconnectPort(s.port):t.connectBoard}</button>
- <label className="hw-auto">
-   <input type="checkbox" checked={autoUsb} onChange={e=>toggleAuto(e.target.checked)}/>
-   <span>{t.autoConnectUsb}</span>
- </label>
- <ul className="hw-steps" aria-label={t.hwGuideTitle}>
-   {steps.map(([label,done])=><li key={label} className={done?'done':''}>
-     <CheckCircle aria-hidden="true"/><span>{label}</span>
-   </li>)}
- </ul>
- {!s.note&&!s.port&&<p>{t.hwNoteConnect}</p>}
- <div className="notice"><Info/>{t.hwReadOnlyNotice}</div>
- <Disclosure label="Connection details"><dl><dt>{t.controller}</dt><dd>{s.current?.state?stateLabel(s.current.state,lang):'—'}</dd><dt>{t.motorCommand}</dt><dd>{s.current?.mode?stateLabel(s.current.mode,lang):'—'}</dd><dt>{t.acceptedFrames}</dt><dd>{s.total}</dd><dt>{t.rejectedLines}</dt><dd>{s.bad}</dd></dl>
- <p>{s.current?.reason?translateBackendText(s.current.reason,lang):t.hwReasonFallback}</p></Disclosure>
- <Disclosure className="hw-guide" label={<><Cable aria-hidden="true"/>{t.hwGuideTitle}</>} hint={t.hwGuideHint}>
-   <ol className="hw-guide-list">{t.hwGuideSteps.map((step,i)=><li key={i}>{step}</li>)}</ol>
-   <p className="footnote">{t.hwPinSummary}</p>
- </Disclosure>
- </div></section>
+ <div className="player-transport-row" role="group" aria-label="USB board controls">
+   <button type="button" className="icon player-circle" title={t.refreshPorts} aria-label={t.refreshPorts} onClick={scan}><RefreshCw/></button>
+   <button type="button" className="player-hero-btn" data-tone={s.port?'stop':'start'} disabled={!port&&!s.port}
+     onClick={()=>{
+       if(s.port){ skipAuto.current=s.port; void act('disconnect',s.port) }
+       else { skipAuto.current=''; void act('connect',port) }
+     }}>
+     <PlugZap/><span>{s.port?'Disconnect':'Connect'}</span>
+   </button>
+   <button type="button" className="icon player-circle" title="Open Firmware Studio" aria-label="Studio" onClick={()=>go(6)}><Code2/></button>
+ </div>
+ </section>
+ <section className="inspector-section bench-card details-card hw-usb-details">
+   <h2 className="inspector-heading">Setup & details</h2>
+   <div className="fold-content">
+     <ul className="hw-steps" aria-label={t.hwGuideTitle}>
+       {steps.map(([label,done])=><li key={label} className={done?'done':''}>
+         <CheckCircle aria-hidden="true"/><span>{label}</span>
+       </li>)}
+     </ul>
+     {!s.note&&!s.port&&<p>{t.hwNoteConnect}</p>}
+     <div className="notice"><Info/>{t.hwReadOnlyNotice}</div>
+     <dl><dt>{t.controller}</dt><dd>{s.current?.state?stateLabel(s.current.state,lang):'—'}</dd><dt>{t.motorCommand}</dt><dd>{s.current?.mode?stateLabel(s.current.mode,lang):'—'}</dd><dt>{t.acceptedFrames}</dt><dd>{s.total}</dd><dt>{t.rejectedLines}</dt><dd>{s.bad}</dd></dl>
+     <p>{s.current?.reason?translateBackendText(s.current.reason,lang):t.hwReasonFallback}</p>
+     <ol className="hw-guide-list">{t.hwGuideSteps.map((step,i)=><li key={i}>{step}</li>)}</ol>
+     <p className="footnote">{t.hwPinSummary}</p>
+   </div>
+ </section>
+ {readings}
+ </>
 }
 
 const PinCard=React.memo(function PinCard({s,act,pin,index,expanded,toggle}:{
@@ -547,6 +554,7 @@ function Pins({s,act,id,setPart,net,row,onSelect}:{s:Lab,act:Command,id:string,s
  // A wire can appear in several rows, including the resistor notes.
  const active=row>=0?row:net?p.pins.findIndex(pin=>pin[0]===net):-1
  return <section className="category-card static-card panel pins component-card" id="pin-inspector">
+   <h2 className="inspector-heading">Component</h2>
    <div className="component-row">
      <button aria-label={t.prevPart} className="icon" disabled={!index} onClick={()=>setPart(PARTS[index-1].id)}><ChevronLeft/></button>
      <Picker label={t.component} value={rawPart.id} onChange={setPart}
@@ -610,7 +618,7 @@ const projectCopy={
   short:(km:string)=>'Neither mode covers this trip. The best estimate falls short by '+km+' km.',
   tripLabel:(km:number)=>km+' km trip',reset:'Reset values',
   hwPower:'The USB monitor reports sensor values. The example mode comparison runs in Simulation.',
-  band:'Simulation limits',warn:'Limit B',stop:'Stop',weak:'Start a new run with more charge.'
+  band:'Thermal limits',warn:'Limit B',stop:'Stop',weak:'Start a new run with more charge.'
  }
 }
 function ProjectCheck(){
@@ -809,7 +817,8 @@ function Archive({s}:{s:Lab}){
    <p>{run.source==='synthetic'?t.runSynthNote:run.source==='qemu'?t.runQemuNote:t.runHwNote} {t.refreshInclude}</p></Disclosure>
  </div></div>
  <Chart rows={run.samples.slice(-125)} kind="tc" label={t.finalTempWindow}/>
- <section className="category-card static-card panel events"><div className="panelhead"><h2 className="cat-title">{t.recordedEvents}</h2></div><div>{run.events.map((e:any,i:number)=><div key={i}><b className="mono">{clock(e.sec)}</b>{translateBackendText(e.message,lang)}</div>)}</div></section></>}</div></div>
+ <section className="category-card static-card panel events"><div className="panelhead"><h2 className="cat-title">{t.recordedEvents}</h2></div><div>{run.events.map((e:any,i:number)=><div key={i}><b className="mono">{clock(e.sec)}</b>{translateBackendText(e.message,lang)}</div>)}</div></section></>}</div>
+ </div>
 }
 type UpdateInfo={installed:string,status:'idle'|'checking'|'current'|'available'|'downloading'|'ready'|'error',version?:string,percent?:number}
 declare global {interface Window {
@@ -933,6 +942,9 @@ function App(){
  const language='en' as const
  const [part,choose]=useState('esp'),[{net,row},selectPin]=useState({net:'',row:-1}),[dialog,show]=useState(''),[initial,setInitial]=useState(80)
  const [hwTarget,setHwTarget]=useState<'virtual'|'usb'>(()=>localStorage.getItem('bms-hw-target')==='usb'?'usb':'virtual')
+ const [studioBusy,setStudioBusy]=useState(false)
+ const [switching,setSwitching]=useState(false)
+ const switchingTarget=useRef(false)
  const [message,say]=useState(''),[lost,offline]=useState(false),[busy,wait]=useState(false)
  const soundRef=useRef<BenchSound|null>(null)
  if(!soundRef.current)soundRef.current=new BenchSound()
@@ -1070,60 +1082,79 @@ function App(){
  useEffect(()=>{
    if(s?.source==='qemu')setHwTarget('virtual')
    else if(s?.source==='hardware')setHwTarget('usb')
- },[s?.source])
- const switchHwTarget=async(next:'virtual'|'usb')=>{
-   if(next===hwTarget&&((next==='virtual'&&s?.source==='qemu')||(next==='usb'&&s?.source==='hardware')))return
-   setHwTarget(next)
-   localStorage.setItem('bms-hw-target',next)
-   const boardTool=(window as any).bmsBoard
-   if(next==='usb'&&boardTool?.run){
-     await boardTool.run('qemu:stop').catch(()=>{})
+   else if(s?.source==='synthetic'&&!busy&&!studioBusy&&!switchingTarget.current){
+     void act('source',hwTarget==='usb'?'hardware':'qemu')
    }
-   await act('source',next==='virtual'?'qemu':'hardware')
-   if(boardTool?.run){
-     void boardTool.run('target:set','','',{target:next}).catch(()=>{})
-   }
+ },[s?.source,s?.id])
+ const switchHwTarget=async(next:'virtual'|'usb'|'synthetic')=>{
+   if(!s||lost||busy||studioBusy||switchingTarget.current)return
+   const source=next==='virtual'?'qemu':next==='usb'?'hardware':'synthetic'
+   if(source===s.source)return
+   const boardTool=window.bmsBoard
+   switchingTarget.current=true
+   setSwitching(true)
+   try{
+     if(boardTool?.status){
+       const state=await boardTool.status()
+       if(state?.busy){say('Wait for the firmware task to finish.');return}
+       if(source!=='qemu'&&(s.source==='qemu'||state?.qemu?.device?.running)){
+         const stopped=await boardTool.run('qemu:stop')
+         if(!stopped||stopped.error){say(stopped?.error||'Could not stop the virtual board.');return}
+       }
+     }
+     if(await act('source',source) && next!=='synthetic'){
+       setHwTarget(next)
+       localStorage.setItem('bms-hw-target',next)
+       await boardTool?.run('target:set','','',{target:next})
+     }
+   }catch{say('Could not switch devices. Try again.')}
+   finally{switchingTarget.current=false;setSwitching(false)}
  }
  const current=s?raw(s):null
  const notices=s&&<>
    {((s.port&&(s.stale||!s.current?.valid))||s.note)&&<div className="notice amber linknote" role="status"><AlertTriangle/>{translateBackendText(s.note,language)||(!s.stale?t.staleInvalidHidden(translateBackendText(s.current?.reason||'',language)):isQemu(s)?'Virtual ESP32 is booting. Waiting for telemetry…':t.staleHardware)}</div>}
    {s.wires.length>0&&<div className="notice amber linknote"><Unplug/>{t.openWires}{s.wires.map(n=><button className="text" key={n} onClick={()=>openNet(n)}>{wireNames[n]}</button>)}<button className="text end" onClick={()=>act('restore')}>{t.restoreAll}</button></div>}
  </>
- const simulation=!!s&&sim(s)
- const hwTargetPicker=<Choices label={t.hardwareTarget} kind="hw-target-switch">
-   {!(window as any).bmsBoard&&<button aria-pressed={simulation} disabled={busy} onClick={()=>!simulation&&act('source','synthetic')}>Simulator</button>}
-   <button aria-pressed={!simulation&&hwTarget==='virtual'} disabled={busy} onClick={()=>void switchHwTarget('virtual')}><Cpu/>Virtual</button>
-   <button aria-pressed={!simulation&&hwTarget==='usb'} disabled={busy} onClick={()=>void switchHwTarget('usb')}><Usb/>USB</button>
- </Choices>
+ const targetValue=hwTarget
+ const selectorDisabled=!s||lost||busy||studioBusy||switching
+ const targetSelector=<Picker
+   className="hw-target-picker"
+   label="Active device"
+   value={targetValue}
+   disabled={selectorDisabled}
+   onChange={next=>void switchHwTarget(next as 'virtual'|'usb')}
+   options={[
+     {value:'virtual',label:t.virtualEsp32,icon:<Cpu/>},
+     {value:'usb',label:t.usbEsp32,icon:<Usb/>}
+   ]}
+ />
 
  const statusSummary: IdeStatusSummary = {
-   target: s&&sim(s)?'simulation':hwTarget,
-   targetLabel: s&&sim(s)?t.simulation:hwTarget === 'virtual' ? t.virtualEsp32 : t.usbEsp32,
-   statusText: !s || lost
+   target: hwTarget,
+   targetLabel: hwTarget === 'virtual' ? t.virtualEsp32 : t.usbEsp32,
+   statusText: switching ? 'Switching' : !s || lost
      ? 'Offline'
      : s.local?.state === 'FAULT'
      ? t.fault
-     : sim(s) ? (s.paused?'Paused':'Live')
      : s.port && !s.stale
      ? s.local?.state === 'RUNNING'
        ? stateLabel(s.local.mode, language)
        : 'Live'
      : s.port && s.stale
-     ? 'Booting / waiting'
+     ? 'Starting'
      : 'Offline',
-   tone: !s || lost ? 'idle' : s.local?.state === 'FAULT' ? 'fault' : sim(s) ? (s.paused?'idle':'live') : s.port && !s.stale ? 'live' : s.port ? 'warn' : 'idle',
+   tone: !s || lost ? 'idle' : s.local?.state === 'FAULT' ? 'fault' : s.port && !s.stale ? 'live' : s.port ? 'warn' : 'idle',
    frames: s?.total ?? 0,
    port: s?.port || ''
  }
  const splitIde = tab===6 && !lost && !!s
 
- const advisoryCard = s && <button className="thermal-link" onClick={openAI}>
+ const advisoryInline = s && <button className="telemetry-advisory" onClick={openAI}>
    <BrainCircuit/>
-   <span>{t.thermalAdvisory}<strong>{isQemu(s)&&!s.port?'Waiting for board':previewOn(s)?risk(s.current,language):t.hwAiOff}</strong></span>
-   {previewOn(s)&&current?.ai&&<small>{current.ai.votes} / {current.ai.trees}</small>}
+   <span>{t.thermalAdvisory}: <b>{isQemu(s)&&!s.port?'Waiting for board':previewOn(s)?risk(s.current,language):t.hwAiOff}</b></span>
+
    <ChevronRight/>
  </button>
-
  const mappingCard = (
    <section className="category-card static-card panel mapping">
    <button className="icon print-pins" aria-label={t.printPdf} title={t.printPdf} onClick={()=>window.print()}><Printer/></button>
@@ -1131,32 +1162,30 @@ function App(){
    <table><thead><tr><th>{t.thComponent}</th><th>{t.thFrom}</th><th>{t.thTo}</th><th>{t.thCheck}</th></tr></thead><tbody>{PARTS.flatMap(rawP=>{const cp=getPartCopy(rawP,language);return cp.pins.map(([n,a,b,d],i)=><tr key={rawP.id+i}><td><button className="text" onClick={()=>openPart(rawP.id,n,true,i)}>{cp.name}</button></td><td data-label={t.thFrom}>{a}</td><td data-label={t.thTo}>{b}</td><td>{d}</td></tr>)})}</tbody></table></div></Disclosure></section>
  )
 
- const controlInspector = s && (
-   <div className="control-col">
-     {hwTargetPicker}
-     {s.port&&s.stale&&isQemu(s)&&<progress aria-label="Waiting for the board"/>}
-     {simulation?<Control s={s} act={act} reset={()=>{setInitial(s.initial??80);show('new')}} soundOn={soundOn} onToggleSound={toggleSound}/>:
-       hwTarget==='virtual'?<VirtualHardware s={s} act={act} go={go} reset={()=>{setInitial(s.initial??80);show('new')}} soundOn={soundOn} onToggleSound={toggleSound}/>:
-       <><Hardware s={s} act={act}/><button className="text" onClick={()=>go(6)}><Code2/>Set up or flash ESP32<ChevronRight/></button></>}
-   </div>
+ const hasThermalAlert = Boolean(current && (current.warn || current.state === 'FAULT' || (current.ai && current.ai.votes > current.ai.trees / 2)))
+ const readings=s&&current?<Stats s={s} footer={hasThermalAlert?advisoryInline:undefined}/>:null
+ const resetRun=()=>{if(s){setInitial(s.initial??80);show('new')}}
+ const benchControls=s&&(
+   hwTarget==='virtual'?<VirtualHardware s={s} act={act} go={go} reset={resetRun} readings={readings}/>:
+   <Hardware s={s} act={act} go={go} readings={readings}/>
  )
 
- return <StudioShell tab={tab} go={go} splitIde={splitIde} statusSummary={statusSummary}>
+ return <StudioShell tab={tab} go={go} splitIde={splitIde} statusSummary={statusSummary} targetSelector={targetSelector} soundOn={soundOn} onToggleSound={toggleSound}>
  {!s||lost?<div className="category-grid lab-grid"><section className="category-card static-card panel offline"><Plug/><h2>{lost?t.offlineTitle:t.startingTitle}</h2>
  {lost&&<><p>{t.offlineBody}</p><a className="button primary" href={REPO_URL+'/releases/latest'} target="_blank" rel="noopener noreferrer"><Download/>Download Windows app</a></>}</section></div>:<>
  {message&&<div className="toast" role="alert">{message}</div>}
  <div className="category-grid lab-grid">
-  {tab===0&&<div className="ide-compact-stats"><Stats s={s}/></div>}
   {tab===5&&<Workshop go={go} s={s} act={act}/>}
-  {tab===6&&<Firmware s={s} go={go} act={act}/>}
-  {tab===7&&<Guide go={go} s={s}/>}
+  {tab===6&&<Firmware s={s} go={go} act={act} target={hwTarget} onBusy={setStudioBusy} switchingTarget={switching}/>}
+  {tab===7&&<Guide key={targetValue} go={go} s={s} target={hwTarget}/>}
  {tab===2&&notices}
  {tab===0&&<WorkspaceColumns className="bench-layout" primary={
    <BenchMonitor s={s} act={act} select={id=>openPart(id)} inspect={openNet}/>
  }>
-   {notices}
-   {controlInspector}
-   {advisoryCard}
+   <aside className="bench-inspector-panel" aria-label="Workbench inspector">
+     {benchControls}
+     {notices}
+   </aside>
  </WorkspaceColumns>}
  {tab===1&&<>
    <WorkspaceColumns className="pin-layout" primary={

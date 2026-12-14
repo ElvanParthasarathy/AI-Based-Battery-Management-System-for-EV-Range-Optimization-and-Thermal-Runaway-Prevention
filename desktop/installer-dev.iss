@@ -17,7 +17,7 @@ Compression=lzma2/fast
 SolidCompression=no
 WizardStyle=modern
 UninstallDisplayIcon={app}\Jekel BMS Dev.exe
-CloseApplications=yes
+CloseApplications=force
 RestartApplications=no
 SetupMutex=JekelBmsDevSetupMutex
 [Tasks]
@@ -29,3 +29,11 @@ Name: "{autoprograms}\Jekel BMS Dev"; Filename: "{app}\Jekel BMS Dev.exe"
 Name: "{autodesktop}\Jekel BMS Dev"; Filename: "{app}\Jekel BMS Dev.exe"; Tasks: desktopicon
 [Run]
 Filename: "{app}\Jekel BMS Dev.exe"; Description: "Open Jekel BMS Dev"; Flags: nowait postinstall skipifsilent
+
+[Code]
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  if WizardSilent then
+    Sleep(900);
+  Result := '';
+end;

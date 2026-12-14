@@ -7,7 +7,7 @@
   --target:44px;
   --pill:999px;
   --glide:cubic-bezier(.22,.8,.28,1);
-  --muted:#55555d;
+  --muted:#6E6E73;
   --line:var(--border-color);
   --soft:color-mix(in srgb,var(--text-main) 10%,transparent);
   --alt:color-mix(in srgb,var(--text-main) 5%,transparent);
@@ -21,7 +21,7 @@
   --track:#d9d9df;
 }
 html[data-theme=dark] .bms {
-  --muted:#b1b1b9;
+  --muted:#8E8E93;
   --bad:#ff9c91;
   --warning:#382a19;
   --warm:#ffda9b;
@@ -57,8 +57,8 @@ html[data-theme=dark] .bms {
   color:var(--muted);font-size:.895rem;line-height:1.52
 }
 .bms:lang(ta) :is(h2,h3,p,li,label,button,summary,td,th,div.notice) {line-height:1.65}
-.bms svg.lucide {flex:none;width:18px;height:18px;stroke-width:1.85}
-.bms h2 svg.lucide {width:21px;height:21px}
+.bms svg.ms-icon {flex:none;width:18px;height:18px}
+.bms h2 svg.ms-icon {width:21px;height:21px}
 .bms :is(.panelhead,h3,.row,.between,.legend,.legend span,.chartlegend,.chartlegend span,.status,.metric>span,.playbar,.footnote,.notice,.recovery) {
   display:flex;align-items:center;gap:10px
 }
@@ -90,8 +90,9 @@ html[data-theme=dark] .bms {
   scroll-margin-block:90px 108px;
 }
 .bms :is(button,.button) {display:flex;align-items:center;justify-content:center;gap:7px}
+.bms :is(button:not(.expand),.button,summary) {overflow:hidden}
 .bms .press-wave {
-  position:absolute;inset:0;border-radius:inherit;background:currentColor;pointer-events:none;opacity:0
+  position:absolute;border-radius:50%;background:currentColor;pointer-events:none;opacity:0;will-change:transform,opacity
 }
 .bms :is(button:disabled) {opacity:.48;cursor:default}
 .bms :is(button.icon,button.text) {background:transparent;padding:6px 0}
@@ -110,15 +111,15 @@ html[data-theme=dark] .bms {
   text-align:left;padding:10px 16px 10px 18px;line-height:1.4
 }
 .bms .picker span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bms .picker svg.lucide {width:16px;height:16px;color:var(--muted)}
+.bms .picker svg.ms-icon {width:16px;height:16px;color:var(--muted)}
 .bms .picker[aria-expanded=true] {background:var(--soft)}
-.bms :is(.picker,.connection,summary) .lucide-chevron-down {
+.bms :is(.picker,.connection,summary) .ms-chevron-down {
   transform-origin:center;transition:transform .24s var(--glide)
 }
-.bms :is(button[aria-expanded=true],details[open]>summary)>.lucide-chevron-down {transform:rotate(180deg)}
+.bms :is(button[aria-expanded=true],details[open]>summary)>.ms-chevron-down {transform:rotate(180deg)}
 .bms.picker-menu {
   position:fixed;z-index:2147483000;isolation:isolate;overflow:auto;overscroll-behavior:contain;
-  padding:6px;width:max-content;scrollbar-width:thin;scrollbar-color:var(--track) transparent;
+  padding:6px;width:max-content;
   border:1px solid var(--line);border-radius:19px;background:var(--bg-card);color:var(--ink);
   box-shadow:0 8px 36px #0002,0 2px 6px #0001;font-size:.91rem;font-weight:500;line-height:1.4;
   --offset:-7px;opacity:1;transform:translateY(0);
@@ -143,7 +144,7 @@ html[data-theme=dark] .bms {
   font-size:.91rem;font-weight:600;border-radius:var(--pill)
 }
 .bms summary::-webkit-details-marker {display:none}
-.bms summary .lucide-chevron-down:last-of-type {margin-left:auto}
+.bms summary .ms-chevron-down:last-of-type {margin-left:auto}
 .bms .fold-content>* {margin-top:12px}
 /* Keep native summary activation and keyboard behavior. The contents stay
    visible during the closing transition and can reverse direction mid-flight. */
@@ -242,7 +243,7 @@ html[data-theme=dark] .bms {
   text-align:center;line-height:1.5;background:var(--alt)
 }
 .bms .tests summary {grid-column:1}
-.bms .tests summary .lucide-chevron-down {margin-left:0}
+.bms .tests summary .ms-chevron-down {margin-left:0}
 .bms .test-tools .emergency {
   grid-column:2;color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,transparent)
 }
@@ -258,11 +259,11 @@ html[data-theme=dark] .bms {
 .bms .recovery span {flex:1;min-width:0;overflow-wrap:anywhere}
 .bms .recovery button {background:var(--soft)}
 @container (max-width:380px) {
-  .bms:lang(ta) .test-tools :is(.lucide-flask-conical,.lucide-shield-alert) {display:none}
+  .bms:lang(ta) .test-tools :is(.ms-flask-conical,.ms-shield-alert) {display:none}
   .bms:lang(ta) .tests summary,.bms:lang(ta) .test-tools .emergency {padding-inline:6px;gap:4px;font-size:.83rem}
 }
 @container (max-width:325px) {
-  .bms .test-tools :is(.lucide-flask-conical,.lucide-shield-alert) {display:none}
+  .bms .test-tools :is(.ms-flask-conical,.ms-shield-alert) {display:none}
   .bms .tests summary,.bms .test-tools .emergency {padding-inline:8px;gap:4px}
 }
 @container (max-width:290px) {
@@ -277,13 +278,13 @@ html[data-theme=dark] .bms {
 .bms .hw-auto input {width:18px;height:18px;accent-color:var(--text-main);cursor:pointer}
 .bms .hw-steps {list-style:none;display:grid;gap:8px;padding:12px 14px;border-radius:16px;background:var(--alt)}
 .bms .hw-steps li {display:flex;align-items:center;gap:9px;font-size:.88rem;color:var(--muted)}
-.bms .hw-steps li svg.lucide {width:16px;height:16px;opacity:.45}
+.bms .hw-steps li svg.ms-icon {width:16px;height:16px;opacity:.45}
 .bms .hw-steps li.done {color:var(--text-main);font-weight:600}
-.bms .hw-steps li.done svg.lucide {opacity:1;color:#067052}
-[data-theme=dark] .bms .hw-steps li.done svg.lucide {color:#60dbaf}
+.bms .hw-steps li.done svg.ms-icon {opacity:1;color:#067052}
+[data-theme=dark] .bms .hw-steps li.done svg.ms-icon {color:#60dbaf}
 .bms .hw-guide {border-top:1px solid var(--line);padding-top:6px}
 .bms .hw-guide summary span {color:var(--muted);font-size:.82rem;font-weight:450;margin-left:auto}
-.bms .hw-guide summary .lucide-chevron-down {margin-left:6px}
+.bms .hw-guide summary .ms-chevron-down {margin-left:6px}
 .bms .hw-guide-list {display:grid;gap:8px;padding-left:20px;margin:0;color:var(--muted);font-size:.88rem;line-height:1.52}
 /* The circuit uses one viewport at every zoom, on both pages and for both sources. */
 .bms .side-panel {min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-content:start}
@@ -310,7 +311,7 @@ html[data-theme=dark] .bms {
 .bms .panelhead {min-height:44px}
 .bms .wire-key summary {gap:7px;font-size:.87rem}
 .bms .wire-key summary span {color:var(--muted);font-size:.835rem;font-weight:450;margin-left:auto;text-align:right}
-.bms .wire-key summary .lucide-chevron-down {margin-left:0}
+.bms .wire-key summary .ms-chevron-down {margin-left:0}
 .bms .circuit-dialog[open] {
   display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);
   width:calc(100vw - 40px);max-width:none;max-height:none;height:calc(100dvh - 40px);
@@ -382,8 +383,8 @@ html:has(.circuit-dialog[open]) {overflow:hidden}
   text-align:left;min-height:56px;padding:12px var(--inset);line-height:1.45;background:transparent;border-radius:inherit
 }
 .bms .connection span {min-width:0;overflow-wrap:anywhere}
-.bms .connection svg.lucide {width:16px;height:16px;color:var(--muted)}
-.bms .pin-row.cut .connection,.bms .pin-row.cut .connection svg.lucide {color:var(--bad)}
+.bms .connection svg.ms-icon {width:16px;height:16px;color:var(--muted)}
+.bms .pin-row.cut .connection,.bms .pin-row.cut .connection svg.ms-icon {color:var(--bad)}
 .bms .pin-body {
   display:grid;grid-template-rows:1fr;opacity:1;
   transition:grid-template-rows .24s var(--glide),opacity .2s ease
@@ -528,7 +529,7 @@ html:has(.circuit-dialog[open]) {overflow:hidden}
   .bms .metric>span {font-size:.85rem;gap:4px}
   .bms .metric strong {font-size:1.28rem}
   .bms .metric small,.bms .result small {font-size:.8rem}
-  .bms .metric>span svg.lucide {width:15px}
+  .bms .metric>span svg.ms-icon {width:15px}
   .bms .metric strong {margin-top:5px}
   .bms .metric .chargebar {margin-top:6px}
   .bms .analytics .inside {gap:14px}

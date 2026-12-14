@@ -113,6 +113,11 @@ function bindTerminalTools({ ipcMain, getAllowedSender, defaultCwd }) {
     } catch {}
   })
 
+  ipcMain.handle('term:list', async event => {
+    checkSender(event)
+    return Array.from(sessions.values()).map(({ id, shell, title }) => ({ id, shell, title }))
+  })
+
   ipcMain.handle('term:kill', async (event, id) => {
     checkSender(event)
     const entry = sessions.get(id)
@@ -122,6 +127,19 @@ function bindTerminalTools({ ipcMain, getAllowedSender, defaultCwd }) {
       entry.proc.kill()
     } catch {}
     return true
+  })
+
+  ipcMain.handle('term:killAll', async event => {
+    checkSender(event)
+    let killed = 0
+    for (const entry of sessions.values()) {
+      killed++
+      try {
+        entry.proc.kill()
+      } catch {}
+    }
+    sessions.clear()
+    return killed
   })
 
   return {

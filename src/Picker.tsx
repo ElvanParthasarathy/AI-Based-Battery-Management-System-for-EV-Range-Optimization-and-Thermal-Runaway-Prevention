@@ -1,9 +1,9 @@
 import React,{useId,useLayoutEffect,useRef,useState} from 'react'
 import {createPortal} from 'react-dom'
-import {Check,ChevronDown} from 'lucide-react'
+import { Check, ChevronDown } from './Icons'
 import {usePresence} from './motion'
 
-type Option = {value:string,label:string,disabled?:boolean}
+type Option = {value:string,label:string,disabled?:boolean,icon?:React.ReactNode}
 type Props = {
   id?:string,label:string,value:string,options:readonly Option[],onChange:(value:string)=>void,
   disabled?:boolean,className?:string
@@ -43,11 +43,13 @@ export function Picker({id,label,value,options,onChange,disabled,className=''}:P
       if(r.bottom<0||r.top>height){close();return}
       const under=height-r.bottom-pad-margin,above=r.top-pad-margin
       const up=under<Math.min(menu.scrollHeight,322)&&above>under
-      const w=Math.min(width-2*pad,Math.max(186,r.width))
+      const matchAnchor=anchor.classList.contains('hw-target-picker')
+      const w=matchAnchor?Math.min(width-2*pad,Math.round(r.width)):Math.min(width-2*pad,Math.max(186,r.width))
       const left=Math.max(pad,Math.min(width-w-pad,r.left))
       menu.dataset.side=up?'above':'below'
       Object.assign(menu.style,{
-        minWidth:w+'px',maxWidth:Math.min(width-2*pad,Math.max(308,w))+'px',
+        width:matchAnchor?w+'px':'',
+        minWidth:w+'px',maxWidth:Math.min(width-2*pad,matchAnchor?w:Math.max(308,w))+'px',
         maxHeight:Math.max(48,Math.min(322,up?above:under))+'px',
         top:up?'auto':r.bottom+margin+'px',bottom:up?height-r.top+margin+'px':'auto',
         left:left+'px'
@@ -111,14 +113,15 @@ export function Picker({id,label,value,options,onChange,disabled,className=''}:P
       if(found!==undefined){setCursor(found);show(true)}
     }
   }
-  const display=options[selected]?.label||label
+  const activeOption=options[selected]
+  const display=activeOption?.label||label
   return <>
     <button type="button" ref={button} id={id} className={'picker '+className}
       role="combobox" disabled={disabled} aria-label={label}
       aria-controls={open?listId:undefined} aria-haspopup="listbox" aria-expanded={open}
       aria-activedescendant={open&&active>=0?listId+'-'+active:undefined}
       onKeyDown={keyboard} onClick={()=>open?close():reveal()}>
-      <span>{display}</span><ChevronDown aria-hidden="true"/>
+      <span className="picker-main">{activeOption?.icon}<span>{display}</span></span><ChevronDown aria-hidden="true"/>
     </button>
     {visible&&createPortal(<div className="bms picker-menu" id={listId} role="listbox" aria-label={label}
       data-open={open} aria-hidden={!open}
@@ -126,7 +129,7 @@ export function Picker({id,label,value,options,onChange,disabled,className=''}:P
       {options.map((option,i)=><div key={option.value} id={listId+'-'+i} role="option"
         data-value={option.value} aria-selected={i===selected} aria-disabled={!!option.disabled}
         data-active={i===active||undefined} onPointerMove={e=>{if(!option.disabled&&e.pointerType==='mouse')setCursor(i)}}
-        onClick={()=>pick(i)}><span>{option.label}</span>{i===selected&&<Check aria-hidden="true"/>}</div>)}
+        onClick={()=>pick(i)}><span className="picker-row-label">{option.icon}<span>{option.label}</span></span>{i===selected&&<Check aria-hidden="true"/>}</div>)}
     </div>,document.body)}
   </>
 }

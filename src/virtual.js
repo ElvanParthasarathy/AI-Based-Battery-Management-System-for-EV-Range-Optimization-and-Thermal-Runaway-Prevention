@@ -3,9 +3,9 @@
 import moduleData from './monitor.json' with {type:'json'}
 
 export const layout={
-  esp:[440,80],ina:[760,250],oled:[760,45],cell:[215,435],air:[215,543],
-  buttons:[205,42],driver:[195,215],motorA:[28,91],motorB:[28,330],
-  strip:[748,423],buzz:[631,42],power:[650,565],switch:[486,547],rail:[435,442]
+  esp:[432,24],ina:[834,188],oled:[834,22],cell:[196,418],air:[196,488],
+  buttons:[196,56],driver:[182,178],motorA:[24,34],motorB:[24,228],
+  strip:[750,392],buzz:[692,26],power:[712,492],switch:[606,496],rail:[448,434]
 }
 export const names={esp:'ESP32',ina:'INA219',oled:'OLED',cell:'Cell probe',air:'Air probe',
   buttons:'Buttons',driver:'TB6612FNG',motorA:'Motor A',motorB:'Motor B',strip:'WS2812',buzz:'Buzzer',

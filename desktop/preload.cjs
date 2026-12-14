@@ -37,10 +37,12 @@ contextBridge.exposeInMainWorld('bmsBoard', {
 })
 
 contextBridge.exposeInMainWorld('bmsTerminal', {
+  list: () => ipcRenderer.invoke('term:list'),
   create: (shell = 'powershell', cols = 96, rows = 22) => ipcRenderer.invoke('term:create', { shell, cols, rows }),
   write: (id, data) => ipcRenderer.send('term:write', { id, data }),
   resize: (id, cols, rows) => ipcRenderer.send('term:resize', { id, cols, rows }),
   kill: id => ipcRenderer.invoke('term:kill', id),
+  killAll: () => ipcRenderer.invoke('term:killAll'),
   onData: callback => {
     const handler = (_event, payload) => callback(payload)
     ipcRenderer.on('term:data', handler)

@@ -10,17 +10,19 @@ import {
   Download,
   FileCode2,
   Play,
+  Square,
   RefreshCw,
   RotateCcw,
   Terminal,
   Upload,
   Usb,
   Wrench
-} from 'lucide-react'
+} from './Icons'
 import { Group, Panel, Separator, usePanelRef } from './IdeSplit'
 import { EDITOR_LANGUAGES, MonacoEditor, languageFromFilename } from './MonacoEditor'
 import { XtermView } from './XtermView'
 import { Picker } from './Picker'
+import { M3Progress } from './M3Progress'
 import { bindChoiceMotion } from './studio/choice-motion.js'
 import { panel, saveFile, verified } from './Workshop'
 import { wires as labWires } from './virtual.js'
@@ -30,7 +32,6 @@ import sketchText from '../firmware/BMS_Monitor/BMS_Monitor.ino?raw'
 const stock: string = sketchText.replaceAll('\r\n', '\n')
 const localKey = 'bms-sketch-1'
 const stockKey = 'bms-base-1'
-const targetKey = 'bms-hw-target'
 const profileKey = 'bms-qemu-profile'
 
 export type QemuRuntimeInfo = {
@@ -89,15 +90,17 @@ export function FlashTerminal({
   busy,
   error,
   compact = false,
-  showTerminal = true
+  showTerminal = true,
+  defaultOpen = false
 }: {
   status?: BoardStatus | null
   busy: boolean
   error?: string
   compact?: boolean
   showTerminal?: boolean
+  defaultOpen?: boolean
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(defaultOpen)
   const termRef = useRef<HTMLPreElement>(null)
   const logText = status?.log || ''
   const lines = useMemo(
@@ -139,12 +142,7 @@ export function FlashTerminal({
           </span>
         )}
       </div>
-      {busy &&
-        (pct !== null ? (
-          <progress value={pct} max={100} aria-label={`${headline} (${pct}%)`} />
-        ) : (
-          <progress aria-label={headline} />
-        ))}
+      {busy && <M3Progress value={pct} aria-label={pct !== null ? `${headline} (${pct}%)` : headline} />}
       {busy && latestLine && latestLine !== headline && (
         <div className="flash-live-line" title={latestLine}>
           <code>{latestLine}</code>
@@ -298,7 +296,10 @@ type DockTab = 'shell' | 'terminal' | 'serial' | 'toolchain'
 export function Firmware({
   s,
   go,
-  act
+  act,
+  target,
+  onBusy,
+  switchingTarget
 }: {
   s: {
     port: string
@@ -315,6 +316,9 @@ export function Firmware({
   }
   go: (i: number) => void
   act: (cmd: string, value?: any) => Promise<boolean>
+  target: 'virtual' | 'usb'
+  onBusy: (busy: boolean) => void
+  switchingTarget: boolean
 }) {
   const tool = window.bmsBoard
   const hasShell = Boolean(window.bmsTerminal)
@@ -322,9 +326,6 @@ export function Firmware({
   const [status, set] = useState<BoardStatus>()
   const [ports, devices] = useState<Port[]>([])
   const [port, pick] = useState('')
-  const [target, setTarget] = useState<'virtual' | 'usb'>(() =>
-    localStorage.getItem(targetKey) === 'usb' ? 'usb' : 'virtual'
-  )
   const [profile, setProfile] = useState<'virtual' | 'production'>(() =>
     localStorage.getItem(profileKey) === 'production' ? 'production' : 'virtual'
   )
@@ -338,12 +339,25 @@ export function Firmware({
   const [serialView, setSerialView] = useState<'all' | 'json'>('all')
   const [dockTab, setDockTab] = useState<DockTab>(hasShell ? 'shell' : 'terminal')
   const [dockCollapsed, setDockCollapsed] = useState(false)
+  const [dockAnimating, setDockAnimating] = useState(false)
+  const dockAnimTimerRef = useRef<number | null>(null)
   const [lastAction, setLastAction] = useState<{ action: string; options?: Record<string, any> } | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (dockAnimTimerRef.current !== null) window.clearTimeout(dockAnimTimerRef.current)
+    }
+  }, [])
 
   const fileInput = useRef<HTMLInputElement>(null)
   const [position, locate] = useState({ line: 1, col: 1 })
 
-  const busy = !!status?.busy || waiting
+  const boardBusy = !!status?.busy || waiting
+  const busy = boardBusy || switchingTarget
+  useEffect(() => {
+    onBusy(boardBusy)
+    return () => onBusy(false)
+  }, [boardBusy, onBusy])
   const selected = ports.find(x => x.port === port)
   const ok = verified()
   const custom = source !== stock
@@ -459,21 +473,6 @@ export function Firmware({
     }
   }
 
-  async function switchTarget(next: 'virtual' | 'usb') {
-    if (next === target || busy) return
-    setTarget(next)
-    localStorage.setItem(targetKey, next)
-    if (!tool) return
-    if (next === 'usb' && qemuRunning) {
-      await run('qemu:stop')
-      await act('source', 'hardware')
-    } else if (next === 'virtual' && usbConnected) {
-      await act('disconnect', s.port)
-      await act('source', 'qemu')
-    }
-    await tool.run('target:set', '', '', { target: next }).then(r => r && set(r)).catch(() => {})
-  }
-
   function switchProfile(next: 'virtual' | 'production') {
     if (next === profile || busy) return
     setProfile(next)
@@ -510,17 +509,43 @@ export function Firmware({
     saveFile(fileName, source)
   }
 
+  function stopDockAnimation() {
+    if (dockAnimTimerRef.current !== null) {
+      window.clearTimeout(dockAnimTimerRef.current)
+      dockAnimTimerRef.current = null
+    }
+    setDockAnimating(false)
+  }
+
+  function triggerDockTransition(action: () => void) {
+    stopDockAnimation()
+    setDockAnimating(true)
+    window.requestAnimationFrame(() => {
+      action()
+      dockAnimTimerRef.current = window.setTimeout(() => {
+        dockAnimTimerRef.current = null
+        setDockAnimating(false)
+      }, 240)
+    })
+  }
+
   function toggleDockCollapse() {
     const p = dockRef.current
     if (!p) return
-    if (p.isCollapsed()) p.expand()
-    else p.collapse()
+    const isShut = p.isCollapsed() || p.getSize().asPercentage <= 10
+    setDockCollapsed(!isShut)
+    triggerDockTransition(() => {
+      if (isShut) p.expand()
+      else p.collapse()
+    })
   }
 
   function selectDockTab(next: DockTab) {
     setDockTab(next)
-    if (dockRef.current?.isCollapsed?.()) {
-      dockRef.current.expand()
+    const p = dockRef.current
+    if (p && (p.isCollapsed() || p.getSize().asPercentage <= 10)) {
+      setDockCollapsed(false)
+      triggerDockTransition(() => p.expand())
     }
   }
 
@@ -606,9 +631,8 @@ export function Firmware({
           onChange={write}
           onCursor={(line, col) => locate({ line, col })}
         />
+        <small className="editor-position">Ln {position.line}, Col {position.col} · {linesCount} lines</small>
       </div>
-
-      <small className="editor-position">Ln {position.line}, Col {position.col} · {linesCount} lines</small>
       <input
         ref={fileInput}
         type="file"
@@ -641,7 +665,11 @@ export function Firmware({
   )
 
   const bottomDockPane = (
-    <section className={panel + ' build-log studio-bottom-dock'} aria-label="Terminal and Serial Monitor">
+    <section
+      className={panel + ' build-log studio-bottom-dock'}
+      data-collapsed={dockCollapsed ? 'true' : 'false'}
+      aria-label="Terminal and Serial Monitor"
+    >
       <div className="studio-dock-header">
         <div className="studio-dock-tabs" role="tablist" aria-label="Bottom panel views">
           <button
@@ -692,19 +720,19 @@ export function Firmware({
           </span>
             <button
               type="button"
-              className="icon"
+              className="icon dock-toggle-btn"
               style={{ width: 28, height: 28 }}
               title={dockCollapsed ? 'Expand terminal panel' : 'Collapse terminal panel'}
               aria-label={dockCollapsed ? 'Expand terminal panel' : 'Collapse terminal panel'}
+              aria-expanded={!dockCollapsed}
               onClick={toggleDockCollapse}
             >
-              {dockCollapsed ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+              <ChevronDown className="dock-chevron" size={15} />
             </button>
         </div>
       </div>
 
-      {!dockCollapsed && (
-        <div className={'studio-dock-body' + (dockTab === 'shell' ? ' is-xterm' : '')}>
+      <div className={'studio-dock-body' + (dockTab === 'shell' ? ' is-xterm' : '')} aria-hidden={dockCollapsed}>
           {dockTab === 'shell' && <XtermView />}
           {dockTab === 'terminal' && (
             <>
@@ -814,59 +842,18 @@ export function Firmware({
             </>
           )}
         </div>
-      )}
     </section>
   )
 
   const inspectorRail = (
-    <div className="ide-inspector-stack">
+    <div className="ide-inspector-stack firmware-inspector">
       <section className={panel + ' device-select connection-card'}>
         <div className="panelhead">
           <h2 className="cat-title">
             {target === 'virtual' ? <Cpu /> : <Usb />}
-            Device
+            Board setup
           </h2>
-          <span
-            className={
-              'status ' +
-              (target === 'virtual'
-                ? qemuRunning
-                  ? 'green'
-                  : qemuRuntime?.available
-                  ? ''
-                  : 'amber'
-                : usbConnected
-                ? 'green'
-                : '')
-            }
-          >
-            <i />
-            {target === 'virtual'
-              ? qemuRunning
-                ? 'Running'
-                : qemuDevice?.flashed
-                ? 'Ready'
-                : qemuRuntime?.available
-                ? 'Offline'
-                : 'Setup needed'
-              : usbConnected
-              ? 'Connected'
-              : selected
-              ? selected.port
-              : 'Offline'}
-          </span>
         </div>
-
-        <Segmented label="Target device" kind="hw-target-switch">
-          <button aria-pressed={target === 'virtual'} disabled={busy} onClick={() => switchTarget('virtual')}>
-            <Cpu />
-            Virtual ESP32
-          </button>
-          <button aria-pressed={target === 'usb'} disabled={busy} onClick={() => switchTarget('usb')}>
-            <Usb />
-            USB ESP32
-          </button>
-        </Segmented>
 
         {target === 'virtual' ? (
           <div className="inside">
@@ -901,43 +888,55 @@ export function Firmware({
             {tool && (
               <>
                 {!qemuRuntime?.available ? (
-                  <button className="primary full" disabled={busy} onClick={() => run('qemu:install')}>
+                  <button className="primary full firmware-action" disabled={busy} onClick={() => run('qemu:install')}>
                     <Download />
                     Install QEMU Runtime
                   </button>
                 ) : !qemuDevice?.flashExists || qemuDevice?.flashCorrupt ? (
-                  <button className="primary full" disabled={busy} onClick={() => run('qemu:create')}>
+                  <button className="primary full firmware-action" disabled={busy} onClick={() => run('qemu:create')}>
                     <Cpu />
                     {qemuDevice?.flashCorrupt ? 'Repair Virtual Flash' : 'Create Virtual ESP32'}
                   </button>
                 ) : (
-                  <div className="lab-actions compact">
-                    {!qemuRunning ? (
-                      <button
-                        className="primary"
-                        disabled={busy || !qemuDevice?.flashed}
-                        onClick={() => run('qemu:start')}
-                      >
-                        <Play />
-                        Start
-                      </button>
-                    ) : (
-                      <>
-                        <button disabled={busy} onClick={() => run('qemu:restart')}>
-                          <RefreshCw />
-                          Restart
-                        </button>
-                        <button disabled={busy} onClick={() => run('qemu:stop')}>
-                          Stop
-                        </button>
-                      </>
-                    )}
-                    {qemuRunning && (
-                      <button className="primary" onClick={() => go(0)}>
-                        Open Bench
-                        <ArrowRight />
-                      </button>
-                    )}
+                  <div className="player-transport-row" role="group" aria-label="Virtual board controls">
+                    <button
+                      type="button"
+                      className="icon player-circle"
+                      title="Restart Virtual ESP32"
+                      aria-label="Restart"
+                      disabled={busy || !qemuRunning}
+                      onClick={() => run('qemu:restart')}
+                    >
+                      <RefreshCw />
+                    </button>
+                    <button
+                      type="button"
+                      className="player-hero-btn"
+                      data-tone={qemuRunning ? 'stop' : 'start'}
+                      disabled={busy || (!qemuRunning && !qemuDevice?.flashed)}
+                      onClick={() => run(qemuRunning ? 'qemu:stop' : 'qemu:start')}
+                    >
+                      {qemuRunning ? (
+                        <>
+                          <Square />
+                          <span>Stop</span>
+                        </>
+                      ) : (
+                        <>
+                          <Play />
+                          <span>Start</span>
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      className="icon player-circle"
+                      title="Open Workbench"
+                      aria-label="Bench"
+                      onClick={() => go(0)}
+                    >
+                      <ArrowRight />
+                    </button>
                   </div>
                 )}
               </>
@@ -947,34 +946,49 @@ export function Firmware({
           <div className="inside">
             {tool ? (
               <>
-                <div className="row">
-                  <Picker
-                    className="port"
-                    label="Upload port"
-                    value={port}
-                    disabled={busy || !ports.length || usbConnected}
-                    onChange={pick}
-                    options={[
-                      { value: '', label: ports.length ? 'Choose USB port' : 'Waiting for USB' },
-                      ...ports.map(p => ({ value: p.port, label: p.port + ' · ' + p.label }))
-                    ]}
-                  />
-                  <button className="icon" disabled={busy} onClick={scan} aria-label="Refresh USB ports">
+                <Picker
+                  className="port full"
+                  label="Upload port"
+                  value={port}
+                  disabled={busy || !ports.length || usbConnected}
+                  onChange={pick}
+                  options={[
+                    { value: '', label: ports.length ? 'Choose USB port' : 'Waiting for USB' },
+                    ...ports.map(p => ({ value: p.port, label: p.port + ' · ' + p.label }))
+                  ]}
+                />
+                <p className="subtle">Connect a bare ESP32 over USB with external cells and motors disconnected.</p>
+                <div className="player-transport-row" role="group" aria-label="USB board controls">
+                  <button
+                    type="button"
+                    className="icon player-circle"
+                    title="Scan USB ports"
+                    aria-label="Scan"
+                    disabled={busy}
+                    onClick={scan}
+                  >
                     <RefreshCw />
                   </button>
+                  <button
+                    type="button"
+                    className="player-hero-btn"
+                    data-tone={usbConnected ? 'stop' : 'start'}
+                    disabled={busy || (!usbConnected && !port)}
+                    onClick={() => (usbConnected ? act('disconnect', s.port) : act('connect', port))}
+                  >
+                    <Usb />
+                    <span>{usbConnected ? 'Disconnect' : 'Connect'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="icon player-circle"
+                    title="Open Workbench"
+                    aria-label="Bench"
+                    onClick={() => go(0)}
+                  >
+                    <ArrowRight />
+                  </button>
                 </div>
-                <p className="subtle">Connect a bare ESP32 over USB with external cells and motors disconnected.</p>
-                {usbConnected && (
-                  <div className="lab-actions compact">
-                    <button disabled={busy} onClick={() => act('disconnect', s.port)}>
-                      Disconnect {s.port}
-                    </button>
-                    <button className="primary" onClick={() => go(0)}>
-                      Open Bench
-                      <ArrowRight />
-                    </button>
-                  </div>
-                )}
               </>
             ) : (
               <p className="subtle">Physical USB detection runs inside the Windows desktop app.</p>
@@ -992,12 +1006,12 @@ export function Firmware({
           <span className={'status ' + (compiled ? 'green' : '')}>{compiled ? 'Ready' : 'Not built'}</span>
         </div>
 
-        {(!tool||target==='usb'||busy)&&<p>{compileHint}</p>}
+        {(!tool || busy || (target === 'usb' && compiled)) && <p>{compileHint}</p>}
 
         {tool ? (
           <div className="inside">
             <button
-              className="primary full"
+              className="primary full firmware-action"
               disabled={busy || !source.trim()}
               onClick={() => run(target === 'virtual' ? 'qemu:compile' : 'compile')}
             >
@@ -1013,16 +1027,16 @@ export function Firmware({
 
             {target === 'virtual' ? (
               <button
-                className="primary full"
+                className="full firmware-action"
                 disabled={!flashVirtualReady}
                 onClick={() => run('qemu:flash', { autoStart: true })}
               >
                 <Upload />
-                Flash & Start Virtual ESP32
+                Flash & start
               </button>
             ) : (
               <>
-                <button className="primary full" disabled={!uploadUsbReady} onClick={() => run('upload')}>
+                <button className="full firmware-action" disabled={!uploadUsbReady} onClick={() => run('upload')}>
                   <Upload />
                   Upload{selected ? ' to ' + selected.port : ''}
                 </button>
@@ -1031,7 +1045,7 @@ export function Firmware({
             )}
 
             <details>
-              <summary>Recovery & advanced tools</summary>
+              <summary>Advanced tools</summary>
               <div className="lab-actions compact">
                 {target === 'virtual' && (
                   <>
@@ -1070,19 +1084,21 @@ export function Firmware({
     <div className="ide-split-root studio-ide-root">
       <Group orientation="horizontal" className="ide-group">
         <Panel defaultSize="62%" minSize="40%" className="ide-pane">
-          <Group orientation="vertical" className="ide-group">
+          <Group orientation="vertical" className={'ide-group' + (dockAnimating ? ' dock-animating' : '')}>
             <Panel defaultSize="66%" minSize="30%" className="ide-pane">
               {editorPane}
             </Panel>
-            <Separator />
+            <Separator onPointerDown={stopDockAnimation} />
             <Panel
               panelRef={dockRef}
               defaultSize="34%"
               minSize="18%"
               collapsible
-              collapsedSize={48}
-              onResize={size => setDockCollapsed(size.inPixels <= 50)}
-              className="ide-pane"
+              collapsedSize="7%"
+              onResize={size => {
+                setDockCollapsed(Boolean(dockRef.current?.isCollapsed()) || size.asPercentage <= 10)
+              }}
+              className="ide-pane dock-panel"
             >
               {bottomDockPane}
             </Panel>

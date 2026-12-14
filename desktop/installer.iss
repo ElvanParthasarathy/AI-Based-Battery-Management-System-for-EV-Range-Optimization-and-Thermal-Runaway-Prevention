@@ -17,7 +17,7 @@ Compression=lzma2/fast
 SolidCompression=no
 WizardStyle=modern
 UninstallDisplayIcon={app}\Jekel BMS.exe
-CloseApplications=yes
+CloseApplications=force
 RestartApplications=no
 SetupMutex=JekelBmsSetupMutex
 [Tasks]
@@ -35,4 +35,11 @@ Filename: "{app}\Jekel BMS.exe"; Flags: nowait skipifnotsilent; Check: RestartRe
 function RestartRequested: Boolean;
 begin
   Result := ExpandConstant('{param:BMSRESTART|0}') = '1';
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  if WizardSilent then
+    Sleep(900);
+  Result := '';
 end;

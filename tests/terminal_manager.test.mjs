@@ -53,7 +53,17 @@ test('TerminalManager rejects unauthorized IPC senders and runs real CMD output'
   const output = sent.filter(m => m.ch === 'term:data').map(m => m.payload.data).join('')
   assert.ok(output.includes('TERM_BRIDGE_OK'), 'Expected CMD ConPTY output to echo TERM_BRIDGE_OK')
 
+  const listed = await handlers.get('term:list')({ sender: trustedSender })
+  assert.equal(listed.length, 1)
+  assert.equal(listed[0].id, created.id)
+
   await handlers.get('term:kill')({ sender: trustedSender }, created.id)
+  assert.equal((await handlers.get('term:list')({ sender: trustedSender })).length, 0)
+
+  const extra = await handlers.get('term:create')({ sender: trustedSender }, { shell: 'cmd', cols: 80, rows: 20 })
+  assert.equal(mgr.count(), 1)
+  const killedCount = await handlers.get('term:killAll')({ sender: trustedSender })
+  assert.equal(killedCount, 1)
   mgr.cleanupAll()
   assert.equal(mgr.count(), 0)
 })

@@ -72,7 +72,7 @@ def main():
     args.add_argument('--desktop-data',type=Path,help='Electron private data directory')
     args.add_argument('--port',type=int,default=8765)
     args.add_argument('--demo',action='store_true',help='Use an in-memory database.')
-    args.add_argument('--default-source',choices=['synthetic','qemu','hardware'],default='synthetic')
+    args.add_argument('--default-source',choices=['synthetic','qemu','hardware'],default='qemu')
     opt=args.parse_args()
     if not (STATIC/'index.html').exists():raise SystemExit('Missing dist/index.html. Extract the entire package before starting.')
     url='http://127.0.0.1:'+str(opt.port)+'/'

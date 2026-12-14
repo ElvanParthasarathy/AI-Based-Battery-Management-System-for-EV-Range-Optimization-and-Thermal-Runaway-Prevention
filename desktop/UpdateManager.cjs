@@ -3,7 +3,7 @@
 const {createHash} = require('node:crypto')
 const {createReadStream} = require('node:fs')
 const fs = require('node:fs/promises')
-const {join} = require('node:path')
+const {join, dirname} = require('node:path')
 const {spawn} = require('node:child_process')
 const {once} = require('node:events')
 const repo = 'ElvanParthasarathy/JekelBMS'
@@ -36,37 +36,88 @@ async function verify(file,info) {
   for await (const block of createReadStream(file)) sha.update(block)
   if(sha.digest('hex')!==info.sha) throw Error('Installer checksum mismatch')
 }
-async function download(info,dir,progress,request=fetch){
-  const signal=AbortSignal.timeout(15*60*1000)
-  const get=url=>request(url,{redirect:'manual',signal,headers:{'User-Agent':'ESP32-BMS-Lab'}})
-  let response=await get(info.url)
-  if([301,302,303,307,308].includes(response.status)){
-    const dest=new URL(response.headers.get('location'))
-    if(dest.protocol!=='https:' || dest.port || dest.username || dest.password ||
-       !['release-assets.githubusercontent.com','objects.githubusercontent.com'].includes(dest.hostname)) throw Error('Invalid release redirect')
-    response=await get(dest.href)
+const ALLOWED_DOWNLOAD_HOSTS = new Set([
+  'github.com',
+  'release-assets.githubusercontent.com',
+  'objects.githubusercontent.com',
+  'github-releases.githubusercontent.com'
+])
+
+function assertSafeRedirect(dest) {
+  if (
+    dest.protocol !== 'https:' ||
+    dest.port ||
+    dest.username ||
+    dest.password ||
+    !ALLOWED_DOWNLOAD_HOSTS.has(dest.hostname)
+  ) {
+    throw Error('Invalid release redirect')
   }
-  if(!response.ok || !response.body)throw Error('Download failed')
-  await fs.mkdir(dir,{recursive:true})
-  const folder=await fs.mkdtemp(join(dir,'update-'))
-  const file=join(folder,setup)
-  try {
-    const handle=await fs.open(file,'wx')
+}
+
+async function fetchRetry(fn, attempts = 3) {
+  let lastErr
+  for (let i = 0; i < attempts; i++) {
     try {
-      let size=0
-      for await(const block of response.body){
-        size+=block.length
-        if(size>info.bytes)throw Error('Oversized installer')
-        await handle.writeFile(block)
-        progress(Math.min(99,Math.floor(100*size/info.bytes)))
-      }
-    } finally {await handle.close()}
-    await verify(file,info)
-    progress(100)
-    return file
-  } catch(e) {
-    await fs.rm(file,{force:true})
-    throw e
+      return await fn()
+    } catch (e) {
+      lastErr = e
+      if (i + 1 < attempts) await new Promise(r => setTimeout(r, 800 * (i + 1)))
+    }
+  }
+  throw lastErr
+}
+
+async function download(info,dir,progress,request=fetch){
+  const stallMs=90*1000
+  const ac=new AbortController()
+  let timer=null
+  const bump=()=>{
+    if(timer)clearTimeout(timer)
+    timer=setTimeout(()=>ac.abort(new Error('Download stalled')),stallMs)
+  }
+  const get=url=>fetchRetry(()=>request(url,{redirect:'manual',signal:ac.signal,headers:{'User-Agent':'ESP32-BMS-Lab'}}), 2)
+  bump()
+  try {
+    let url=info.url
+    let response=await get(url)
+    for(let hop=0;hop<5 && [301,302,303,307,308].includes(response.status);hop++){
+      const loc=response.headers.get('location')
+      if(!loc)throw Error('Invalid release redirect')
+      const dest=new URL(loc,url)
+      assertSafeRedirect(dest)
+      await response.body?.cancel?.().catch(()=>{})
+      bump()
+      url=dest.href
+      response=await get(url)
+    }
+    if(!response.ok || !response.body)throw Error('Download failed ('+response.status+')')
+    await fs.mkdir(dir,{recursive:true})
+    const folder=await fs.mkdtemp(join(dir,'update-'))
+    const file=join(folder,setup)
+    try {
+      const handle=await fs.open(file,'wx')
+      let lastPct=-1
+      try {
+        let size=0
+        for await(const block of response.body){
+          bump()
+          size+=block.length
+          if(size>info.bytes)throw Error('Oversized installer')
+          await handle.writeFile(block)
+          const pct=Math.min(99,Math.floor(100*size/info.bytes))
+          if(pct!==lastPct){lastPct=pct;progress(pct)}
+        }
+      } finally {await handle.close()}
+      await verify(file,info)
+      progress(100)
+      return file
+    } catch(e) {
+      await fs.rm(folder,{recursive:true,force:true}).catch(()=>{})
+      throw e
+    }
+  } finally {
+    if(timer)clearTimeout(timer)
   }
 }
 
@@ -103,9 +154,9 @@ function createUpdater({app,view,dialog,ipcMain,home,request=fetch,clock=Date.no
     try {
       if(ready){await promptRestart();return state}
       update('checking')
-      const res=await request(latest,{redirect:'error',headers:{'User-Agent':'ESP32-BMS-Lab',
-        Accept:'application/vnd.github+json'},signal:AbortSignal.timeout(12000)})
-      if(res.status!==404 && !res.ok)throw Error('Release service unavailable')
+      const res=await fetchRetry(()=>request(latest,{redirect:'error',headers:{'User-Agent':'ESP32-BMS-Lab',
+        Accept:'application/vnd.github+json'},signal:AbortSignal.timeout(25000)}), 2)
+      if(res.status!==404 && !res.ok)throw Error('Release service unavailable ('+res.status+')')
       const info=res.status===404?null:candidate(await res.json(),installed)
       if(!info){update('current');return state}
       const version=info.version
@@ -126,15 +177,16 @@ function createUpdater({app,view,dialog,ipcMain,home,request=fetch,clock=Date.no
       ready={info,file}
       update('ready',{version,percent:100})
       await promptRestart()
-    } catch {
+    } catch (err) {
       const wasDownloading=state.status==='downloading'
-      update('error')
+      const reason=err?.message?String(err.message):'Unknown error'
+      update('error',{error:reason})
       if(!view.isDestroyed()){
         view.setProgressBar(-1)
         if(manual || wasDownloading)await dialog.showMessageBox(view,{
           type:'warning',
           message:'Update unavailable',
-          detail:'Jekel BMS could not download or verify the update from GitHub (release-assets.githubusercontent.com timed out or could not be verified). Your current version is unchanged. Check your network/VPN or try again from About.'
+          detail:'Jekel BMS could not download or verify the update from GitHub ('+reason+'). Your current version is unchanged. Check your network/VPN or try again from About.'
         })
       }
     } finally {busy=false}
@@ -159,12 +211,86 @@ function createUpdater({app,view,dialog,ipcMain,home,request=fetch,clock=Date.no
     const {file,info}=ready
     ready=null
     await verify(file,info)
-    const args=['/SILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/NOCANCEL']
+    const args=['/SILENT','/SUPPRESSMSGBOXES','/CLOSEAPPLICATIONS','/NORESTART','/SP-','/NOCANCEL']
+    if(app.isPackaged && typeof app.getPath==='function'){
+      try{
+        const exePath=app.getPath('exe')
+        if(exePath)args.push('/DIR='+dirname(exePath))
+      }catch{}
+    }
     if(restart)args.push('/BMSRESTART=1')
     const installer=launch(file,args,{detached:true,stdio:'ignore',windowsHide:true})
     await once(installer,'spawn')
     installer.unref()
   }
-  return {start,check,applyOnExit}
+  return {start,check,applyOnExit,hasReady:()=>Boolean(ready)}
 }
-module.exports={createUpdater,candidate,newer,download,verify}
+const { Readable } = require('node:stream')
+
+function createElectronRequest(netModule) {
+  const netReq = (url, opts = {}) => {
+    if (!netModule?.request) return fetch(url, opts)
+    return new Promise((resolve, reject) => {
+      const req = netModule.request({ url, method: 'GET', redirect: opts.redirect || 'follow' })
+      for (const [k, v] of Object.entries(opts.headers || {})) req.setHeader(k, String(v))
+      let settled = false
+      const onAbort = () => {
+        if (!settled) {
+          settled = true
+          try { req.abort() } catch {}
+          reject(opts.signal?.reason || new Error('Aborted'))
+        }
+      }
+      if (opts.signal?.aborted) return onAbort()
+      opts.signal?.addEventListener('abort', onAbort, { once: true })
+      req.on('redirect', (statusCode, _method, redirectUrl) => {
+        if (settled) return
+        if (opts.redirect === 'error') {
+          settled = true
+          try { req.abort() } catch {}
+          opts.signal?.removeEventListener('abort', onAbort)
+          reject(new Error('Unexpected redirect'))
+          return
+        }
+        if (opts.redirect === 'manual') {
+          settled = true
+          try { req.abort() } catch {}
+          opts.signal?.removeEventListener('abort', onAbort)
+          resolve(new Response(null, { status: statusCode, headers: { location: redirectUrl } }))
+          return
+        }
+        req.followRedirect()
+      })
+      req.on('response', res => {
+        if (settled) return
+        settled = true
+        const nodeStream = new Readable({ read() {} })
+        res.on('data', chunk => nodeStream.push(chunk))
+        res.on('end', () => { opts.signal?.removeEventListener('abort', onAbort); nodeStream.push(null) })
+        res.on('error', err => { opts.signal?.removeEventListener('abort', onAbort); nodeStream.destroy(err) })
+        const hdrs = new Headers()
+        for (const [k, v] of Object.entries(res.headers || {})) {
+          hdrs.set(k, Array.isArray(v) ? v.join(', ') : String(v))
+        }
+        resolve(new Response(Readable.toWeb(nodeStream), { status: res.statusCode, headers: hdrs }))
+      })
+      req.on('error', err => {
+        if (settled) return
+        settled = true
+        opts.signal?.removeEventListener('abort', onAbort)
+        reject(err)
+      })
+      req.end()
+    })
+  }
+  return async (url, opts) => {
+    try {
+      return await fetch(url, opts)
+    } catch (e) {
+      if (opts?.signal?.aborted) throw e
+      return netReq(url, opts)
+    }
+  }
+}
+
+module.exports={createUpdater,createElectronRequest,candidate,newer,download,verify}

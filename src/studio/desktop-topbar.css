@@ -415,7 +415,6 @@
     max-width: 260px;
     max-height: min(55vh, 320px);
     overflow-y: auto;
-    scrollbar-width: thin;
     padding: 6px;
     border: 0;
     border-radius: 20px;

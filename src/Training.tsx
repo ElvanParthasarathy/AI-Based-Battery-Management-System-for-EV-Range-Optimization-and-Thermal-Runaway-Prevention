@@ -1,5 +1,5 @@
 import React,{useState,useRef,useEffect} from 'react'
-import {BrainCircuit,Download,Play,RotateCcw} from 'lucide-react'
+import {BrainCircuit,Download,Play,RotateCcw} from './Icons'
 import {samples} from './experiment.js'
 import {panel,saveFile} from './Workshop'
 export function Training(){

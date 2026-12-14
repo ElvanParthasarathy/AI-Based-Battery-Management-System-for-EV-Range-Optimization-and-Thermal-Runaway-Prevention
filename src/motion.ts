@@ -27,21 +27,25 @@ export function usePresence(open:boolean) {
 export function ripple(event:PointerEvent | MouseEvent) {
   if (event.button !== 0 || (event.type === 'click' && event.detail !== 0)) return
   if (!(event.target instanceof Element) || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-  const control = event.target.closest<HTMLElement>('button, summary, .button, [role="option"]')
-  if (!control || control.matches(':disabled, [aria-disabled=true], .preference-pill button')) return
+  const control = event.target.closest<HTMLElement>('button, summary, .button, [role="option"], .workspace-nav a')
+  if (!control || control.matches(':disabled, [aria-disabled=true], .preference-pill button, .m3-switch input')) return
   const rect = control.getBoundingClientRect()
   const keyboard = event.type === 'click'
   const x = keyboard ? rect.width / 2 : event.clientX - rect.left
   const y = keyboard ? rect.height / 2 : event.clientY - rect.top
   const radius = Math.hypot(Math.max(x, rect.width - x), Math.max(y, rect.height - y))
+  const diameter = Math.max(24, Math.ceil(radius * 2))
   const wave = document.createElement('i')
   wave.className = 'press-wave'
   wave.setAttribute('aria-hidden','true')
+  wave.style.left = `${x}px`
+  wave.style.top = `${y}px`
+  wave.style.width = `${diameter}px`
+  wave.style.height = `${diameter}px`
   control.append(wave)
-  const circle = (size:number) => `circle(${size}px at ${x}px ${y}px)`
   const animation = wave.animate([
-    {clipPath:circle(0), opacity:.17},
-    {clipPath:circle(radius), opacity:0}
-  ], {duration:420, easing:'cubic-bezier(.2,.65,.35,1)'})
+    {transform: 'translate(-50%, -50%) scale(0.06)', opacity: .22},
+    {transform: 'translate(-50%, -50%) scale(1)', opacity: 0}
+  ], {duration: 480, easing: 'cubic-bezier(.22,1,.36,1)'})
   animation.onfinish = animation.oncancel = () => wave.remove()
 }

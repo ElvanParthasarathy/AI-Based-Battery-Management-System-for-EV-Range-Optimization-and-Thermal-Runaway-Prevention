@@ -7,20 +7,16 @@
 .bms .workshop .panel>p,.bms .training>p {margin:0}
 .bms .lab-actions,.bms .parts-shelf,.bms .pin-bank {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .bms .lab-actions.compact button {padding-inline:13px;font-size:.855rem}
-.bms .board-scroll {background:var(--board);border-radius:20px;overflow:auto;overscroll-behavior:contain}
-.bms .assembly {display:block;width:100%;margin-inline:auto;max-height:65vh;min-height:185px;user-select:none;-webkit-user-select:none}
-.bms .board-scroll.zoom {max-height:65vh}
-.bms .board-scroll.zoom .assembly {min-width:max(850px,148%);max-width:none;max-height:none}
-.bms .assembly .slot {stroke:var(--muted);fill:var(--alt);cursor:pointer}
-.bms .assembly .slot text,.bms .assembly .module-name {stroke:none;fill:var(--ink);font:600 17px ElvanSans,sans-serif}
-.bms .assembly .slot text {font-size:15px}
-.bms .assembly .module {touch-action:none;cursor:grab;outline:none}
-.bms .assembly .module:active {cursor:grabbing}
-.bms .assembly .module>svg,.bms .assembly .module text {pointer-events:none}
-.bms .assembly .outline {stroke:none;fill:transparent;pointer-events:all}
+.bms .circuit .slot {stroke:var(--muted);fill:var(--alt);cursor:pointer}
+.bms .circuit .slot text,.bms .circuit .module-name {stroke:none;fill:var(--ink);font:600 13.5px ElvanSans,sans-serif}
+.bms .circuit .slot text {font-size:14px}
+.bms .circuit .module {touch-action:none;cursor:grab;outline:none}
+.bms .circuit .module:active {cursor:grabbing}
+.bms .circuit .module>svg,.bms .circuit .module text {pointer-events:none}
+.bms .circuit .outline {stroke:none;fill:transparent;pointer-events:all}
 .bms .module:is(.chosen,:hover,:focus-visible) .outline {stroke:#218477;stroke-width:2;stroke-dasharray:6 4}
-.bms .assembly .lead {cursor:pointer;transition:stroke-opacity .15s}
-.bms .assembly .lead:hover {stroke-width:8;stroke-opacity:1}
+.bms .circuit .lead {cursor:pointer;transition:stroke-opacity .15s}
+.bms .circuit .lead:hover {stroke-width:8;stroke-opacity:1}
 @keyframes lab-spin {to{transform:rotate(1turn)}}
 .bms .spinning .wheel {transform-box:fill-box;transform-origin:center;animation:lab-spin 1.2s linear infinite}
 .bms .workshop details.panel {display:block!important}

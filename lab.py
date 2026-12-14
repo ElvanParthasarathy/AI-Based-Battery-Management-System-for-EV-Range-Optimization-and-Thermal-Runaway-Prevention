@@ -185,6 +185,7 @@ class Lab:
                 continue
             if not last or (row['state'], row['reason'], row['mode']) != (last['state'], last['reason'], last['mode']):
                 self.event(row['ms'] // 1000, ' '.join([row['state'], row['mode'], row['reason']]).strip())
+            self.note = ''
             self.record(row)
         if len(self.buf) > 1500:
             self.bad += 1

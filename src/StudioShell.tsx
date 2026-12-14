@@ -7,11 +7,16 @@ import {
   Cpu,
   Download,
   FlaskConical,
-  History,
   Info,
-  Usb,
-  type LucideIcon
-} from 'lucide-react'
+  MonitorHeart,
+  RefreshCw,
+  Schedule,
+  ShieldAlert,
+  Unplug,
+  Volume2,
+  VolumeX,
+  type IconComponentType
+} from './Icons'
 import { glyphs } from './studio/glyphs'
 import { ripple } from './motion'
 import { initializeNavilShell } from './studio/shell-runtime.js'
@@ -35,17 +40,17 @@ type NavEntry = {
   path: string
   label: string
   compact: string
-  IconComponent: LucideIcon
+  IconComponent: IconComponentType
   toolAttr?: number
 }
 
 const primaryNav: NavEntry[] = [
-  { index: 0, key: 'home', path: '/', label: 'Workbench', compact: 'Bench', IconComponent: Activity },
+  { index: 0, key: 'home', path: '/', label: 'Workbench', compact: 'Bench', IconComponent: MonitorHeart },
   { index: 5, key: 'build', path: '/lab', label: 'Virtual Build', compact: 'Build', IconComponent: FlaskConical, toolAttr: 5 },
   { index: 1, key: 'pins', path: '/pins', label: 'Pin Guide', compact: 'Pins', IconComponent: Cpu },
   { index: 6, key: 'studio', path: '/studio', label: 'Firmware Studio', compact: 'Studio', IconComponent: Code2, toolAttr: 6 },
   { index: 2, key: 'analysis', path: '/analysis', label: 'Analysis & AI', compact: 'Analysis', IconComponent: ChartNoAxesCombined },
-  { index: 3, key: 'history', path: '/history', label: 'History', compact: 'History', IconComponent: History }
+  { index: 3, key: 'history', path: '/history', label: 'History', compact: 'History', IconComponent: Schedule }
 ]
 
 const pageTitles: Record<number, string> = {
@@ -118,20 +123,27 @@ function Appearance() {
   )
 }
 
-function SidebarPreferences({ tab }: { tab: number }) {
+function SidebarPreferences({ tab, soundOn, onToggleSound }: { tab: number; soundOn?: boolean; onToggleSound?: () => void }) {
   return <div className="workspace-tools">
-    <a href="/guide" data-tool={7} aria-current={tab === 7 ? 'page' : undefined}>
-      <BookOpen/><span>Setup guide</span>
+    <a href="/guide" data-tool={7} aria-current={tab === 7 ? 'page' : undefined} onPointerDown={ripple}>
+      <BookOpen filled={tab === 7}/><span>Setup guide</span>
     </a>
-    <a href="/about" aria-current={tab === 4 ? 'page' : undefined}>
-      <Info/><span>About</span>
+    <a href="/about" aria-current={tab === 4 ? 'page' : undefined} onPointerDown={ripple}>
+      <Info filled={tab === 4}/><span>About</span>
     </a>
+    {onToggleSound && (
+      <button type="button" className="sidebar-tool-btn" aria-pressed={soundOn} onPointerDown={ripple} onClick={onToggleSound} title={soundOn ? 'Sound on' : 'Sound muted'}>
+        {soundOn ? <Volume2 filled /> : <VolumeX />}
+        <span className="full-name">{soundOn ? 'Audio on' : 'Audio muted'}</span>
+        <span className="short-name">{soundOn ? 'Audio' : 'Muted'}</span>
+      </button>
+    )}
     <Appearance />
   </div>
 }
 
 export type IdeStatusSummary = {
-  target: 'virtual' | 'usb' | 'simulation'
+  target: 'virtual' | 'usb'
   targetLabel: string
   statusText: string
   tone: 'idle' | 'live' | 'warn' | 'fault'
@@ -144,13 +156,15 @@ interface ShellProps {
   go: (index: number) => void
   splitIde?: boolean
   statusSummary?: IdeStatusSummary
+  targetSelector?: ReactNode
+  soundOn?: boolean
+  onToggleSound?: () => void
   children: ReactNode
 }
 
 type UpdateBanner = { installed: string; status: string; version?: string; percent?: number }
 
-export function StudioShell({ tab, go, splitIde = false, statusSummary, children }: ShellProps) {
-  const activeIndex = primaryNav.findIndex(item => item.index === tab)
+export function StudioShell({ tab, go, splitIde = false, statusSummary, targetSelector, soundOn, onToggleSound, children }: ShellProps) {
   const previous = useRef(tab)
   const isElectron = typeof window !== 'undefined' && Boolean((window as any).bmsDesktop?.isElectron)
   const [updateInfo, setUpdateInfo] = useState<UpdateBanner | null>(null)
@@ -193,6 +207,92 @@ export function StudioShell({ tab, go, splitIde = false, statusSummary, children
     window.dispatchEvent(new Event('navil:refresh'))
   }, [tab, pageTitle, t])
 
+  useEffect(() => {
+    const FADE_SELECTOR = [
+      '#app-main-content',
+      '.bms .workspace-panes > [data-panel]',
+      '.bms .ide-inspector-stack',
+      '.bms .details-card .fold-content',
+      '.bms .terminal-card pre.bms-terminal',
+      '.bms .history-split .runbuttons',
+      '.bms .history-detail'
+    ].join(', ')
+
+    const syncElement = (el: Element) => {
+      if (!(el instanceof HTMLElement)) return
+      const hiddenInClosedDetails = Boolean(el.closest('details:not([open])'))
+      const overflow = !hiddenInClosedDetails && el.clientHeight > 24 && el.scrollHeight - el.clientHeight > 3
+      const fadeTop = overflow && el.scrollTop > 2
+      const fadeBottom = overflow && el.scrollTop + el.clientHeight < el.scrollHeight - 2
+      if (fadeTop) {
+        if (el.dataset.fadeTop !== '1') el.dataset.fadeTop = '1'
+      } else if (el.dataset.fadeTop) {
+        delete el.dataset.fadeTop
+      }
+      if (fadeBottom) {
+        if (el.dataset.fadeBottom !== '1') el.dataset.fadeBottom = '1'
+      } else if (el.dataset.fadeBottom) {
+        delete el.dataset.fadeBottom
+      }
+    }
+
+    let raf = 0
+    const observed = new WeakSet<Element>()
+    const syncAll = () => {
+      raf = 0
+      document.querySelectorAll(FADE_SELECTOR).forEach(el => {
+        if (!observed.has(el)) {
+          observed.add(el)
+          resizeObserver.observe(el)
+        }
+        syncElement(el)
+      })
+    }
+    let timer: number | undefined
+    const scheduleSync = () => {
+      if (raf) return
+      raf = window.requestAnimationFrame(syncAll)
+    }
+    const scheduleMutationSync = (records: MutationRecord[]) => {
+      const relevant = records.some(r => {
+        const el = r.target instanceof Element ? r.target : r.target.parentElement
+        return el && !el.closest('.monaco-editor, .xterm')
+      })
+      if (!relevant) return
+      if (timer) window.clearTimeout(timer)
+      timer = window.setTimeout(scheduleSync, 90)
+    }
+    const resizeObserver = new ResizeObserver(scheduleSync)
+
+    const onScroll = (e: Event) => {
+      const target = e.target
+      if (target instanceof Element && target.matches(FADE_SELECTOR)) {
+        syncElement(target)
+      }
+    }
+
+    const root = document.getElementById('app-shell') ?? document.body
+    resizeObserver.observe(root)
+    scheduleSync()
+    const mutationObserver = new MutationObserver(scheduleMutationSync)
+    mutationObserver.observe(root, { childList: true, subtree: true })
+    document.addEventListener('scroll', onScroll, true)
+    document.addEventListener('toggle', scheduleSync, true)
+    document.addEventListener('transitionend', scheduleSync, true)
+    window.addEventListener('resize', scheduleSync)
+
+    return () => {
+      if (raf) window.cancelAnimationFrame(raf)
+      if (timer) window.clearTimeout(timer)
+      resizeObserver.disconnect()
+      mutationObserver.disconnect()
+      document.removeEventListener('scroll', onScroll, true)
+      document.removeEventListener('toggle', scheduleSync, true)
+      document.removeEventListener('transitionend', scheduleSync, true)
+      window.removeEventListener('resize', scheduleSync)
+    }
+  }, [tab])
+
   function follow(event: React.MouseEvent<HTMLDivElement>) {
     if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
     const link = (event.target as Element).closest('a')
@@ -224,8 +324,9 @@ export function StudioShell({ tab, go, splitIde = false, statusSummary, children
         onDragStart={e => e.preventDefault()}
         onContextMenu={e => e.preventDefault()}
         title={item.label}
+        onPointerDown={ripple}
       >
-        <item.IconComponent aria-hidden="true" />
+        <item.IconComponent filled={active} aria-hidden="true" />
         <span className="full-name">{item.label}</span>
         <span className="short-name">{item.compact}</span>
       </a>
@@ -254,20 +355,20 @@ export function StudioShell({ tab, go, splitIde = false, statusSummary, children
           <h1>{pageTitle}</h1>
         </div>
 
+        {targetSelector && <div className="bms topbar-device">
+          {targetSelector}
+          {statusSummary && <span className="topbar-device-status" data-tone={statusSummary.tone} role="status">
+            {statusSummary.tone === 'live'
+              ? <Activity aria-hidden="true"/>
+              : statusSummary.tone === 'fault'
+              ? <ShieldAlert aria-hidden="true"/>
+              : statusSummary.tone === 'warn'
+              ? <RefreshCw aria-hidden="true"/>
+              : <Unplug aria-hidden="true"/>}
+            <span>{statusSummary.statusText}</span>
+          </span>}
+        </div>}
         <div className="ide-topbar-right electron-topbar-right">
-          {statusSummary && (
-            <button
-              type="button"
-              className={'ide-target-chip ' + (statusSummary.tone !== 'idle' ? statusSummary.tone : '')}
-              onClick={() => go(tab === 6 ? 0 : 6)}
-              title={tab === 6 ? 'Open Workbench' : 'Open Firmware Studio'}
-            >
-              <i className="dot" aria-hidden="true" />
-              {statusSummary.target === 'usb' ? <Usb size={16}/> : statusSummary.target === 'virtual' ? <Cpu size={16}/> : null}
-              <span>{statusSummary.targetLabel}</span>
-              <span className="connection-state">{statusSummary.statusText}</span>
-            </button>
-          )}
           {isElectron && updateInfo?.status === 'downloading' && (
             <button type="button" className="electron-update-pill downloading" onClick={() => go(4)}>
               <progress aria-label="Downloading update" max={100} value={updateInfo.percent}/>
@@ -290,11 +391,10 @@ export function StudioShell({ tab, go, splitIde = false, statusSummary, children
       </header>
 
       <nav id="app-sidebar" className="workspace-nav" aria-label={t.navLabel}>
-        <div className="workspace-links" style={{ '--nav-index': Math.max(0, activeIndex) } as CSSProperties}>
-          <span className="nav-selection" hidden={activeIndex < 0} aria-hidden="true" />
+        <div className="workspace-links">
           {primaryNav.map(navigationItem)}
         </div>
-        <SidebarPreferences tab={tab} />
+        <SidebarPreferences tab={tab} soundOn={soundOn} onToggleSound={onToggleSound} />
       </nav>
 
       <main id="app-main-content" className="main-content">
