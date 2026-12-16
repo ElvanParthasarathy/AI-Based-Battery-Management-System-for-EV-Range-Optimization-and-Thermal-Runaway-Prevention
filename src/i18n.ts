@@ -338,16 +338,16 @@ export const ABOUT_SUITE_TEXT = {
   en: {
     tabApp: 'App',
     tabDev: 'Developer',
-    tabBrand: 'Elvan Navil',
-    fromBrand: 'Powered by Elvan Navil AI',
+    tabBrand: 'Elvan',
+    fromBrand: 'Powered by Elvan AI',
     appSummaryTitle: 'What is Jekel BMS?',
-    appSummaryBody: 'Jekel BMS (Jaiprakash · Jeswanth · Kavin · Elvan) is a plug-and-play Windows desktop Battery Management System workbench powered by Elvan Navil AI.\n\nIt bundles Espressif QEMU 9.2.2 and precompiled Virtual ESP32 firmware for instant offline testing alongside shared Arduino CLI compilation, thermal runaway AI advisory, interactive 30-pin diagnostics, and read-only USB ESP32 monitoring.',
+    appSummaryBody: 'Jekel BMS (Jaiprakash · Jeswanth · Kavin · Elvan) is a plug-and-play Windows desktop Battery Management System workbench powered by Elvan AI.\n\nIt bundles Espressif QEMU 9.2.2 and precompiled Virtual ESP32 firmware for instant offline testing alongside shared Arduino CLI compilation, thermal runaway AI advisory, interactive 30-pin diagnostics, and read-only USB ESP32 monitoring.',
     teamTitle: 'Project Team · Jekel',
     team: [
       ['J · Jaiprakash', 'Research & Project Co-Lead'],
       ['Je · Jeswanth', 'Hardware, Circuit & Systems Engineering'],
       ['K · Kavin', 'Firmware, Telemetry & Validation Engineering'],
-      ['El · Elvan Parthasarathy', 'Lead Software, Electron & AI Architecture · Elvan Navil']
+      ['El · Elvan Parthasarathy', 'Lead Software, Electron & AI Architecture · Elvan']
     ] as const,
     featuresTitle: 'Features',
     features: [
@@ -360,7 +360,7 @@ export const ABOUT_SUITE_TEXT = {
     winAppDesc: 'Install the Windows app with bundled Python, SQLite recording, auto-updates, and real ESP32 USB hardware monitoring.',
     winAppBtn: 'Download for Windows',
     devName: 'Elvan Parthasarathy',
-    devRole: 'Founder & Developer · Elvan Navil',
+    devRole: 'Founder & Developer · Elvan',
     visitPortfolio: 'Visit Portfolio',
     connectTitle: 'Connect',
     email: 'Email',
@@ -368,9 +368,8 @@ export const ABOUT_SUITE_TEXT = {
     github: 'GitHub',
     location: 'Location',
     locationVal: 'Arani, Tamil Nadu',
-    brandName: 'Elvan Navil',
-    brandSite: 'elvannavil.vercel.app',
-    brandTagline: 'Thoughts, writings, and digital creations — Elvan Navil.',
+    brandName: 'Elvan',
+    brandTagline: 'The local AI tools behind Jekel BMS.',
     openSourceTitle: 'Open Source',
     licenseTitle: 'Open Source License',
     licenseDesc: 'Free open-source software and educational workbench',

@@ -764,7 +764,7 @@ function RangePlan({s}:{s:Lab}){
 
 const aiText={
  en:{
-  overview:'Overview',title:'Thermal AI',data:'Elvan Navil AI · Simulated training',local:'Elvan Navil AI · Local model',
+  overview:'Overview',title:'Thermal AI',data:'Elvan AI · Simulated training',local:'Elvan AI · Local model',
   live:'Live trend',off:'Preview is off',start:'Enable read-only preview',stop:'Turn off preview',
   connect:'Connect the board on Bench to preview live readings.',demo:'This model learned from simulated runs. It can miss real hazards and cannot control the board.',
   research:'Experimental model from your local dataset. It cannot confirm battery safety or control the board.',
@@ -999,7 +999,6 @@ function AboutSuite({standalone=false}:{standalone?:boolean}){
    <section className="category-card static-card panel">
     <div className="panelhead"><h2 className="cat-title">{a.brandName}</h2></div>
     <p className="subtle">{a.brandTagline}</p>
-    <a className="button primary" href="https://elvannavil.vercel.app" target="_blank" rel="noopener noreferrer">{a.brandSite} <MoveRight size={16}/></a>
     <div className="about-list">
      <a className="about-row" href={REPO_URL} target="_blank" rel="noopener noreferrer"><span className="about-row-icon"><ShieldCheck size={18}/></span><span className="about-row-text"><strong>{a.licenseTitle}</strong><span>{a.licenseDesc}</span></span><ChevronRight size={18}/></a>
      <a className="about-row" href={REPO_URL} target="_blank" rel="noopener noreferrer"><span className="about-row-icon"><Code2 size={18}/></span><span className="about-row-text"><strong>{a.sourceCodeTitle}</strong><span>{a.sourceCodeDesc}</span></span><ChevronRight size={18}/></a>

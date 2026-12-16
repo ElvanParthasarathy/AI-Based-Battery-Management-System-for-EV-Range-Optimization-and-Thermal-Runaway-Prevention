@@ -4,13 +4,13 @@
 
 **AI-Based Battery Management System for EV Range Optimization and Thermal Runaway Prevention**
 
-*Powered by Elvan Navil AI · Team Jekel (Jaiprakash · Jeswanth · Kavin · Elvan Parthasarathy)*
+*Powered by Elvan AI · Team Jekel (Jaiprakash · Jeswanth · Kavin · Elvan Parthasarathy)*
 
 [![Windows App](https://img.shields.io/badge/Windows_x64-Electron_App-1f6feb?style=for-the-badge)](https://github.com/ElvanParthasarathy/JekelBMS/releases/latest)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11+-3776ab?style=for-the-badge&logo=python&logoColor=white)](server.py)
 [![ESP32 30-Pin](https://img.shields.io/badge/Hardware-ESP32_30--Pin-e7352c?style=for-the-badge&logo=espressif&logoColor=white)](firmware/BMS_Monitor/BMS_Monitor.ino)
 
-*Windows x64 Electron engineering workbench combining classic ESP32-WROOM-32 emulation (Espressif QEMU 9.2.2), an embedded 100-tree Elvan Navil AI thermal model (`5.3 KB` RO Flash / `0 B` heap), a 4-state bias-augmented 2-RC Extended Kalman Filter, road-load EV drive-cycle physics, Monaco Firmware Studio with integrated PowerShell/CMD terminal (`@xterm/xterm` + ConPTY), 30-pin wiring diagnostics, CRC-8 + NVS telemetry hardening, and read-only USB ESP32 monitoring.*
+*Windows x64 Electron engineering workbench combining classic ESP32-WROOM-32 emulation (Espressif QEMU 9.2.2), an embedded 100-tree Elvan AI thermal model (`5.3 KB` RO Flash / `0 B` heap), a 4-state bias-augmented 2-RC Extended Kalman Filter, road-load EV drive-cycle physics, Monaco Firmware Studio with integrated PowerShell/CMD terminal (`@xterm/xterm` + ConPTY), 30-pin wiring diagnostics, CRC-8 + NVS telemetry hardening, and read-only USB ESP32 monitoring.*
 
 <br/>
 

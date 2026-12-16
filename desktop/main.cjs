@@ -6,14 +6,13 @@ const { join } = require('node:path')
 const { once } = require('node:events')
 
 const smoke = process.argv.includes('--smoke-test')
-const release = 'https://github.com/ElvanParthasarathy/AI-Based-Battery-Management-System-for-EV-Range-Optimization-and-Thermal-Runaway-Prevention/releases/latest'
+const release = 'https://github.com/ElvanParthasarathy/JekelBMS/releases/latest'
 const allowedExternal = [
   release,
-  'https://elvannavil.vercel.app',
   'https://jaiprakashpartha.vercel.app/',
   'https://www.linkedin.com/in/jaiprakashpartha',
   'https://github.com/elvanparthasarathy',
-  'https://github.com/ElvanParthasarathy/AI-Based-Battery-Management-System-for-EV-Range-Optimization-and-Thermal-Runaway-Prevention',
+  'https://github.com/ElvanParthasarathy/JekelBMS',
   'mailto:elvanpartha@gmail.com'
 ]
 function readDevConfig() {
@@ -35,7 +34,7 @@ const appName = isDev ? 'Jekel BMS Dev' : 'Jekel BMS'
 const legacyAppNames = isDev ? ['EJK BMS Dev', 'ESP32 BMS Lab Dev'] : ['EJK BMS', 'ESP32 BMS Lab']
 app.setName(appName)
 if (process.platform === 'win32') {
-  app.setAppUserModelId(isDev ? 'com.elvannavil.jekelbms.dev' : 'com.elvannavil.jekelbms')
+  app.setAppUserModelId(isDev ? 'com.elvanai.jekelbms.dev' : 'com.elvanai.jekelbms')
 }
 const appDataRoot = app.getPath('appData')
 const folder = smoke ? join(app.getPath('temp'), 'BMS-smoke-' + process.pid) : join(appDataRoot, appName)

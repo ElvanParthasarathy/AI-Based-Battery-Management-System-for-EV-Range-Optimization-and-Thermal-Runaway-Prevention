@@ -6,7 +6,7 @@
   padding: 10px 20px 100px;
 }
 
-:where(.navil-ui-card) {
+:where(.jekel-ui-card) {
   box-sizing: border-box;
   display: block;
   min-inline-size: 0;
@@ -18,7 +18,7 @@
 }
 
 @media (min-width: 769px) {
-  :where(.navil-ui-card) {
+  :where(.jekel-ui-card) {
     padding: var(--desktop-card-inset, 24px);
     border-radius: var(--desktop-card-radius, 24px);
   }
@@ -162,17 +162,17 @@ body,
     animation: none !important;
   }
 
-  @keyframes navil-page-enter {
+  @keyframes jekel-page-enter {
     from { opacity: .92; translate: var(--page-entry-x) var(--page-entry-y); }
     to { opacity: 1; translate: 0 0; }
   }
 
-  @keyframes navil-page-fade {
+  @keyframes jekel-page-fade {
     from { opacity: .9; translate: 0 6px; }
     to { opacity: 1; translate: 0 0; }
   }
 
-  @keyframes navil-tab-rise {
+  @keyframes jekel-tab-rise {
     from { opacity: .92; translate: 0 8px; }
     to { opacity: 1; translate: 0 0; }
   }

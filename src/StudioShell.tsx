@@ -19,7 +19,7 @@ import {
 } from './Icons'
 import { glyphs } from './studio/glyphs'
 import { ripple } from './motion'
-import { initializeNavilShell } from './studio/shell-runtime.js'
+import { initializeStudioShell } from './studio/shell-runtime.js'
 import { PAGE_COPY, SHELL_TEXT } from './i18n'
 import './studio/pages.css'
 import './studio/base.css'
@@ -192,7 +192,7 @@ export function StudioShell({ tab, go, splitIde = false, statusSummary, targetSe
     if (!localStorage.getItem('theme') && (previousTheme === 'light' || previousTheme === 'dark')) {
       localStorage.setItem('theme', previousTheme)
     }
-    initializeNavilShell()
+    initializeStudioShell()
   }, [])
 
   useLayoutEffect(() => {
@@ -204,7 +204,7 @@ export function StudioShell({ tab, go, splitIde = false, statusSummary, targetSe
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
       document.getElementById('app-main-content')?.scrollTo({ top: 0, left: 0, behavior: 'instant' })
     }
-    window.dispatchEvent(new Event('navil:refresh'))
+    window.dispatchEvent(new Event('jekel:refresh'))
   }, [tab, pageTitle, t])
 
   useEffect(() => {

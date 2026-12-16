@@ -5,7 +5,7 @@ AppName=Jekel BMS
   #define BuildVersion "1.1.0"
 #endif
 AppVersion={#BuildVersion}
-AppPublisher=Elvan Navil AI
+AppPublisher=Elvan AI
 DefaultDirName={localappdata}\Programs\Jekel BMS
 DefaultGroupName=Jekel BMS
 DisableProgramGroupPage=yes

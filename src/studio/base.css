@@ -1122,7 +1122,7 @@ body:has(.ms-store-page) .sidebar-collapsed.main-content .main-content-body,
 }
 
 /* --- STAGGERED CONTENT ANIMATION --- */
-/* Shell transitions (navil-page-enter) handle page entry smoothly without element opacity flicker. */
+/* Shell transitions (jekel-page-enter) handle page entry smoothly without element opacity flicker. */
 .animate-entry>* {
   animation: none;
   opacity: 1;

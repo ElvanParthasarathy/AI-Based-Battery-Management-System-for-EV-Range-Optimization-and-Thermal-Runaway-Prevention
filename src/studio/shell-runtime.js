@@ -1,7 +1,7 @@
 import {bindChoiceMotion} from './choice-motion.js'
 // Adapted from ElvanNavilStudio packages/navil-ui/shell-runtime.js.
 // React handles page changes locally. See NOTICE and LICENSE.
-export function initializeNavilShell() {
+export function initializeStudioShell() {
   if (window.__elvanShellInit) return;
   window.__elvanShellInit = true;
 
@@ -782,7 +782,7 @@ export function initializeNavilShell() {
     queueMobileChrome();
   }
 
-  window.addEventListener('navil:refresh', refreshShell);
+  window.addEventListener('jekel:refresh', refreshShell);
   refreshShell();
 
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () {

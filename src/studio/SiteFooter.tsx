@@ -35,27 +35,27 @@ export default function SiteFooter({
   groups, copyright, navigationLabel = 'Footer navigation',
 }: SiteFooterProps) {
   return (
-    <footer className="global-site-footer navil-site-footer">
-      <div className="navil-footer-main">
-        <div className="navil-footer-brand">
+    <footer className="global-site-footer jekel-site-footer">
+      <div className="jekel-footer-main">
+        <div className="jekel-footer-brand">
           <a href={brandHref}>
             <span data-ui-ta={brandKey}>{brand}</span>
-            {alternateBrand && <span className="navil-footer-secondary" data-ui-en={brandKey} lang={alternateLang}>{alternateBrand}</span>}
+            {alternateBrand && <span className="jekel-footer-secondary" data-ui-en={brandKey} lang={alternateLang}>{alternateBrand}</span>}
           </a>
           {description && (
-            <p className="navil-footer-description">
+            <p className="jekel-footer-description">
               <span data-ui-ta={descriptionKey}>{description}</span>
-              {alternateDescription && <span className="navil-footer-secondary" data-ui-en={descriptionKey} lang={alternateLang}>{alternateDescription}</span>}
+              {alternateDescription && <span className="jekel-footer-secondary" data-ui-en={descriptionKey} lang={alternateLang}>{alternateDescription}</span>}
             </p>
           )}
         </div>
-        <nav className="navil-footer-nav" aria-label={navigationLabel}>
+        <nav className="jekel-footer-nav" aria-label={navigationLabel}>
           {groups.map(group => (
-            <div className="navil-footer-group" key={group.heading ?? group.links[0]?.href}>
+            <div className="jekel-footer-group" key={group.heading ?? group.links[0]?.href}>
               {group.heading && (
-                <p className="navil-footer-heading">
+                <p className="jekel-footer-heading">
                   <span data-ui-ta={group.uiKey}>{group.heading}</span>
-                  {group.alternateHeading && <span className="navil-footer-secondary" data-ui-en={group.uiKey} lang={alternateLang}>{group.alternateHeading}</span>}
+                  {group.alternateHeading && <span className="jekel-footer-secondary" data-ui-en={group.uiKey} lang={alternateLang}>{group.alternateHeading}</span>}
                 </p>
               )}
               <ul>
@@ -63,7 +63,7 @@ export default function SiteFooter({
                   <li key={link.href}>
                     <a href={link.href}>
                       <span data-ui-ta={link.uiKey}>{link.label}</span>
-                      {link.alternateLabel && <span className="navil-footer-secondary" data-ui-en={link.uiKey} lang={alternateLang}>{link.alternateLabel}</span>}
+                      {link.alternateLabel && <span className="jekel-footer-secondary" data-ui-en={link.uiKey} lang={alternateLang}>{link.alternateLabel}</span>}
                     </a>
                   </li>
                 ))}
@@ -72,7 +72,7 @@ export default function SiteFooter({
           ))}
         </nav>
       </div>
-      <p className="navil-footer-copyright">{copyright}</p>
+      <p className="jekel-footer-copyright">{copyright}</p>
     </footer>
   );
 }

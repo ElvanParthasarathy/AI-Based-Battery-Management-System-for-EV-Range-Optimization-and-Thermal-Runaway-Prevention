@@ -813,7 +813,7 @@ html[data-theme='dark'] .electron-update-pill.ready {
   }
 }
 
-/* Nammil-inspired About App, Developer & Elvan Navil suite */
+/* Nammil-inspired About App, Developer & Elvan AI suite */
 .bms .about-tabs {width:min(100%,540px);justify-self:start}
 .bms .about-suite,.bms .about-stack {display:grid;grid-template-columns:minmax(0,1fr);gap:var(--lab-gap)}
 .bms .about-hero {display:grid;justify-items:center;text-align:center;gap:10px;padding-block:clamp(24px,3vw,34px)!important}
