@@ -19,7 +19,7 @@ import {
   Wrench
 } from './Icons'
 import { Group, Panel, Separator, usePanelRef } from './IdeSplit'
-import { EDITOR_LANGUAGES, MonacoEditor, languageFromFilename } from './MonacoEditor'
+import { EDITOR_LANGUAGES, MonacoEditor, languageFromFilename, type CompilerMarker } from './MonacoEditor'
 import { XtermView } from './XtermView'
 import { Picker } from './Picker'
 import { M3Progress } from './M3Progress'
@@ -33,6 +33,14 @@ const stock: string = sketchText.replaceAll('\r\n', '\n')
 const localKey = 'bms-sketch-1'
 const stockKey = 'bms-base-1'
 const profileKey = 'bms-qemu-profile'
+
+export type BoardProbeInfo = {
+  ok?: boolean
+  port?: string
+  chip?: string
+  flashMb?: number | null
+  checkedAt?: string
+} | null
 
 export type QemuRuntimeInfo = {
   available: boolean
@@ -63,6 +71,11 @@ export type BoardStatus = {
   compiled: string
   compiledVirtual?: string
   compiledProfile?: string
+  probe?: BoardProbeInfo
+  toolchain?: any
+  diagnostics?: CompilerMarker[]
+  coreResults?: any[]
+  libResults?: any[]
   error: string
   log: string
   uploaded: string
@@ -72,7 +85,7 @@ export type BoardStatus = {
     device: QemuDeviceInfo
   }
 }
-type Port = { port: string; kind: string; label: string; usb: boolean }
+type Port = { port: string; kind: string; label: string; usb: boolean; usbInterface?: string }
 declare global {
   interface Window {
     bmsBoard?: {
@@ -246,7 +259,7 @@ function explainError(raw: string): string {
   if (/checksum|SHA256|verification/i.test(raw)) return 'Download verification failed. Check your internet connection and click Retry.'
   if (/classic ESP32|Chip is/i.test(raw)) return 'The connected board did not identify as a classic ESP32 (ESP32-WROOM / CP2102).'
   if (/Disconnect the serial monitor/i.test(raw)) return 'Stop the active serial monitor before writing firmware.'
-  if (/corrupt|flash size/i.test(raw)) return 'The virtual flash image needs repair. Use Reset virtual flash or Restore bundled firmware.'
+  if (/virtual.*corrupt|virtual.*flash size|flash image.*corrupt/i.test(raw)) return 'The virtual flash image needs repair. Use Reset virtual flash or Restore bundled firmware.'
   if (/sketch changed/i.test(raw)) return 'You edited the sketch after the last build. Compile the updated sketch before flashing.'
   return 'Review the compiler or tool message below, fix the issue, and retry.'
 }
@@ -299,18 +312,22 @@ export function Firmware({
   act,
   target,
   onBusy,
-  switchingTarget
+  switchingTarget,
+  serialPlotter
 }: {
   s: {
     port: string
     source: string
     qemuProfile?: string
+    baud?: number
     link: boolean
     current: any
     stale: boolean
     total: number
     bad: number
     serialLog?: string[]
+    serialEntries?: { ts: string; text: string }[]
+    history?: any[]
     initial?: number | null
     load?: number | null
     embeddedAi?: any
@@ -321,6 +338,7 @@ export function Firmware({
   target: 'virtual' | 'usb'
   onBusy: (busy: boolean) => void
   switchingTarget: boolean
+  serialPlotter?: (rows: any[], offline: boolean) => React.ReactNode
 }) {
   const tool = window.bmsBoard
   const hasShell = Boolean(window.bmsTerminal)
@@ -338,7 +356,13 @@ export function Firmware({
   const [waiting, wait] = useState(false)
   const [backup, save] = useState<string | null>(null)
   const [raw, stream] = useState<any[]>([])
-  const [serialView, setSerialView] = useState<'all' | 'json'>('all')
+  const [serialView, setSerialView] = useState<'all' | 'json' | 'plot'>('all')
+  const [showTimestamps, setShowTimestamps] = useState(true)
+  const [baud, setBaud] = useState<number>(() => Number(localStorage.getItem('bms-serial-baud') || 115200) || 115200)
+  const [toolchainTab, setToolchainTab] = useState<'health' | 'boards' | 'libs'>('health')
+  const [coreQuery, setCoreQuery] = useState('esp32')
+  const [libQuery, setLibQuery] = useState('')
+  const [jumpTo, setJumpTo] = useState<{ line: number; col: number; seq: number } | null>(null)
   const [dockTab, setDockTab] = useState<DockTab>(hasShell ? 'shell' : 'terminal')
   const [dockCollapsed, setDockCollapsed] = useState(false)
   const [dockAnimating, setDockAnimating] = useState(false)
@@ -363,9 +387,12 @@ export function Firmware({
   const selected = ports.find(x => x.port === port)
   const ok = verified()
   const custom = source !== stock
-  const compiledProd = !!status?.compiled && status.compiled === source && status.tools
-  const compiledVirt = !!status?.compiledVirtual && status.compiledVirtual === source && status.tools
-  const compiled = target === 'usb' ? compiledProd : profile === 'virtual' ? compiledVirt : compiledProd
+  const activeBoardLabel = 'ESP32 DevKit V1 (30-pin)'
+  const probe = status?.probe?.port === port && selected ? status?.probe : null
+  const compiledUsb = !!status?.tools && status?.compiled === source
+  const compiledQemuProd = !!status?.compiled && status.compiled === source && (!!status?.tools || (!custom && !!status?.prebuilt?.production))
+  const compiledVirt = !!status?.compiledVirtual && status.compiledVirtual === source && (!!status?.tools || (!custom && !!status?.prebuilt?.virtual))
+  const compiled = target === 'usb' ? compiledUsb : profile === 'virtual' ? compiledVirt : compiledQemuProd
 
   const qemuRuntime = status?.qemu?.runtime
   const qemuDevice = status?.qemu?.device
@@ -417,7 +444,10 @@ export function Firmware({
     read()
     scan()
     const offStatus = tool.onStatus?.(q => {
-      if (live && q) set(q)
+      if (live && q) {
+        set(q)
+
+      }
     })
     const tick = setInterval(read, 900)
     const usb = setInterval(scan, 2000)
@@ -556,7 +586,9 @@ export function Firmware({
     : busy
     ? 'Keep Jekel BMS open while this task runs.'
     : !compiled
-    ? 'Compile before flashing.'
+    ? target === 'usb'
+      ? `Compile BMS_Monitor for ${activeBoardLabel} before uploading.`
+      : 'Compile before flashing.'
     : target === 'virtual'
     ? 'Ready to flash.'
     : usbConnected
@@ -566,10 +598,10 @@ export function Firmware({
     : !selected
     ? ports.length
       ? 'Select the USB ESP32 COM port.'
-      : 'Connect your bare classic ESP32 with a USB data cable.'
-    : 'Ready to verify chip ID and upload to ' + selected.port + '.'
+      : `Connect your bare ${activeBoardLabel} with a USB data cable.`
+    : `Ready to verify chip ID and upload to ${selected.port} (${activeBoardLabel}).`
 
-  const uploadUsbReady = compiledProd && !!selected && !busy && !usbConnected && ok
+  const uploadUsbReady = compiledUsb && !!selected && !busy && !usbConnected && ok
   const flashVirtualReady = compiled && !busy && !!qemuRuntime?.available
 
   const editorPane = (
@@ -630,6 +662,8 @@ export function Firmware({
           value={source}
           language={langMode}
           readOnly={busy}
+          markers={langMode === 'cpp' ? status?.diagnostics : []}
+          jumpTo={jumpTo}
           onChange={write}
           onCursor={(line, col) => locate({ line, col })}
         />
@@ -746,6 +780,27 @@ export function Firmware({
                       Build and flash progress will appear here.
                     </p>
                   )}
+                  {status?.diagnostics && status.diagnostics.length > 0 && (
+                    <div className="lab-actions compact" role="list" aria-label="Compiler diagnostics">
+                      {status.diagnostics.slice(0, 8).map((d, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          title={d.message}
+                          onClick={() => setJumpTo({ line: d.line, col: d.col, seq: Date.now() + idx })}
+                        >
+                          {d.severity === 'error' ? 'Err' : 'Warn'} L{d.line}:{d.col} · {d.message.slice(0, 48)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {busy && tool && (
+                    <div className="lab-actions compact">
+                      <button type="button" onClick={() => void tool.run('task:cancel')}>
+                        Cancel active task
+                      </button>
+                    </div>
+                  )}
                   {status?.error && (
                     <div className="notice amber" role="alert">
                       <AlertTriangle />
@@ -779,28 +834,52 @@ export function Firmware({
                         : s.current?.valid
                         ? 'Receiving valid telemetry'
                         : s.current?.reason || 'Booting / sensor check'}{' '}
-                      · {s.total} accepted · {s.bad} rejected
+                      · {s.baud || baud} baud · {s.total} accepted · {s.bad} rejected
                     </p>
-                    <Segmented label="Serial log view" kind="serial-tabs">
-                      <button aria-pressed={serialView === 'all'} onClick={() => setSerialView('all')}>
-                        UART0 raw
-                      </button>
-                      <button aria-pressed={serialView === 'json'} onClick={() => setSerialView('json')}>
-                        Decoded JSON
-                      </button>
-                    </Segmented>
+                    <div className="row">
+                      {serialView === 'all' && (
+                        <button
+                          type="button"
+                          onClick={() => setShowTimestamps(v => !v)}
+                          aria-pressed={showTimestamps}
+                        >
+                          {showTimestamps ? 'Timestamps: On' : 'Timestamps: Off'}
+                        </button>
+                      )}
+                      <Segmented label="Serial log view" kind="serial-tabs">
+                        <button aria-pressed={serialView === 'all'} onClick={() => setSerialView('all')}>
+                          UART0 raw
+                        </button>
+                        <button aria-pressed={serialView === 'json'} onClick={() => setSerialView('json')}>
+                          Decoded JSON
+                        </button>
+                        <button aria-pressed={serialView === 'plot'} onClick={() => setSerialView('plot')}>
+                          Plotter
+                        </button>
+                      </Segmented>
+                    </div>
                   </div>
-                  <pre className="lab-log">
-                    {serialView === 'all'
-                      ? s.serialLog?.length
-                        ? s.serialLog.slice(-60).join('\n')
-                        : 'Listening at 115200 baud…'
-                      : raw
-                          .slice()
-                          .reverse()
-                          .map(r => JSON.stringify(r))
-                          .join('\n') || 'Waiting for valid JSON frames…'}
-                  </pre>
+                  {serialView === 'plot' ? (
+                    serialPlotter ? (
+                      serialPlotter(s.history || [], s.stale)
+                    ) : (
+                      <p className="subtle">Plotter requires live session history.</p>
+                    )
+                  ) : (
+                    <pre className="lab-log">
+                      {serialView === 'all'
+                        ? showTimestamps && s.serialEntries?.length
+                          ? s.serialEntries.slice(-60).map(e => `[${e.ts}] ${e.text}`).join('\n')
+                          : s.serialLog?.length
+                          ? s.serialLog.slice(-60).join('\n')
+                          : `Listening at ${s.baud || baud} baud…`
+                        : raw
+                            .slice()
+                            .reverse()
+                            .map(r => JSON.stringify(r))
+                            .join('\n') || 'Waiting for valid JSON frames…'}
+                    </pre>
+                  )}
                   <div className="lab-actions compact">
                     {s.source === 'qemu' ? (
                       <button disabled={busy} onClick={() => run('qemu:stop')}>
@@ -825,21 +904,189 @@ export function Firmware({
 
           {dockTab === 'toolchain' && (
             <>
-              <p>
-                Arduino CLI 1.5.1 · ESP32 2.0.17 · Espressif QEMU 9.2.2 · esptool 5.7.0 · OneWire · DallasTemperature · Adafruit BusIO, GFX & SSD1306.
-              </p>
-              {tool && (
-                <div className="lab-actions compact">
-                  <button disabled={busy} onClick={() => run('repair')}>
-                    Repair compiler
+              <div className="between">
+                <Segmented label="Toolchain tools" kind="toolchain-tabs">
+                  <button aria-pressed={toolchainTab === 'health'} onClick={() => setToolchainTab('health')}>
+                    Health &amp; Reuse
                   </button>
-                  <button disabled={busy} onClick={() => run('qemu:install')}>
-                    Install / verify QEMU
+                  <button aria-pressed={toolchainTab === 'boards'} onClick={() => setToolchainTab('boards')}>
+                    Board Manager
                   </button>
-                  <button disabled={busy} onClick={() => run('qemu:import-local')}>
-                    Import local QEMU…
+                  <button aria-pressed={toolchainTab === 'libs'} onClick={() => setToolchainTab('libs')}>
+                    Library Manager
                   </button>
-                </div>
+                </Segmented>
+                {tool && (
+                  <button disabled={busy} onClick={() => run('toolchain:health')}>
+                    <RefreshCw />
+                    Check health
+                  </button>
+                )}
+              </div>
+
+              {toolchainTab === 'health' && (
+                <>
+                  <dl>
+                    <dt>Jekel CLI &amp; Core</dt>
+                    <dd>
+                      {status?.toolchain?.cliExists ? `arduino-cli ${status.toolchain.cliVersion || '?'}` : 'Not installed'} ·{' '}
+                      {status?.toolchain?.espCore ? `esp32:esp32 ${status.toolchain.espCore.installed}` : 'ESP32 core missing'}
+                    </dd>
+                    <dt>Flasher &amp; Emulator</dt>
+                    <dd>
+                      esptool {status?.toolchain?.esptoolOk ? 'Ready' : 'Missing'} · boot_app0 {status?.toolchain?.bootApp0Ok ? 'Ready' : 'Missing'} ·{' '}
+                      {qemuRuntime?.available ? 'QEMU 9.2.2 Ready' : 'QEMU Missing'}
+                    </dd>
+                    <dt>Required Jekel Libraries</dt>
+                    <dd>
+                      {status?.toolchain
+                        ? status.toolchain.requiredMissing?.length
+                          ? `Missing: ${status.toolchain.requiredMissing.join(', ')}`
+                          : 'All 5 bundled/installed'
+                        : 'Run Check health'}
+                    </dd>
+                    <dt>Local Arduino IDE Discovery</dt>
+                    <dd>
+                      {status?.toolchain?.localArduino?.arduinoIdeInstalled
+                        ? `Found Arduino IDE (${status.toolchain.localArduino.installedPackages?.length || 0} core(s), ${
+                            status.toolchain.localArduino.hasLibraryIndex ? 'cached library index' : 'no index'
+                          })`
+                        : 'Not detected (standalone mode)'}
+                    </dd>
+                    <dt>Build Caches</dt>
+                    <dd>
+                      Physical: {status?.toolchain?.artifacts?.esp32?.ready ? 'Built' : 'Empty'} · Virtual:{' '}
+                      {status?.toolchain?.artifacts?.virtual?.ready ? 'Built' : 'Empty'}
+                    </dd>
+                  </dl>
+                  {tool && (
+                    <div className="lab-actions compact">
+                      <button disabled={busy} onClick={() => run('toolchain:reuse')}>
+                        Reuse local Arduino
+                      </button>
+                      <button disabled={busy} onClick={() => run('lib:prepare-jekel')}>
+                        Prepare Jekel libraries
+                      </button>
+                      <button disabled={busy} onClick={() => run('repair')}>
+                        Repair compiler
+                      </button>
+                      <button disabled={busy} onClick={() => run('qemu:install')}>
+                        Install / verify QEMU
+                      </button>
+                      <button disabled={busy} onClick={() => run('qemu:import-local')}>
+                        Import local QEMU…
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {toolchainTab === 'boards' && (
+                <>
+                  {tool ? (
+                    <>
+                      <div className="lab-actions compact">
+                        <input
+                          type="text"
+                          value={coreQuery}
+                          onChange={e => setCoreQuery(e.target.value)}
+                          placeholder="Search board platforms (e.g. esp32)"
+                          aria-label="Search board platforms"
+                        />
+                        <button disabled={busy} onClick={() => run('core:search', { query: coreQuery || 'esp32' })}>
+                          Search platforms
+                        </button>
+                        <button disabled={busy} onClick={() => run('core:install', { core: 'esp32:esp32@2.0.17' })}>
+                          Install pinned esp32@2.0.17
+                        </button>
+                      </div>
+                      <pre className="lab-log">
+                        {status?.toolchain?.cores?.length
+                          ? 'Installed platforms:\n' +
+                            status.toolchain.cores
+                              .map((c: any) => `- ${c.id} (installed ${c.installed}, latest ${c.latest})`)
+                              .join('\n')
+                          : 'No board platforms installed in Jekel store yet.'}
+                        {status?.coreResults?.length
+                          ? '\n\nSearch results:\n' +
+                            status.coreResults.map((c: any) => `- ${c.id} · ${c.name} (latest ${c.latest})`).join('\n')
+                          : ''}
+                      </pre>
+                      {status?.toolchain?.cores?.some((c: any) => c.id === 'esp32:esp32') && (
+                        <div className="lab-actions compact">
+                          <button disabled={busy} onClick={() => run('core:upgrade', { core: 'esp32:esp32' })}>
+                            Upgrade esp32:esp32
+                          </button>
+                          <button disabled={busy} onClick={() => run('core:remove', { core: 'esp32:esp32' })}>
+                            Remove esp32:esp32
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <p className="subtle">Board Manager requires the Windows desktop runtime.</p>
+                  )}
+                </>
+              )}
+
+              {toolchainTab === 'libs' && (
+                <>
+                  {tool ? (
+                    <>
+                      <div className="lab-actions compact">
+                        <input
+                          type="text"
+                          value={libQuery}
+                          onChange={e => setLibQuery(e.target.value)}
+                          placeholder="Search Arduino libraries (e.g. INA219)"
+                          aria-label="Search Arduino libraries"
+                        />
+                        <button disabled={busy || !libQuery.trim()} onClick={() => run('lib:search', { query: libQuery.trim() })}>
+                          Search
+                        </button>
+                        <button disabled={busy} onClick={() => run('lib:prepare-jekel')}>
+                          Prepare 5 Jekel libs
+                        </button>
+                        <button disabled={busy} onClick={() => run('lib:import-local')}>
+                          Import .zip…
+                        </button>
+                      </div>
+                      {status?.libResults && status.libResults.length > 0 && (
+                        <div className="lab-actions compact">
+                          {status.libResults.slice(0, 8).map((l: any) => (
+                            <button
+                              key={l.name}
+                              disabled={busy}
+                              title={l.sentence || l.name}
+                              onClick={() => run('lib:install', { lib: l.name })}
+                            >
+                              + {l.name} {l.version ? `(${l.version})` : ''}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      <pre className="lab-log">
+                        {status?.toolchain?.libraries?.length
+                          ? `Installed libraries (${status.toolchain.libraries.length}):\n` +
+                            status.toolchain.libraries
+                              .map((l: any) => `- ${l.name} @ ${l.version}${l.latest && l.latest !== l.version ? ` (update ${l.latest})` : ''}`)
+                              .join('\n')
+                          : 'No user libraries installed yet.'}
+                      </pre>
+                      {status?.toolchain?.libraries?.length > 0 && (
+                        <div className="lab-actions compact">
+                          {status?.toolchain?.libraries?.slice(0, 6).map((l: any) => (
+                            <button key={l.name} disabled={busy} onClick={() => run('lib:remove', { lib: l.name })}>
+                              Remove {l.name}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <p className="subtle">Library Manager requires the Windows desktop runtime.</p>
+                  )}
+                </>
               )}
             </>
           )}
@@ -906,7 +1153,7 @@ export function Firmware({
                     </>
                   )}
                   <dt>Physical USB</dt>
-                  <dd>Monitor-only (`BENCH_OUTPUTS 0`) · Pending live hardware test</dd>
+                  <dd>Classic ESP32 · BENCH_OUTPUTS 0</dd>
                 </dl>}
             </details>
             {tool && (
@@ -968,6 +1215,7 @@ export function Firmware({
           </div>
         ) : (
           <div className="inside">
+            <strong>{activeBoardLabel}</strong>
             {tool ? (
               <>
                 <Picker
@@ -981,7 +1229,59 @@ export function Firmware({
                     ...ports.map(p => ({ value: p.port, label: p.port + ' · ' + p.label }))
                   ]}
                 />
-                <p className="subtle">Connect a bare ESP32 over USB with external cells and motors disconnected.</p>
+                <Picker
+                  className="port full"
+                  label="Serial baud rate"
+                  value={String(baud)}
+                  disabled={busy || usbConnected}
+                  onChange={v => {
+                    const nextBaud = Number(v) || 115200
+                    setBaud(nextBaud)
+                    localStorage.setItem('bms-serial-baud', String(nextBaud))
+                  }}
+                  options={[
+                    { value: '115200', label: '115200 baud (BMS_Monitor default)' },
+                    { value: '9600', label: '9600 baud' },
+                    { value: '460800', label: '460800 baud' },
+                    { value: '921600', label: '921600 baud' }
+                  ]}
+                />
+                <p className="subtle">
+                  Bare-board first test: connect only {activeBoardLabel} over a USB data cable with cells, sensors, and motors disconnected.
+                </p>
+                <div className="lab-actions compact">
+                  <button disabled={busy || !port || usbConnected} onClick={() => run('probe')}>
+                    <Cpu />
+                    Detect chip and flash capacity
+                  </button>
+                </div>
+                <details className="device-info" open={Boolean(probe?.ok || s.diagnostics?.board)}>
+                  <summary>Board details</summary>
+                  <dl>
+                    <dt>Target profile</dt>
+                    <dd>DOIT ESP32 DEVKIT V1 · 4 MB build layout</dd>
+                    <dt>Detected chip</dt>
+                    <dd>{probe?.chip || '—'}</dd>
+                    <dt>Detected flash capacity</dt>
+                    <dd>{probe?.flashMb != null ? probe.flashMb + ' MB' : '—'}</dd>
+                    {s.diagnostics?.board && (
+                      <>
+                        <dt>Live firmware</dt>
+                        <dd>
+                          {s.diagnostics.board.toUpperCase()}
+                          {s.diagnostics.flash_mb ? ' · ' + s.diagnostics.flash_mb + ' MB physical flash' : ''}
+                          {s.diagnostics.bare_board ? ' · Bare-board mode' : ''}
+                        </dd>
+                      </>
+                    )}
+                    {s.diagnostics?.fw_ver && (
+                      <>
+                        <dt>Integrity</dt>
+                        <dd>{s.diagnostics.fw_ver} · {s.diagnostics.cal_ok ? 'INA CAL ok' : 'INA absent/uncal'} · {s.diagnostics.nvs_ok ? 'NVS ok' : 'NVS off'}</dd>
+                      </>
+                    )}
+                  </dl>
+                </details>
                 <div className="player-transport-row" role="group" aria-label="USB board controls">
                   <button
                     type="button"
@@ -998,7 +1298,7 @@ export function Firmware({
                     className="player-hero-btn"
                     data-tone={usbConnected ? 'stop' : 'start'}
                     disabled={busy || (!usbConnected && !port)}
-                    onClick={() => (usbConnected ? act('disconnect', s.port) : act('connect', port))}
+                    onClick={() => (usbConnected ? act('disconnect', s.port) : act('connect', { port, baud }))}
                   >
                     <Usb />
                     <span>{usbConnected ? 'Disconnect' : 'Connect'}</span>

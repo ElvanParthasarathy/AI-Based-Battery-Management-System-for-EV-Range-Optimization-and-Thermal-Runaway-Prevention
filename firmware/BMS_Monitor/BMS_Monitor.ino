@@ -1,5 +1,5 @@
 /*
-  BMS Lab | Classic ESP32-WROOM-32 (30-pin), not ESP32-S3. USB telemetry only.
+  BMS Lab | ESP32 DevKit V1-compatible (30-pin ESP32-WROOM-32 type). USB telemetry only.
   Use sensors with USB and a supervised cell-free, current-limited supply.
   No commands are read. A laptop or AI cannot arm this controller.
   0 is the shipped monitor-only setting. The bench option is for qualified
@@ -11,6 +11,7 @@
 #include <DallasTemperature.h>
 #ifndef __wasm__
 #include <Preferences.h>
+#include <esp_flash.h>
 #include <esp_heap_caps.h>
 #include <esp_task_wdt.h>
 #include <esp_timer.h>
@@ -30,9 +31,10 @@ bool screenOK=false;
 #include <WebServer.h>
 #endif
 
-// Fixed hardware GPIO assignments (do not alter without electrical review)
+// Fixed hardware GPIO assignments per target MCU (do not alter without electrical review)
+constexpr const char *BOARD_ID="esp32";
 constexpr uint8_t INA=0x40, CELL_PIN=14, AIR_PIN=13, SDA_PIN=21, SCL_PIN=22;
-constexpr uint8_t AIN1=25, BIN1=26, STBY=27, ARM=32, ECO=33;
+constexpr uint8_t AIN1=25, BIN1=26, STBY=27, ARM=32, ECO=33, LED_PIN=18, ALARM_PIN=23;
 constexpr uint16_t INA_CFG_32X=0x3EEFu;
 constexpr uint16_t INA_CAL_0100=(uint16_t)((40960000000000ULL/(100000ULL*100000ULL))&0xFFFEULL); // 0x1000
 constexpr float R_SHUNT=0.100f; // Verify the breakout marking before trusting current.
@@ -62,7 +64,7 @@ bool running=false,eco=false,latched=false,warn=false,valid=false,enabledA=false
 bool prevOn=false,haveSample=false,inaReady=false,inaOk=false,inaOvf=false,inaCnvr=false,calOk=false;
 bool cellOk=false,airOk=false,nvsOk=false,ekfInit=false,prevAiValid=false,aiValid=false;
 uint32_t lastSample=0,seq=0,sampleDtMs=0,lastJitterMs=0,aiUs=0,freeHeapB=0,largestBlkB=0,calChkCount=0;
-uint32_t nvsBoots=0,nvsFaults=0;
+uint32_t nvsBoots=0,nvsFaults=0,flashMb=0;
 float busV=0,shuntMv=0,v=0,i=0,tc=0,ta=0,prevI=0,prevV=0,prevTc=0,lastSlope=0;
 float socEkf=0,ekfV1=0,ekfV2=0,ekfBiasA=0,socConf=0;
 float ekfP[4][4]={{25.0f,0,0,0},{0,1e-4f,0,0},{0,0,1e-4f,0},{0,0,0,4e-4f}};
@@ -74,6 +76,28 @@ const char *reason="";
 char lastOledSig[96]="";
 char txBuf[1024]="";
 bool wdtArmed=false;
+uint8_t i2cAddrs[8]={0};
+uint8_t i2cCount=0;
+uint32_t lastI2cScanMs=0;
+void scanI2c(bool full){
+  uint8_t found[8]={0};
+  uint8_t count=0;
+  if(full){
+    for(uint8_t addr=0x08;addr<=0x77&&count<8;addr++){
+      Wire.beginTransmission(addr);
+      if(Wire.endTransmission()==0)found[count++]=addr;
+    }
+  }else{
+    const uint8_t probes[3]={0x3Cu,0x3Du,0x40u};
+    for(int p=0;p<3&&count<8;p++){
+      Wire.beginTransmission(probes[p]);
+      if(Wire.endTransmission()==0)found[count++]=probes[p];
+    }
+  }
+  i2cCount=count;
+  for(uint8_t k=0;k<count;k++)i2cAddrs[k]=found[k];
+  lastI2cScanMs=millis();
+}
 #endif
 
 static inline float clampf(float x,float lo,float hi){return x<lo?lo:(x>hi?hi:x);}
@@ -576,17 +600,39 @@ void emit(uint32_t now){
 #ifndef __wasm__
   freeHeapB=ESP.getFreeHeap();
   largestBlkB=(uint32_t)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+  bool bareBoard=(!inaOk&&!cellOk&&!airOk&&i2cCount==0);
+  char flashSizeJson[12]="null";
+  if(flashMb)snprintf(flashSizeJson,sizeof(flashSizeJson),"%lu",(unsigned long)flashMb);
   int n=snprintf(txBuf,sizeof(txBuf)-24,
-    "{\"schema\":1,\"fw_ver\":\"%s\",\"source\":\"hardware\",\"seq\":%lu,\"ms\":%lu,\"valid\":%s,"
+    "{\"schema\":1,\"fw_ver\":\"%s\",\"board\":\"%s\",\"flash_mb\":%s,\"bare_board\":%s,"
+    "\"source\":\"hardware\",\"seq\":%lu,\"ms\":%lu,\"valid\":%s,"
     "\"state\":\"%s\",\"reason\":\"%s\",\"eco\":%s,\"warn\":%s,\"motor_a\":%s,\"motor_b\":%s,"
     "\"ina_ok\":%s,\"ina_ovf\":%s,\"cal_ok\":%s,\"cell_ok\":%s,\"air_ok\":%s,\"dt_ms\":%lu,\"jitter_ms\":%lu,"
     "\"ai_ver\":\"%s\",\"ai_valid\":%s,\"ai_votes\":%u,\"ai_trees\":100,\"ai_us\":%lu,"
     "\"ai_risk\":%u,\"ai_streak\":%u,\"free_heap\":%lu,\"largest_blk\":%lu,\"nvs_ok\":%s,\"nvs_boots\":%lu,\"nvs_faults\":%lu,\"cum_ah\":%.6f",
-    FW_VERSION,(unsigned long)seq++,(unsigned long)now,tf(valid),state(),reason,tf(eco),tf(warn),tf(enabledA),tf(enabledB),
+    FW_VERSION,BOARD_ID,flashSizeJson,tf(bareBoard),
+    (unsigned long)seq++,(unsigned long)now,tf(valid),state(),reason,tf(eco),tf(warn),tf(enabledA),tf(enabledB),
     tf(inaOk),tf(inaOvf),tf(calOk),tf(cellOk),tf(airOk),(unsigned long)sampleDtMs,(unsigned long)lastJitterMs,
     AI_MODEL_VER,tf(aiValid),(unsigned)aiVotes,(unsigned long)aiUs,(unsigned)aiRisk,(unsigned)aiStreak,
     (unsigned long)freeHeapB,(unsigned long)largestBlkB,tf(nvsOk),(unsigned long)nvsBoots,(unsigned long)nvsFaults,cumAhPersist);
   if(n<=0||n>=(int)(sizeof(txBuf)-24)){txBuf[0]='\0';return;}
+#if USE_OLED
+  bool oledReady=screenOK;
+#else
+  bool oledReady=false;
+#endif
+  int remI2c=(int)(sizeof(txBuf)-24)-n;
+  int mI2c=snprintf(txBuf+n,(size_t)remI2c,",\"oled_ok\":%s,\"i2c_devs\":[",tf(oledReady));
+  if(mI2c<=0||mI2c>=remI2c){txBuf[0]='\0';return;}
+  n+=mI2c;
+  for(uint8_t k=0;k<i2cCount&&k<8;k++){
+    int rA=(int)(sizeof(txBuf)-24)-n;
+    int mA=snprintf(txBuf+n,(size_t)rA,"%s%u",k?",":"",(unsigned)i2cAddrs[k]);
+    if(mA<=0||mA>=rA){txBuf[0]='\0';return;}
+    n+=mA;
+  }
+  if(n+2>=(int)(sizeof(txBuf)-24)){txBuf[0]='\0';return;}
+  txBuf[n++]=']';txBuf[n]='\0';
   if(valid){
     int rem=(int)(sizeof(txBuf)-24)-n;
     int m=snprintf(txBuf+n,(size_t)rem,
@@ -632,9 +678,14 @@ void setup(){
   pinMode(ARM,INPUT_PULLUP);pinMode(ECO,INPUT_PULLUP);
   Serial.begin(115200);
 #ifndef __wasm__
+  uint32_t flashBytes=0;
+  if(esp_flash_get_physical_size(nullptr,&flashBytes)==ESP_OK)flashMb=flashBytes/(1024UL*1024UL);
   BmsStorage::begin();
 #endif
   Wire.begin(SDA_PIN,SCL_PIN);Wire.setTimeOut(50);
+#ifndef __wasm__
+  scanI2c(true);
+#endif
   inaReady=BmsIna219::configure();
 #if USE_OLED
   for(uint8_t addr=0x3C;addr<=0x3D;addr++){
@@ -672,6 +723,9 @@ void loop(){
     tc=cell.getTempCByIndex(0);ta=air.getTempCByIndex(0);
     cellOk=BmsTemp::validReading(tc);airOk=BmsTemp::validReading(ta);
     inaOk=BmsIna219::read();
+#ifndef __wasm__
+    if((!inaOk||!screenOK)&&(now-lastI2cScanMs)>=5000u)scanI2c(false);
+#endif
     cell.requestTemperatures();air.requestTemperatures();
     now=millis();dt=now-lastSample;lastSample=now;
     sampleDtMs=dt;lastJitterMs=(dt>=1000)?(dt-1000):(1000-dt);

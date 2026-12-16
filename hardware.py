@@ -6,15 +6,62 @@ def classify_port(name, hwid=''):
     raw = f'{name} {hwid}'.lower()
     if any(k in raw for k in ('bth', 'bluetooth', 'rfcomm')):
         return 'bluetooth', 'Bluetooth Serial', False
-    if any(k in raw for k in ('silab', 'cp210')):
+    if 'vid_303a' in raw or '303a:' in raw or 'jtag/serial' in raw:
+        return 'usb', 'Espressif USB Serial', True
+    if any(k in raw for k in ('silab', 'cp210', 'vid_10c4', '10c4:')):
         return 'usb', 'CP210x USB-UART', True
-    if 'ch34' in raw or 'wch' in raw:
+    if any(k in raw for k in ('ch343', 'ch9102', 'pid_55d3', 'pid_55d4', ':55d3', ':55d4')):
+        return 'usb', 'CH343/CH9102 USB-UART', True
+    if any(k in raw for k in ('ch34', 'wch', 'vid_1a86', '1a86:')):
         return 'usb', 'CH340 USB-UART', True
-    if any(k in raw for k in ('ftdi', 'vcp')):
+    if any(k in raw for k in ('ftdi', 'vcp', 'vid_0403', '0403:')):
         return 'usb', 'FTDI USB-UART', True
     if any(k in raw for k in ('usbser', 'usb', 'esp32', 'ttyacm', 'ttyusb')):
         return 'usb', 'USB Serial', True
     return 'serial', name, False
+
+
+def _infer_port_meta(name, hwid=''):
+    raw = f'{name} {hwid}'.lower()
+    vid_m = re.search(r'vid_([0-9a-f]{4})', raw) or re.search(r'([0-9a-f]{4}):[0-9a-f]{4}', raw)
+    pid_m = re.search(r'pid_([0-9a-f]{4})', raw) or re.search(r'[0-9a-f]{4}:([0-9a-f]{4})', raw)
+    vid = vid_m.group(1).upper() if vid_m else ''
+    pid = pid_m.group(1).upper() if pid_m else ''
+    iface = 'native-usb' if vid == '303A' and pid == '1001' else ('usb-uart' if vid in ('10C4', '1A86', '0403', '303A') or 'usb' in raw else 'serial')
+    return vid, pid, iface
+
+
+def _win32_usb_port_metadata():
+    if os.name != 'nt':
+        return {}
+    import winreg
+    meta = {}
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'SYSTEM\CurrentControlSet\Enum\USB') as root:
+            for i in range(winreg.QueryInfoKey(root)[0]):
+                vid_pid = winreg.EnumKey(root, i)
+                try:
+                    with winreg.OpenKey(root, vid_pid) as vp:
+                        for j in range(winreg.QueryInfoKey(vp)[0]):
+                            inst = winreg.EnumKey(vp, j)
+                            try:
+                                with winreg.OpenKey(vp, inst) as dev:
+                                    with winreg.OpenKey(dev, 'Device Parameters') as dp:
+                                        pname, _ = winreg.QueryValueEx(dp, 'PortName')
+                                    if isinstance(pname, str) and re.fullmatch(r'COM[0-9]+', pname):
+                                        friendly = ''
+                                        try:
+                                            friendly, _ = winreg.QueryValueEx(dev, 'FriendlyName')
+                                        except OSError:
+                                            pass
+                                        meta[pname] = {'hwid': vid_pid, 'friendly': str(friendly)}
+                            except OSError:
+                                pass
+                except OSError:
+                    pass
+    except OSError:
+        pass
+    return meta
 
 
 def port_sort_key(item):
@@ -25,6 +72,7 @@ def port_sort_key(item):
 def ports():
     if os.name == 'nt':
         import winreg
+        usb_meta = _win32_usb_port_metadata()
         result = []
         try:
             with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'HARDWARE\DEVICEMAP\SERIALCOMM') as key:
@@ -32,8 +80,21 @@ def ports():
                     name, port, _ = winreg.EnumValue(key, i)
                     if re.fullmatch('COM[0-9]+', port):
                         short = name.split(chr(92))[-1]
-                        kind, label, usb = classify_port(short)
-                        result.append({'port': port, 'name': short, 'label': label, 'kind': kind, 'usb': usb})
+                        extra = usb_meta.get(port, {})
+                        friendly = extra.get('friendly', '')
+                        hwid = extra.get('hwid', '')
+                        kind, label, usb = classify_port(f'{short} {friendly}', hwid)
+                        vid, pid, iface = _infer_port_meta(f'{short} {friendly}', hwid)
+                        result.append({
+                            'port': port,
+                            'name': friendly or short,
+                            'label': label,
+                            'kind': kind,
+                            'usb': usb,
+                            'vid': vid,
+                            'pid': pid,
+                            'usbInterface': iface,
+                        })
         except OSError:
             pass
         result.sort(key=port_sort_key)
@@ -45,15 +106,30 @@ def ports():
             desc = x.description or x.device
             hwid = getattr(x, 'hwid', '') or ''
             kind, label, usb = classify_port(desc, hwid)
-            result.append({'port': x.device, 'name': desc, 'label': desc if label == desc else label, 'kind': kind, 'usb': usb})
+            vid, pid, iface = _infer_port_meta(desc, hwid)
+            result.append({
+                'port': x.device,
+                'name': desc,
+                'label': desc if label == desc else label,
+                'kind': kind,
+                'usb': usb,
+                'vid': vid,
+                'pid': pid,
+                'usbInterface': iface,
+            })
         result.sort(key=port_sort_key)
         return result
     except ImportError:
         return []
 
 
+VALID_BAUDS = (9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600)
+
+
 class WindowsPort:
-    def __init__(self, port):
+    def __init__(self, port, baud=115200):
+        if baud not in VALID_BAUDS:
+            raise ValueError('Unsupported baud rate.')
         import ctypes as c
         from ctypes import wintypes as w
         k = c.WinDLL('kernel32', use_last_error=True)
@@ -71,7 +147,7 @@ class WindowsPort:
         try:
             dcb = c.create_string_buffer(28)
             w.DWORD.from_buffer(dcb).value = c.sizeof(dcb)
-            settings = 'baud=115200 parity=n data=8 stop=1 dtr=off rts=off'
+            settings = f'baud={baud} parity=n data=8 stop=1 dtr=off rts=off'
             if not k.GetCommState(self.handle, dcb) or not k.BuildCommDCBW(c.c_wchar_p(settings), dcb):
                 raise c.WinError(c.get_last_error())
             timeouts = (w.DWORD * 5)(0xffffffff, 0, 0, 0, 0)
@@ -94,12 +170,14 @@ class WindowsPort:
             self.handle = None
 
 
-def connect(port):
+def connect(port, baud=115200):
+    if baud not in VALID_BAUDS:
+        raise ValueError('Unsupported baud rate.')
     if port not in [p['port'] for p in ports()]:
         raise ValueError('Select a currently available USB serial port.')
     try:
         import serial
-        stream = serial.Serial(port=None, baudrate=115200, timeout=0)
+        stream = serial.Serial(port=None, baudrate=baud, timeout=0)
         stream.dtr = False
         stream.rts = False
         stream.port = port
@@ -107,7 +185,7 @@ def connect(port):
         return stream
     except ImportError:
         if os.name == 'nt':
-            return WindowsPort(port)
+            return WindowsPort(port, baud=baud)
         raise ValueError('PySerial is required on this system.')
 
 
@@ -187,12 +265,17 @@ def decode(line):
         'free_heap': d.get('free_heap') if type(d.get('free_heap')) is int and 0 <= d['free_heap'] <= 10_000_000 else None,
         'largest_blk': d.get('largest_blk') if type(d.get('largest_blk')) is int and 0 <= d['largest_blk'] <= 10_000_000 else None,
         'fw_ver': d['fw_ver'] if isinstance(d.get('fw_ver'), str) and len(d['fw_ver']) <= 16 else None,
+        'board': d['board'] if isinstance(d.get('board'), str) and len(d['board']) <= 24 else None,
+        'flash_mb': d.get('flash_mb') if type(d.get('flash_mb')) is int and 0 < d['flash_mb'] <= 128 else None,
+        'bare_board': d.get('bare_board') if type(d.get('bare_board')) is bool else None,
         'cal_ok': d.get('cal_ok') if type(d.get('cal_ok')) is bool else None,
         'ina_ovf': d.get('ina_ovf') if type(d.get('ina_ovf')) is bool else None,
         'nvs_ok': d.get('nvs_ok') if type(d.get('nvs_ok')) is bool else None,
         'nvs_boots': d.get('nvs_boots') if type(d.get('nvs_boots')) is int and 0 <= d['nvs_boots'] <= 10_000_000 else None,
         'nvs_faults': d.get('nvs_faults') if type(d.get('nvs_faults')) is int and 0 <= d['nvs_faults'] <= 10_000_000 else None,
         'cum_ah': _finite_float(d.get('cum_ah'), 0.0, 1e6),
+        'oled_ok': d.get('oled_ok') if type(d.get('oled_ok')) is bool else None,
+        'i2c_devs': [x for x in d.get('i2c_devs', [])[:8] if type(x) is int and 3 <= x <= 119] if isinstance(d.get('i2c_devs'), list) else None,
         'crc_ok': crc_ok,
     }
     hw_ai_valid = d.get('ai_valid') is True and r['valid']

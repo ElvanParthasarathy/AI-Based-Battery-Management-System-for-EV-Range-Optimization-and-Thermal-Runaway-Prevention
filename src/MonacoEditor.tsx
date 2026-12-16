@@ -73,16 +73,27 @@ export function languageFromFilename(name: string): string {
   return 'cpp'
 }
 
+export type CompilerMarker = {
+  line: number
+  col: number
+  severity: 'error' | 'warning'
+  message: string
+}
+
 export function MonacoEditor({
   value,
   language,
   readOnly = false,
+  markers = [],
+  jumpTo = null,
   onChange,
   onCursor
 }: {
   value: string
   language: string
   readOnly?: boolean
+  markers?: CompilerMarker[]
+  jumpTo?: { line: number; col: number; seq: number } | null
   onChange: (next: string) => void
   onCursor?: (line: number, column: number) => void
 }) {
@@ -200,6 +211,31 @@ export function MonacoEditor({
   useEffect(() => {
     editorRef.current?.updateOptions({ readOnly })
   }, [readOnly])
+
+  useEffect(() => {
+    const model = editorRef.current?.getModel()
+    if (!model) return
+    monaco.editor.setModelMarkers(
+      model,
+      'arduino-cli',
+      (markers || []).map(m => ({
+        startLineNumber: Math.max(1, m.line || 1),
+        startColumn: Math.max(1, m.col || 1),
+        endLineNumber: Math.max(1, m.line || 1),
+        endColumn: Math.max(2, (m.col || 1) + 12),
+        severity: m.severity === 'error' ? monaco.MarkerSeverity.Error : monaco.MarkerSeverity.Warning,
+        message: m.message
+      }))
+    )
+  }, [markers])
+
+  useEffect(() => {
+    const ed = editorRef.current
+    if (!ed || !jumpTo || !jumpTo.line) return
+    ed.revealPositionInCenter({ lineNumber: jumpTo.line, column: Math.max(1, jumpTo.col || 1) })
+    ed.setPosition({ lineNumber: jumpTo.line, column: Math.max(1, jumpTo.col || 1) })
+    ed.focus()
+  }, [jumpTo?.seq])
 
   return (
     <div ref={containerRef} className="monaco-host" aria-label="VS Code Multi-Language Editor">

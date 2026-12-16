@@ -32,7 +32,7 @@
 
 ## Circuit Diagram & Wiring Map
 
-The interactive schematic in [`circuit.js`](circuit.js), [`connections.js`](connections.js), and [`src/CircuitCard.tsx`](src/CircuitCard.tsx) models a classic **30-pin ESP32 (CP2102)** wired to an **INA219** current/voltage sensor, **0.96" SSD1306 OLED**, dual **DS18B20** temperature probes, **TB6612FNG** dual motor driver, **ARM / ECO** push buttons, **8-pixel WS2812** bar, and **piezo buzzer**.
+The interactive schematic in [`circuit.js`](circuit.js), [`connections.js`](connections.js), and [`src/CircuitCard.tsx`](src/CircuitCard.tsx) models a classic **30-pin ESP32 DevKit V1-compatible board** wired to an **INA219** current/voltage sensor, **0.96" SSD1306 OLED**, dual **DS18B20** temperature probes, **TB6612FNG** dual motor driver, **ARM / ECO** push buttons, **8-pixel WS2812** bar, and **piezo buzzer**.
 
 <div align="center">
   <img src="docs/CircuitDiagram.png" alt="ESP32 30-Pin BMS Circuit Schematic" width="96%" />
@@ -170,7 +170,9 @@ npm run electron:dev
 | Mode | Where It Runs | Firmware & Telemetry | Purpose |
 | :--- | :--- | :--- | :--- |
 | **Virtual ESP32 (QEMU)** | Windows Desktop App | Real `esp32:esp32:esp32` binaries compiled by Arduino CLI, flashed to 4 MB virtual SPI flash via `esptool 5.7.0`, executed in Espressif QEMU 9.2.2 | Default mode: compile, flash, verify byte-for-byte, boot, and monitor real Xtensa firmware with either **Virtual sensors** (UART1 sensor bridge synced with Virtual Build/Pins) or **Bare chip** (unmodified `BMS_Monitor.ino`) |
-| **USB ESP32** | Windows Desktop App & Local Python Server | Real classic 30-pin CP2102 ESP32 over USB (`115200` baud) | Read-only monitoring (`BENCH_OUTPUTS 0`), chip verification, explicit upload confirmation, independent SQLite runs |
+| **USB ESP32** | Windows Desktop App & Local Python Server | Classic 30-pin ESP32 DevKit V1 over USB-UART (`115200` baud) | Read-only monitoring (`BENCH_OUTPUTS 0`), chip verification, explicit upload confirmation, independent SQLite runs |
+
+The physical target in Firmware Studio is **DOIT ESP32 DEVKIT V1** with DIO flash at 40 MHz and the default 4 MB build layout. That layout describes the build. Disconnect the serial monitor, select the USB-UART COM port, and use **Detect chip and flash capacity** to measure the installed flash. The upload preflight requires a classic ESP32 and at least 4 MB of measured capacity before writing. The serial monitor defaults to 115200 baud.
 
 ### Virtual ESP32 (QEMU) Provisioning & Limitations
 - Inside **Firmware Studio** or **Workbench → Virtual board**, the installer ships with SHA-256 verified **Espressif QEMU `esp-develop-9.2.2-20261109`** (GPLv2) and **`esptool 5.7.0`** (GPLv2+) plus **precompiled default binaries**, so you can flash and boot Virtual ESP32 offline without downloading Arduino CLI first. See [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt) for licenses and source availability.
@@ -183,7 +185,7 @@ npm run electron:dev
 ## Hardware Plug-and-Play Quick Start
 
 1. Open **Jekel BMS**. Run the virtual checks in **Virtual Build**, then open **Firmware Studio → Prepare and compile**. The first custom compile downloads pinned Arduino CLI `1.5.1` and ESP32 core/libraries (`OneWire`, `DallasTemperature`, `Adafruit BusIO`, `GFX`, `SSD1306`) into `Jekel BMS Shared\tools`.
-2. Switch the top-bar selector to **USB ESP32**, keep physical lithium cells disconnected, connect only the bare CP2102 ESP32 over USB, and leave **Auto-connect USB ESP32** enabled.
+2. Switch the top-bar selector to **USB ESP32**, keep physical lithium cells disconnected, connect only the bare ESP32 DevKit V1 over USB, and leave **Auto-connect USB ESP32** enabled.
 3. The monitor ranks USB serial bridges (`CP210x`, `CH340`, `FTDI`), opens `115200 baud`, and validates incoming JSON frames (`schema: 1`):
 
 ```json

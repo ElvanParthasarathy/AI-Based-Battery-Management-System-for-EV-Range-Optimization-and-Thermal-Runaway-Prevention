@@ -34,7 +34,7 @@ Open **Analysis → Change range settings** to set your virtual pack size, trip 
 
 ## What is simulated
 
-The drawing uses the 30-pin ESP32 CP2102 board, two DS18B20 probes, INA219, OLED, two 300 RPM BO motors and wheels, TB6612FNG, 1S cell block, rocker, push buttons, 8-pixel WS2812 and active alarm from the parts list. The previous ESP32-S3 pin plan and power resistors are excluded. The charger, multimeter, assembly materials and spare parts are external to the model. The buzzer has a visual alarm only.
+The drawing shows the 30-pin ESP32 DevKit V1-compatible board, two DS18B20 probes, INA219, OLED, two 300 RPM BO motors and wheels, TB6612FNG, 1S cell block, rocker, push buttons, 8-pixel WS2812 and active alarm from the parts list. The charger, multimeter, assembly materials and spare parts are external to the model. The buzzer has a visual alarm only.
 
 - The Python controller samples once per simulated second. Control actions can add observations with the same timestamp. Time, charge and energy increase only on ticks.
 - The battery starts at 80% of an assumed 2.5 Ah. Voltage is a piecewise approximation with an assumed 0.11 Ω source resistance. Current comes from illustrative load curves. The INA219 model assumes a 0.100 Ω shunt. The current excludes USB electronics. Animated speed is illustrative. Starting transients, mechanical torque, actual cell protection and charging are outside this model.

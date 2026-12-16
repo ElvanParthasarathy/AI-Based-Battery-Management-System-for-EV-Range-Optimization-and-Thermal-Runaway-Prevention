@@ -7,7 +7,9 @@ import {complete,blank,layout,wires,join,normalize,ready,VirtualBoard,validateRi
 import {train,votes,samples} from '../src/experiment.js'
 import frozen from '../src/forestData.json' with {type:'json'}
 import boardTools from '../desktop/BoardTools.cjs'
-const {Tools,validPort}=boardTools
+import arduinoToolchain from '../desktop/ArduinoToolchain.cjs'
+const {Tools,validPort,CLASSIC_BOARD,bindBoardTools}=boardTools
+const {discoverLocalArduino,reuseLocalIndexesAndCli,cleanupTempCliDirs,parseCompilerDiagnostics,isValidCoreSpec,isValidLibSpec}=arduinoToolchain
 const sketch=await readFile('firmware/BMS_Monitor/BMS_Monitor.ino','utf8')
 const infer=(a,b)=>({votes:votes(frozen.trees,[b.v,b.i,b.tc,b.ta,b.tc-b.ta,(b.tc-a.tc)*1000/(b.ms-a.ms),b.w]),trees:100})
 test('build all 41 wires manually, reject wrong pins, missing parts and duplicates',()=>{
@@ -75,17 +77,20 @@ test('independent training and test runs, reproducible model and confusion count
 const ports=[{kind:'usb',port:'COM22',usb:true},{kind:'bluetooth',port:'COM7',usb:false}]
 const inspect=async()=>({ports,connected:''})
 const yes=async()=>true
-async function fixture(t,chip='ESP32-D0WD-V3'){
+async function fixture(t,chip='ESP32-D0WD-V3',flash='4MB'){
  const dir=await mkdtemp(path(tmpdir(),'bms-tools-'))
  t.after(()=>rm(dir,{recursive:true,force:true}))
  const calls=[]
  const tools=new Tools(dir,{run:async(file,args)=>{
    calls.push(args)
    if(args[0]==='compile')for(const suffix of ['bin','bootloader.bin','partitions.bin'])await writeFile(path(dir,'out','BMS_Monitor.ino.'+suffix),'fixture')
-   if(args.includes('chip_id'))return 'Chip is '+chip+' (revision v3.1)'
+   if(args.includes('flash_id'))return 'Chip is '+chip+' (revision v3.1)\n'+(flash === null ? '' : 'Detected flash size: '+flash)
  }})
- await tools.compile(sketch)
- return {tools,calls,dir}
+ const {mkdir}=await import('node:fs/promises')
+ await mkdir(path(tools.probe,'..'),{recursive:true})
+ await writeFile(tools.probe,'test-only probe')
+ const build=await tools.compile(sketch)
+ return {tools,calls,dir,build}
 }
 test('upload refuses Bluetooth, stale builds, busy ports, cancellation and chip mismatches',async t=>{
  const {tools,calls}=await fixture(t,'ESP32-S3')
@@ -95,7 +100,7 @@ test('upload refuses Bluetooth, stale builds, busy ports, cancellation and chip 
  await assert.rejects(tools.upload(sketch,'COM22',async()=>({ports,connected:'COM22'}),yes),/Disconnect/)
  assert.equal(await tools.upload(sketch,'COM22',inspect,async()=>false),false)
  assert.equal(calls.length,1)
- await assert.rejects(tools.upload(sketch,'COM22',inspect,yes),/classic/)
+ await assert.rejects(tools.upload(sketch,'COM22',inspect,yes),/classic/i)
  assert.ok(!calls.some(a=>a[0]==='upload'))
 })
 test('upload rechecks the board after confirmation and verifies local binaries',async t=>{
@@ -109,8 +114,8 @@ test('upload rechecks the board after confirmation and verifies local binaries',
 test('mock a confirmed classic chip and use the compiled binary set on the selected port',async t=>{
  const {tools,calls}=await fixture(t)
  assert.equal(await tools.upload(sketch,'COM22',inspect,yes),true)
- assert.ok(calls[1].includes('chip_id'))
- assert.deepEqual(calls[2].slice(0,5),['upload','-p','COM22','--fqbn','esp32:esp32:esp32'])
+ assert.ok(calls[1].includes('flash_id'))
+ assert.deepEqual(calls[2].slice(0,5),['upload','-p','COM22','--fqbn',CLASSIC_BOARD.fqbn])
  assert.ok(calls[2].includes(tools.output))
 })
 test('tool installation rejects an unexpected archive before extracting or executing',async t=>{
@@ -188,4 +193,145 @@ test('embedded C Random Forest and EKF SoC match host model and suspend cleanly 
  chk.press('arm');const r1=chk.tick()
  assert.equal(r1.calOk,true)
  assert.ok(Number.isFinite(r1.ekfBiasMa))
+})
+
+test('physical build targets DevKit V1 and checks independently detected flash capacity',async t=>{
+ const {tools,calls,build}=await fixture(t,'ESP32-D0WDQ6','8 MB')
+ assert.equal(CLASSIC_BOARD.fqbn,'esp32:esp32:esp32doit-devkit-v1:FlashFreq=40,UploadSpeed=115200')
+ assert.equal(calls[0][calls[0].indexOf('--fqbn')+1],CLASSIC_BOARD.fqbn)
+ assert.deepEqual(Object.keys(build.regions).map(Number),[0x1000,0x8000,0xe000,0x10000])
+ const probe=await tools.probeBoard('COM22',inspect)
+ assert.equal(probe.flashMb,8)
+ assert.equal(probe.port,'COM22')
+ assert.ok(!calls.some(a=>a[0]==='upload'))
+ assert.equal(await tools.upload(sketch,'COM22',inspect,yes),true)
+})
+
+test('upload blocks unknown or undersized physical flash capacity',async t=>{
+ for(const flash of [null,'2048KB']){
+   const {tools,calls}=await fixture(t,'ESP32-D0WDQ6',flash)
+   const detected=await tools.probeBoard('COM22',inspect)
+   assert.equal(detected.flashMb,flash===null?null:2)
+   await assert.rejects(tools.upload(sketch,'COM22',inspect,yes),/requires at least 4 MB/)
+   assert.ok(!calls.some(a=>a[0]==='upload'))
+ }
+})
+
+test('local Arduino discovery reuses CLI/indexes independently and Board/Library parsers validate specs',async t=>{
+ assert.ok(isValidCoreSpec('esp32:esp32@2.0.17'))
+ assert.ok(!isValidCoreSpec('esp32;calc'))
+ assert.ok(isValidLibSpec('Adafruit GFX Library@1.12.1'))
+ assert.ok(!isValidLibSpec('foo && rm -rf /'))
+
+ const diags=parseCompilerDiagnostics(
+   'C:\\Users\\Public\\.jbms-t\\BMS_Monitor\\BMS_Monitor\\BMS_Monitor.ino:42:9: error: expected \';\' before \'}\'\n' +
+   'C:\\foo\\BMS_Monitor.ino:18:3: warning: unused variable \'x\''
+ )
+ assert.equal(diags.length,2)
+ assert.deepEqual(diags[0],{file:'BMS_Monitor.ino',line:42,col:9,severity:'error',message:"expected ';' before '}'"})
+ assert.equal(diags[1].severity,'warning')
+
+ const {mkdir}=await import('node:fs/promises')
+ const fakeBase=await mkdtemp(path(tmpdir(),'bms-local-ard-'))
+ t.after(()=>rm(fakeBase,{recursive:true,force:true}))
+ const localApp=path(fakeBase,'LocalAppData')
+ const userProf=path(fakeBase,'UserProfile')
+ const ideCliDir=path(localApp,'Programs','Arduino IDE','resources','app','lib','backend','resources')
+ await mkdir(ideCliDir,{recursive:true})
+ await writeFile(path(localApp,'Programs','Arduino IDE','Arduino IDE.exe'),'stub-ide')
+ await writeFile(path(ideCliDir,'arduino-cli.exe'),'stub-cli-bin')
+ await mkdir(path(localApp,'Arduino15','packages','arduino','hardware','avr','1.8.8'),{recursive:true})
+ await writeFile(path(localApp,'Arduino15','package_index.json'),'{"packages":[]}')
+ await writeFile(path(localApp,'Arduino15','library_index.json'),'{"libraries":[]}')
+ await mkdir(path(userProf,'Documents','Arduino','libraries','OneWire'),{recursive:true})
+ await writeFile(path(userProf,'Documents','Arduino','libraries','OneWire','OneWire.h'),'// ow')
+
+ const discovered=await discoverLocalArduino({env:{LOCALAPPDATA:localApp,USERPROFILE:userProf}})
+ assert.equal(discovered.arduinoIdeInstalled,true)
+ assert.equal(discovered.hasPackageIndex,true)
+ assert.equal(discovered.hasLibraryIndex,true)
+ assert.equal(discovered.installedPackages[0].id,'arduino:avr')
+
+ const jekelRoot=path(fakeBase,'JekelTools')
+ const stubTools=new Tools(jekelRoot,{run:async(_exe,args)=>{
+   if(args.includes('version'))return 'arduino-cli  Version: 1.6.0 Commit: test'
+   if(args.includes('core')&&args.includes('list'))return JSON.stringify({platforms:[{id:'esp32:esp32',installed_version:'2.0.17',latest_version:'4.0.0',name:'esp32'}]})
+   if(args.includes('lib')&&args.includes('list'))return JSON.stringify({installed_libraries:[{library:{name:'OneWire',version:'2.3.8'}}]})
+   if(args.includes('lib')&&args.includes('search'))return JSON.stringify({libraries:[{name:'Adafruit INA219',latest:{version:'1.2.3',author:'Adafruit'}}]})
+   return ''
+ }})
+ const reused=await reuseLocalIndexesAndCli(stubTools,discovered,()=>{})
+ assert.equal(reused.copiedCli,true)
+ assert.deepEqual(reused.copiedIndexes.sort(),['library_index.json','package_index.json'])
+ assert.deepEqual(reused.copiedLibs,['OneWire'])
+
+ // Original IDE folder remains untouched while Jekel folder works independently
+ await mkdir(path(jekelRoot,'cli-stale1'),{recursive:true})
+ assert.equal(await cleanupTempCliDirs(jekelRoot),1)
+
+ const hc=await stubTools.healthCheck(discovered)
+ assert.equal(hc.cliExists,true)
+ assert.equal(hc.cliVersion,'1.6.0')
+ assert.equal(hc.espCore.installed,'2.0.17')
+ assert.equal(hc.requiredMissing.length,4)
+
+ const searchRes=await stubTools.searchLibs('INA219')
+ assert.equal(searchRes[0].name,'Adafruit INA219')
+
+ const installRoot=path(fakeBase,'FreshJekel')
+ const installer=new Tools(installRoot,{
+   request:()=>assert.fail('A compatible local CLI should bypass the archive download'),
+   run:stubTools.run
+ })
+ await mkdir(path(installer.probe,'..'),{recursive:true})
+ await writeFile(installer.probe,'stub-flasher')
+ await installer.install(()=>{}, undefined, {reuseLocal:true,discoveryEnv:{LOCALAPPDATA:localApp,USERPROFILE:userProf}})
+ assert.equal(await installer.available(),true)
+ assert.equal(await readFile(installer.exe,'utf8'),'stub-cli-bin')
+ assert.equal(await readFile(path(ideCliDir,'arduino-cli.exe'),'utf8'),'stub-cli-bin')
+})
+
+test('Board and Library Managers can search cached indexes without a network',async t=>{
+ const {mkdir}=await import('node:fs/promises')
+ const root=await mkdtemp(path(tmpdir(),'bms-offline-index-'))
+ t.after(()=>rm(root,{recursive:true,force:true}))
+ const tools=new Tools(root,{run:async(_exe,args)=>{
+   if(args.includes('list'))return '{"platforms":[]}'
+   throw Error('Index download failed')
+ }})
+ await mkdir(path(root,'data'))
+ await writeFile(tools.exe,'stub-cli')
+ await assert.rejects(tools.searchCores('esp32'),/board index unavailable/)
+ await assert.rejects(tools.searchLibs('INA219'),/library index unavailable/)
+ await writeFile(path(root,'data','package_esp32_index.json'),JSON.stringify({packages:[{name:'esp32',platforms:[{architecture:'esp32',name:'ESP32 Arduino',version:'2.0.17'}]}]}))
+ await writeFile(path(root,'data','library_index.json'),JSON.stringify({libraries:[{name:'Adafruit INA219',version:'1.2.3'}]}))
+ assert.equal((await tools.searchCores('esp32'))[0].id,'esp32:esp32')
+ assert.equal((await tools.searchLibs('INA219'))[0].version,'1.2.3')
+})
+
+test('Studio cancel interrupts the running process and permits retry',async t=>{
+ const root=await mkdtemp(path(tmpdir(),'bms-cancel-'))
+ t.after(()=>rm(root,{recursive:true,force:true}))
+ let pending
+ const started=new Promise(resolve=>{pending=resolve})
+ let retry=false
+ t.mock.method(Tools.prototype,'healthCheck',async function(){
+   if(!this._activeRunOpts||retry)return {ok:true}
+   await this.run(process.execPath,['-e','console.log("started"); setInterval(()=>{},1000)'],pending,5000,this._activeRunOpts)
+ })
+ const handlers=new Map(), home='http://127.0.0.1:8765/'
+ const mainFrame={url:home}, webContents={mainFrame}
+ await bindBoardTools({
+   ipcMain:{handle:(name,fn)=>handlers.set(name,fn),on(){}},
+   view:{webContents,on(){}},home,uiUrl:home,folder:root
+ })
+ const run=action=>handlers.get('board:run')({sender:webContents,senderFrame:mainFrame},action)
+ const work=run('toolchain:health')
+ await Promise.race([started,work.then(()=>assert.fail('Process exited before cancellation'))])
+ await run('task:cancel')
+ const cancelled=await work
+ assert.equal(cancelled.stage,'Cancelled')
+ assert.equal(cancelled.busy,false)
+ retry=true
+ assert.equal((await run('toolchain:health')).stage,'Toolchain healthy')
 })

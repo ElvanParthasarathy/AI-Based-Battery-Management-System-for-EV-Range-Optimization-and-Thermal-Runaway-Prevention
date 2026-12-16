@@ -2,6 +2,7 @@
 const { Tools } = require('../desktop/BoardTools.cjs')
 const fs = require('node:fs/promises')
 const { join } = require('node:path')
+const fsSync = require('node:fs')
 const { createHash } = require('node:crypto')
 
 const sha = data => createHash('sha256').update(data).digest('hex')
@@ -36,8 +37,12 @@ async function main() {
   if (require('../src/monitor.json').sourceHash !== sha(source)) {
     throw Error('Regenerate the virtual sketch after firmware changes')
   }
-  const toolsDir = process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : ''
+  let toolsDir = process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : ''
   const writePrebuilt = process.argv.includes('--prebuilt')
+  if (toolsDir && process.platform === 'win32' && !fsSync.existsSync(toolsDir)) {
+    const shortCand = join(process.env.PUBLIC || 'C:\\Users\\Public', '.jbms-t')
+    if (fsSync.existsSync(shortCand)) toolsDir = shortCand
+  }
   if (toolsDir) {
     const t = new Tools(toolsDir, { log: s => process.stdout.write(s) })
     if (!(await t.available())) await t.install(console.log)

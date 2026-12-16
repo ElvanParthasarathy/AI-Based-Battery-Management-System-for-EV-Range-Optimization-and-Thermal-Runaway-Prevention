@@ -29,7 +29,7 @@ def clean_cell(x):
 
 BOOT_PREFIXES = (
     b'ets ', b'rst:', b'configsip:', b'clk_drv:', b'mode:', b'load:', b'entry ',
-    b'Waiting', b'SPI_FAST_FLASH_BOOT', b'Build:', b'clk_div:', b'spi_flash:',
+    b'Waiting', b'SPI_FAST_FLASH_BOOT', b'ESP-ROM:', b'Build:', b'clk_div:', b'spi_flash:',
 )
 
 
@@ -48,9 +48,11 @@ class Lab:
         self.research = research or self.forest
         self.device = None
         self.port = ''
+        self.baud = 115200
         self.qemu_bridge = None
         self.qemu_profile = ''
         self.serial_log = []
+        self.serial_entries = []
         self.speed = 1
         self.ekf = Ekf2RcBias()
         self.thermal_history = []
@@ -79,6 +81,7 @@ class Lab:
         self.history = []
         self.events = []
         self.serial_log = []
+        self.serial_entries = []
         self.thermal_history = []
         self.ekf = Ekf2RcBias()
         self._analytics_cache.pop(source, None)
@@ -174,14 +177,19 @@ class Lab:
             stripped = line.strip()
             if not stripped:
                 continue
-            text_line = stripped.decode('utf-8', errors='replace')[:300]
+            text_line = stripped.decode('utf-8', errors='replace')[:1500]
+            ts_str = datetime.now().isoformat(timespec='milliseconds').split('T', 1)[1]
             self.serial_log.append(text_line)
             self.serial_log = self.serial_log[-120:]
+            if not hasattr(self, 'serial_entries'):
+                self.serial_entries = []
+            self.serial_entries.append({'ts': ts_str, 'text': text_line})
+            self.serial_entries = self.serial_entries[-120:]
             if not self.history and stripped.startswith(BOOT_PREFIXES):
                 self.note = (
                     'Virtual ESP32 booting in QEMU. Waiting for first frame.'
                     if self.source == 'qemu'
-                    else 'ESP32 booting at 115200 baud. Waiting for first frame.'
+                    else f'ESP32 booting at {self.baud} baud. Waiting for first frame.'
                 )
                 continue
             try:
@@ -205,9 +213,11 @@ class Lab:
                 if row['ms'] < last['ms'] or (row['seq'] == 0 and last['seq'] > 0):
                     rest = self.buf
                     saved_log = list(self.serial_log)
+                    saved_entries = list(getattr(self, 'serial_entries', []))
                     self.new_run(self.source, self.qemu_bridge.initial if self.qemu_bridge else 80)
                     self.buf = rest
                     self.serial_log = saved_log
+                    self.serial_entries = saved_entries
                     self.event(0, 'Controller restarted. New run opened.')
                     last = None
                 else:
@@ -288,11 +298,18 @@ class Lab:
                     self.speed = 1
                     self.new_run(value)
             elif cmd == 'connect' and self.source == 'hardware':
+                if isinstance(value, dict):
+                    target_port = value.get('port', '')
+                    baud = int(value.get('baud', 115200))
+                else:
+                    target_port = value
+                    baud = 115200
                 self.disconnect()
-                self.device = hardware.connect(value)
-                self.port = value
+                self.device = hardware.connect(target_port, baud=baud)
+                self.baud = baud
+                self.port = target_port
                 self.new_run('hardware')
-                self.event(0, f'Listening to {value} at 115200 baud.')
+                self.event(0, f'Listening to {target_port} at {baud} baud.')
             elif cmd == 'connect_qemu' and self.source == 'qemu':
                 if not isinstance(value, dict):
                     raise ValueError('Invalid QEMU connection configuration.')
@@ -431,6 +448,7 @@ class Lab:
                 source=self.source,
                 qemuProfile=self.qemu_profile,
                 port=self.port,
+                baud=self.baud,
                 note=self.note,
                 bad=self.bad,
                 link=link,
@@ -450,6 +468,7 @@ class Lab:
                 drive=qb.drive if qb else False,
                 oled={'ok': qb.oled_ok, 'lines': qb.oled_lines} if qb else None,
                 serialLog=self.serial_log[-80:] if not s else [],
+                serialEntries=getattr(self, 'serial_entries', [])[-80:] if not s else [],
                 report=report,
                 preview=bool((self.preview or qb) and link),
                 totals=self.totals,

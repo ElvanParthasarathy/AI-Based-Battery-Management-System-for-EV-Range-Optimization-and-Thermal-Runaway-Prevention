@@ -233,6 +233,56 @@ class AnalyticsAndTelemetryTests(unittest.TestCase):
         cold = ev_range.simulate_drive_cycle('mixed', eco=False, ambient_c=0.0)
         self.assertLess(cold['usableKwh'], flat['usableKwh'])
 
+    def test_usb_uart_port_detection_and_classic_bare_board_decode(self):
+        import json as _json
+        vid, pid, iface = hardware._infer_port_meta('CP2102 USB to UART', 'VID_10C4&PID_EA60')
+        self.assertEqual((vid, pid, iface), ('10C4', 'EA60', 'usb-uart'))
+
+        self.assertEqual(hardware.classify_port('CP2102 USB to UART', 'VID_10C4&PID_EA60'), ('usb', 'CP210x USB-UART', True))
+        self.assertEqual(hardware.classify_port('USB-Enhanced-SERIAL CH343', 'VID_1A86&PID_55D3'), ('usb', 'CH343/CH9102 USB-UART', True))
+        self.assertEqual(hardware.classify_port('BthModem0', ''), ('bluetooth', 'Bluetooth Serial', False))
+
+        bare_payload = {
+            'schema': 1,
+            'source': 'hardware',
+            'seq': 1,
+            'ms': 1250,
+            'valid': False,
+            'state': 'FAULT',
+            'reason': 'INA219 unavailable',
+            'eco': False,
+            'warn': False,
+            'motor_a': False,
+            'motor_b': False,
+            'board': 'esp32',
+            'flash_mb': 4,
+            'bare_board': True,
+            'oled_ok': False,
+            'i2c_devs': [60, 64, 999],
+            'ina_ok': False,
+            'cell_ok': False,
+            'air_ok': False,
+            'ai_ver': 'rf-100-v1',
+            'ai_valid': False,
+        }
+        prefix = _json.dumps(bare_payload, separators=(',', ':'))[:-1]
+        crc = hardware._crc8(prefix.encode('utf-8'))
+        rec = hardware.decode(f'{prefix},"crc8":"{crc:02X}"}}')
+        self.assertFalse(rec['valid'])
+        for k in ('v', 'i', 'tc', 'ta', 'ah', 'wh', 'w'):
+            self.assertIsNone(rec[k])
+        self.assertEqual(rec['diag']['board'], 'esp32')
+        self.assertEqual(rec['diag']['flash_mb'], 4)
+        self.assertIsNone(hardware.decode(_json.dumps(dict(bare_payload, flash_mb=None)))['diag']['flash_mb'])
+        self.assertTrue(rec['diag']['bare_board'])
+        self.assertFalse(rec['diag']['oled_ok'])
+        self.assertEqual(rec['diag']['i2c_devs'], [60, 64])
+        self.assertTrue(rec['diag']['crc_ok'])
+        self.assertFalse(rec['hw_ai']['valid'])
+
+        with self.assertRaises(ValueError):
+            hardware.connect('COM99', baud=12345)
+
 
 if __name__ == '__main__':
     unittest.main()

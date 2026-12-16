@@ -38,13 +38,13 @@ function Disclosure({className,label,hint,defaultOpen,children}:{
 type Sample={seq:number,ms:number,v:number|null,i:number|null,w:number|null,tc:number|null,ta:number|null,soc:number|null,soc_ekf?:number|null,soc_conf?:number|null,ekf_bias?:number|null,ah:number|null,wh:number|null,bus:number|null,shunt_mV:number|null,
   valid:boolean,state:string,mode:string,warn:boolean,eco:boolean,reason:string,motor_a:boolean,motor_b:boolean,ai:{votes:number,slope:number,trees:number,origin:string}|null,hw_ai?:any}
 type HistoryPoint=Pick<Sample,Sig|'seq'|'ms'|'valid'|'state'|'mode'>
-type Lab={id:number,source:string,qemuProfile?:string,drive?:boolean,oled?:{ok:boolean,lines:string[]}|null,serialLog?:string[],sec:number,total:number,port:string,bad:number,note:string,link:boolean,stale:boolean,
+type Lab={id:number,source:string,qemuProfile?:string,drive?:boolean,oled?:{ok:boolean,lines:string[]}|null,serialLog?:string[],serialEntries?:{ts:string,text:string}[],baud?:number,sec:number,total:number,port:string,bad:number,note:string,link:boolean,stale:boolean,
  current:Sample|null,local:Sample|null,history:HistoryPoint[],events:{sec:number,message:string}[],speed:number,paused:boolean,initial:number|null,
  scenario:string,ready:boolean,wires:string[],nets:string[],load:number|null,totals:Record<string,{seconds:number,wh:number}>,report:any,preview?:boolean,
  embeddedAi?:{ver:string,valid:boolean,votes:number,trees:number,us:number,risk:number,streak:number,slope:number}|null,
  thermalRisk?:{level:string,levelCode:number,advisoryOnly:boolean,votes?:number,slope?:number,deltaC?:number,streak?:number,reasons:string[],tteWarnS?:number|null,tteCutoffS?:number|null}|null,
  thermalHistory?:{sec:number,level:string,votes:number,tc:number|null,slope:number,reason:string}[],
- diagnostics?:{ina_ok?:boolean|null,cell_ok?:boolean|null,air_ok?:boolean|null,dt_ms?:number|null,jitter_ms?:number|null,free_heap?:number|null,largest_blk?:number|null,fw_ver?:string|null,cal_ok?:boolean|null,ina_ovf?:boolean|null,nvs_ok?:boolean|null,nvs_boots?:number|null,nvs_faults?:number|null,cum_ah?:number|null,crc_ok?:boolean|null,badFrames?:number}|null,
+ diagnostics?:{board?:string|null,flash_mb?:number|null,bare_board?:boolean|null,oled_ok?:boolean|null,i2c_devs?:number[]|null,ina_ok?:boolean|null,cell_ok?:boolean|null,air_ok?:boolean|null,dt_ms?:number|null,jitter_ms?:number|null,free_heap?:number|null,largest_blk?:number|null,fw_ver?:string|null,cal_ok?:boolean|null,ina_ovf?:boolean|null,nvs_ok?:boolean|null,nvs_boots?:number|null,nvs_faults?:number|null,cum_ah?:number|null,crc_ok?:boolean|null,badFrames?:number}|null,
  batteryAnalytics?:{source:string,runsCount:number,samplesCount:number,cumulativeAh:number,cumulativeWh:number,equivalentCycles:number,ratedCapacityAh:number,maxTempC:number|null,highRiskEvents:number,resistance:{r_int_ohm:number|null,samples:number,status:string,note:string},sohStatus:string,sohPct:number|null,rulCycles:number|null,sohNote:string}|null,
  rangeAnalytics?:{modelScope:string,benchNominalWh:number,remainingBenchWh:number|null,meanNormalW:number|null,meanEcoW:number|null,energySavingsPct:number|null,estRuntimeMinActive:number|null,estRuntimeMinNormal:number|null,estRuntimeMinEco:number|null,evPhysics?:{scope:string,assumptions?:{packKwh:number,ambientC:number},cycles:Record<string,{normal:{whPerKm:number,rangeKm:number},eco:{whPerKm:number,rangeKm:number},savingsPct:number,rangeGainKm:number}>}}|null}
 type Command=(cmd:string,value?:any)=>Promise<boolean>
@@ -451,7 +451,10 @@ function VirtualHardware({s,act,go,reset,readings}:{
 function Hardware({s,act,go,readings}:{s:Lab,act:Command,go:(i:number)=>void,readings:React.ReactNode}){
  const lang=useLang(),t=APP_TEXT[lang]
  const [list,ports]=useState<any[]>([]),[port,pick]=useState('')
+ const [baud]=useState(()=>Number(localStorage.getItem('bms-serial-baud')||115200)||115200)
  const [autoUsb,setAutoUsb]=useState(()=>localStorage.getItem('bms-hw-auto')!=='0')
+ const [motorWiredAck,setMotorWiredAck]=useState(false)
+ const [batteryWiredAck,setBatteryWiredAck]=useState(false)
  const skipAuto=useRef('')
  const connecting=useRef(false)
  const toggleAuto=(next:boolean)=>{
@@ -470,7 +473,7 @@ function Hardware({s,act,go,readings}:{s:Lab,act:Command,go:(i:number)=>void,rea
        const candidate=usb[0].port
        if(candidate && candidate!==skipAuto.current){
          connecting.current=true
-         void act('connect',candidate).finally(()=>{connecting.current=false})
+         void act('connect',{port:candidate,baud}).finally(()=>{connecting.current=false})
        }
      }
    }).catch(()=>ports([]))
@@ -506,7 +509,7 @@ function Hardware({s,act,go,readings}:{s:Lab,act:Command,go:(i:number)=>void,rea
    <button type="button" className="player-hero-btn" data-tone={s.port?'stop':'start'} disabled={!port&&!s.port}
      onClick={()=>{
        if(s.port){ skipAuto.current=s.port; void act('disconnect',s.port) }
-       else { skipAuto.current=''; void act('connect',port) }
+       else { skipAuto.current=''; void act('connect',{port,baud}) }
      }}>
      <PlugZap/><span>{s.port?'Disconnect':'Connect'}</span>
    </button>
@@ -521,11 +524,49 @@ function Hardware({s,act,go,readings}:{s:Lab,act:Command,go:(i:number)=>void,rea
          <CheckCircle aria-hidden="true"/><span>{label}</span>
        </li>)}
      </ul>
+     {s.diagnostics?.bare_board&&<div className="notice"><Cpu/>Bare controller verified over USB. Missing sensors report unavailable—never simulated zeros.</div>}
      {!s.note&&!s.port&&<p>{t.hwNoteConnect}</p>}
      <div className="notice"><Info/>{t.hwReadOnlyNotice}</div>
-     <dl><dt>{t.controller}</dt><dd>{s.current?.state?stateLabel(s.current.state,lang):'—'}</dd><dt>{t.motorCommand}</dt><dd>{s.current?.mode?stateLabel(s.current.mode,lang):'—'}</dd><dt>{t.acceptedFrames}</dt><dd>{s.total}</dd><dt>{t.rejectedLines}</dt><dd>{s.bad}</dd></dl>
+     <div className="notice"><Info/><span>For the 30-pin ESP32 DevKit V1 wiring, open <button className="text" onClick={()=>go(1)}>Pin Guide</button>.</span></div>
+     <dl>
+       <dt>{t.controller}</dt><dd>{s.current?.state?stateLabel(s.current.state,lang):'—'}</dd>
+       <dt>{t.motorCommand}</dt><dd>{s.current?.mode?stateLabel(s.current.mode,lang):'—'}</dd>
+       <dt>Controller chip</dt><dd>{s.diagnostics?.board?.toUpperCase()||'—'}</dd>
+       <dt>Physical flash</dt><dd>{s.diagnostics?.flash_mb?s.diagnostics.flash_mb+' MB':'—'}</dd>
+       <dt>Sensors</dt><dd>{s.diagnostics?.bare_board?'Bare USB (none attached)':s.diagnostics?`INA ${s.diagnostics.ina_ok?'OK':'—'} · Cell ${s.diagnostics.cell_ok?'OK':'—'} · Air ${s.diagnostics.air_ok?'OK':'—'}`:'—'}</dd>
+       <dt>I²C devices</dt><dd>{s.diagnostics?.i2c_devs?.length?s.diagnostics.i2c_devs.map(a=>'0x'+a.toString(16).toUpperCase()).join(', '):(framesLive?'None detected':'—')}</dd>
+       <dt>{t.acceptedFrames}</dt><dd>{s.total}</dd>
+       <dt>{t.rejectedLines}</dt><dd>{s.bad}</dd>
+     </dl>
      <p>{s.current?.reason?translateBackendText(s.current.reason,lang):t.hwReasonFallback}</p>
+     <Disclosure label="Hardware diagnostic stages (10 steps)">
+       <ul className="hw-steps">
+         {[
+           ['1. Controller identified', Boolean(s.diagnostics?.board||usbDetected)],
+           ['2. Firmware version ready', Boolean(s.diagnostics?.fw_ver)],
+           [`3. Serial link (${s.baud||baud} baud)`, Boolean(linkOpen&&framesLive)],
+           ['4. Physical flash capacity', Boolean(s.diagnostics?.flash_mb)],
+           ['5. I²C bus discovery', Boolean(s.diagnostics?.i2c_devs&&s.diagnostics.i2c_devs.length>0)],
+           ['6. INA219 voltage/current', Boolean(s.diagnostics?.ina_ok)],
+           ['7. DS18B20 temperature probes', Boolean(s.diagnostics?.cell_ok&&s.diagnostics?.air_ok)],
+           ['8. SSD1306 OLED', Boolean(s.diagnostics?.oled_ok)],
+           ['9. TB6612FNG driver (BENCH_OUTPUTS 0)', motorWiredAck],
+           ['10. Protected battery input', batteryWiredAck&&Boolean(s.diagnostics?.ina_ok)]
+         ].map(([label,ok])=><li key={String(label)} className={ok?'done':''}><CheckCircle aria-hidden="true"/><span>{label}</span></li>)}
+       </ul>
+       <div className="lab-actions compact">
+         <button type="button" onClick={()=>setMotorWiredAck(v=>!v)} aria-pressed={motorWiredAck}>
+           {motorWiredAck?'Motor wiring checked (BENCH_OUTPUTS 0)':'Confirm TB6612 wiring'}
+         </button>
+         <button type="button" onClick={()=>setBatteryWiredAck(v=>!v)} aria-pressed={batteryWiredAck}>
+           {batteryWiredAck?'Battery protection checked':'Confirm 1S protection wiring'}
+         </button>
+       </div>
+     </Disclosure>
      <ol className="hw-guide-list">{t.hwGuideSteps.map((step,i)=><li key={i}>{step}</li>)}</ol>
+     <Disclosure label={t.hwTroubleshootTitle}>
+       <ul className="hw-guide-list">{t.hwTroubleshootItems.map(([title,body],i)=><li key={i}><strong>{title}:</strong> {body}</li>)}</ul>
+     </Disclosure>
      <p className="footnote">{t.hwPinSummary}</p>
    </div>
  </section>
@@ -572,7 +613,7 @@ function Pins({s,act,id,setPart,net,row,onSelect}:{s:Lab,act:Command,id:string,s
  const lang=useLang(),t=APP_TEXT[lang]
  const rawPart=PARTS.find(p=>p.id===id)||PARTS[0],index=PARTS.indexOf(rawPart),p=getPartCopy(rawPart,lang)
  // A wire can appear in several rows, including the resistor notes.
- const active=row>=0?row:net?p.pins.findIndex(pin=>pin[0]===net):-1
+ const active=row>=0?row:net?p.pins.findIndex((pin:readonly string[])=>pin[0]===net):-1
  return <section className="category-card static-card panel pins component-card" id="pin-inspector">
    <h2 className="inspector-heading">Component</h2>
    <div className="component-row">
@@ -584,7 +625,7 @@ function Pins({s,act,id,setPart,net,row,onSelect}:{s:Lab,act:Command,id:string,s
    <div className="between"><h3>{p.part}</h3><small>{index+1} / {PARTS.length}</small></div>
    {rawPart.hold&&<div className="notice amber"><AlertTriangle/>{t.simOnlyWarn}</div>}
    <div className="pinlist-group">
-     {p.pins.map((pin,i)=><PinCard key={id+'-'+i} s={s} act={act} pin={pin} index={i}
+     {p.pins.map((pin:readonly string[],i:number)=><PinCard key={id+'-'+i} s={s} act={act} pin={pin} index={i}
        expanded={i===active} toggle={()=>i===active?onSelect('',-1):onSelect(pin[0],i)}/>)}
    </div>
    <Disclosure label="Component notes">
@@ -1201,7 +1242,7 @@ function App(){
  const mappingCard = (
    <section className="category-card static-card panel mapping">
    <button className="icon print-pins" aria-label={t.printPdf} title={t.printPdf} onClick={()=>window.print()}><Printer/></button>
-   <Disclosure label={<><Layers/>Connections</>}><p>{t.mappingLead}</p><div className="table-scroll">
+   <Disclosure label={<><Layers/>30-pin ESP32 connections</>}><p>{t.mappingLead}</p><div className="table-scroll">
    <table><thead><tr><th>{t.thComponent}</th><th>{t.thFrom}</th><th>{t.thTo}</th><th>{t.thCheck}</th></tr></thead><tbody>{PARTS.flatMap(rawP=>{const cp=getPartCopy(rawP,language);return cp.pins.map(([n,a,b,d],i)=><tr key={rawP.id+i}><td><button className="text" onClick={()=>openPart(rawP.id,n,true,i)}>{cp.name}</button></td><td data-label={t.thFrom}>{a}</td><td data-label={t.thTo}>{b}</td><td>{d}</td></tr>)})}</tbody></table></div></Disclosure></section>
  )
 
@@ -1219,7 +1260,7 @@ function App(){
  {message&&<div className="toast" role="alert">{message}</div>}
  <div className="category-grid lab-grid">
   {tab===5&&<Workshop go={go} s={s} act={act}/>}
-  {tab===6&&<Firmware s={s} go={go} act={act} target={hwTarget} onBusy={setStudioBusy} switchingTarget={switching}/>}
+  {tab===6&&<Firmware s={s} go={go} act={act} target={hwTarget} onBusy={setStudioBusy} switchingTarget={switching} serialPlotter={(rows,off)=><Chart rows={rows} offline={off} className="bench-chart" label="Serial plotter"/>}/>}
   {tab===7&&<Guide key={targetValue} go={go} s={s} target={hwTarget}/>}
  {tab===2&&notices}
  {tab===0&&<WorkspaceColumns className="bench-layout" primary={

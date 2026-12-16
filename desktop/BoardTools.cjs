@@ -1,12 +1,31 @@
 // Desktop-only. No serial or process-launch endpoint is exposed over HTTP.
-const { join, resolve } = require('node:path')
+const { join, resolve, basename } = require('node:path')
 const fs = require('node:fs/promises')
 const fsSync = require('node:fs')
 const { createHash } = require('node:crypto')
 const { spawn } = require('node:child_process')
 const { QemuManager, createEsptoolProgressTracker } = require('./QemuManager.cjs')
+const {
+  PINNED_ESP32_CORE,
+  REQUIRED_LIBRARIES,
+  isValidCoreSpec,
+  isValidLibSpec,
+  discoverLocalArduino,
+  reuseLocalIndexesAndCli,
+  cleanupTempCliDirs,
+  parseJsonSafe,
+  parseCompilerDiagnostics
+} = require('./ArduinoToolchain.cjs')
 
+const CLASSIC_BOARD = {
+  label: 'ESP32 DevKit V1 (30-pin)',
+  fqbn: 'esp32:esp32:esp32doit-devkit-v1:FlashFreq=40,UploadSpeed=115200',
+  bootloaderOffset: 0x1000,
+  minimumFlashMb: 4,
+  partitions: 'default 4 MB partition layout'
+}
 const target = 'esp32:esp32:esp32'
+const classicChip = /^ESP32(?:-(?:D0WD\w*|D2WD\w*|U4WD\w*|PICO-\w+|S0WD)(?:-[a-z0-9]+)*)?(?:\s|\(|$)/i
 const core = 'esp32:esp32@2.0.17'
 const index = 'https://espressif.github.io/arduino-esp32/package_esp32_index.json'
 const libs = [
@@ -22,23 +41,53 @@ const hash = data => createHash('sha256').update(data).digest('hex')
 const recipe = hash([sha, core, ...libs].join('|'))
 const readyFiles = ['bootloader.bin', 'partitions.bin', 'bin'].map(s => 'BMS_Monitor.ino.' + s)
 
-function processRun(exe, args, log, timeout = 1200000) {
+function processRun(exe, args, log, timeout = 1200000, runOpts = {}) {
   return new Promise((resolveRun, reject) => {
-    const child = spawn(exe, args, { shell: false, windowsHide: true, timeout, stdio: ['ignore', 'pipe', 'pipe'] })
+    if (runOpts.signal?.aborted) return reject(new Error('Task cancelled.'))
+    let cancelled = false
+    const spawnOpts = {
+      shell: false,
+      windowsHide: true,
+      timeout,
+      stdio: ['ignore', 'pipe', 'pipe']
+    }
+    if (runOpts && runOpts.env) spawnOpts.env = { ...process.env, ...runOpts.env }
+    const child = spawn(exe, args, spawnOpts)
+    const onAbort = () => {
+      cancelled = true
+      try { child.kill() } catch {}
+    }
+    if (runOpts && runOpts.signal) {
+      if (runOpts.signal.aborted) {
+        onAbort()
+      } else {
+        runOpts.signal.addEventListener('abort', onAbort, { once: true })
+      }
+    }
     let tail = ''
+    let json = ''
     for (const stream of [child.stdout, child.stderr]) {
       stream.on('data', chunk => {
         const text = chunk.toString().replace(/\x1b\[[0-9;]*m/g, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n')
-        tail = (tail + text).slice(-12000)
-        log(text)
+        if (runOpts.captureJson && stream === child.stdout) {
+          json += text
+        } else {
+          tail = (tail + text).slice(-12000)
+          log(text)
+        }
       })
     }
-    child.once('error', reject)
-    child.once('close', code =>
-      code === 0
-        ? resolveRun(tail)
+    child.once('error', err => {
+      runOpts?.signal?.removeEventListener?.('abort', onAbort)
+      reject(cancelled ? new Error('Task cancelled.') : err)
+    })
+    child.once('close', code => {
+      runOpts?.signal?.removeEventListener?.('abort', onAbort)
+      if (cancelled) return reject(new Error('Task cancelled.'))
+      return code === 0
+        ? resolveRun(runOpts.captureJson ? json : tail)
         : reject(new Error(tail.trim().slice(-1000) || 'Tool stopped. Check installation and retry.'))
-    )
+    })
   })
 }
 
@@ -51,7 +100,7 @@ function validateSketchSource(source) {
     throw Error('Choose a single non-empty sketch under 140,000 characters.')
   }
   if (!/\bvoid\s+setup\s*\(/.test(source) || !/\bvoid\s+loop\s*\(/.test(source)) {
-    throw Error('Sketch must define both setup() and loop() functions for classic ESP32.')
+    throw Error('Sketch must define both setup() and loop() functions for ESP32.')
   }
 }
 
@@ -143,72 +192,308 @@ class Tools {
     fsSync.writeFileSync(this.config, expected)
   }
 
-  cli(args, onChunk) {
+  cli(args, onChunk, runOpts = null) {
     this.syncConfig()
-    return this.run(
-      this.exe,
-      [...args, '--config-file', this.config, '--no-color'],
-      onChunk ? chunk => { this.log(chunk); onChunk(chunk) } : this.log
-    )
+    const logFn = onChunk ? chunk => { this.log(chunk); onChunk(chunk) } : this.log
+    const effectiveOpts = runOpts ? { ...this._activeRunOpts, ...runOpts } : this._activeRunOpts
+    const fullArgs = [...args, '--config-file', this.config, '--no-color']
+    if (effectiveOpts) return this.run(this.exe, fullArgs, logFn, 1200000, effectiveOpts)
+    return this.run(this.exe, fullArgs, logFn)
   }
 
-  async install(stage, progress = () => {}) {
+  async install(stage, progress = () => {}, opts = {}) {
     await fs.mkdir(this.root, { recursive: true })
-    const dir = await fs.mkdtemp(join(this.root, 'cli-'))
-    stage('Downloading Arduino CLI')
-    const res = await this.request(cliURL, { signal: AbortSignal.timeout(180000) })
-    if (!res.ok) throw Error('Cannot download Arduino CLI. Check your internet connection.')
-    const total = Number(res.headers?.get?.('content-length') || 0)
-    let archive
-    if (total > 0 && res.body && typeof res.body.getReader === 'function') {
-      const reader = res.body.getReader()
-      const chunks = []
-      let received = 0
-      let lastPct = -1
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) break
-        if (value && value.byteLength) {
-          chunks.push(Buffer.from(value))
-          received += value.byteLength
-          const pct = Math.min(100, Math.round((received / total) * 100))
-          if (pct !== lastPct) {
-            lastPct = pct
-            progress({
-              percent: pct,
-              phase: 'downloading',
-              label: `Downloading Arduino CLI · ${(received / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB`
-            })
+    await cleanupTempCliDirs(this.root)
+    let dir = ''
+    try {
+      let haveCli = false
+      let localInfo = null
+      if (opts && opts.reuseLocal) {
+        localInfo = await discoverLocalArduino({ env: opts.discoveryEnv })
+        const reused = await reuseLocalIndexesAndCli(this, localInfo, stage)
+        haveCli = reused.copiedCli || fsSync.existsSync(this.exe)
+      }
+      if (!haveCli) {
+        dir = await fs.mkdtemp(join(this.root, 'cli-'))
+        stage('Downloading Arduino CLI')
+        const fetchSignal = opts?.signal
+          ? AbortSignal.any([AbortSignal.timeout(180000), opts.signal])
+          : AbortSignal.timeout(180000)
+        const res = await this.request(cliURL, { signal: fetchSignal })
+        if (!res.ok) throw Error('Cannot download Arduino CLI. Check your internet connection.')
+        const total = Number(res.headers?.get?.('content-length') || 0)
+        let archive
+        if (total > 0 && res.body && typeof res.body.getReader === 'function') {
+          const reader = res.body.getReader()
+          const chunks = []
+          let received = 0
+          let lastPct = -1
+          while (true) {
+            const { done, value } = await reader.read()
+            if (done) break
+            if (value && value.byteLength) {
+              chunks.push(Buffer.from(value))
+              received += value.byteLength
+              const pct = Math.min(100, Math.round((received / total) * 100))
+              if (pct !== lastPct) {
+                lastPct = pct
+                progress({
+                  percent: pct,
+                  phase: 'downloading',
+                  label: `Downloading Arduino CLI · ${(received / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB`
+                })
+              }
+            }
           }
+          archive = Buffer.concat(chunks)
+        } else {
+          archive = Buffer.from(await res.arrayBuffer())
+        }
+        if (hash(archive) !== sha) throw Error('Arduino CLI verification failed. Retry the download.')
+        const zip = join(dir, 'tools.zip')
+        await fs.writeFile(zip, archive)
+        await this.run(join(process.env.SystemRoot, 'System32', 'tar.exe'), ['-xf', zip, '-C', dir], this.log)
+        await fs.copyFile(join(dir, 'arduino-cli.exe'), this.exe)
+        await fs.unlink(zip)
+      }
+      this.syncConfig()
+      const pkgIdxExists = fsSync.existsSync(join(this.root, 'data', 'package_index.json'))
+      if (!pkgIdxExists) {
+        stage('Checking board and library indexes')
+        await this.cli(['core', 'update-index'], createCliProgressTracker('Updating board index', progress))
+      } else {
+        stage('Refreshing board and library indexes')
+        try {
+          await this.cli(['core', 'update-index'], createCliProgressTracker('Updating board index', progress))
+        } catch {}
+      }
+      stage('Installing ESP32 compiler package')
+      await this.cli(['core', 'install', core], createCliProgressTracker('Installing ESP32 compiler', progress))
+      stage('Installing the sensor and OLED libraries')
+      await this.cli(['lib', 'install', '--no-deps', ...libs], createCliProgressTracker('Installing ESP32 libraries', progress))
+      await fs.access(this.probe)
+      await fs.writeFile(this.done, JSON.stringify({ recipe, cli: hash(await fs.readFile(this.exe)) }))
+    } finally {
+      if (dir) await fs.rm(dir, { recursive: true, force: true }).catch(() => {})
+      await cleanupTempCliDirs(this.root)
+    }
+  }
+
+  async inspectArtifacts() {
+    const out = {}
+    for (const [key, dir] of [
+      ['esp32', this.output],
+      ['virtual', this.virtualOutput]
+    ]) {
+      const files = []
+      for (const name of readyFiles) {
+        try {
+          const st = await fs.stat(join(dir, name))
+          files.push({ name, size: st.size, mtime: st.mtime.toISOString() })
+        } catch {}
+      }
+      out[key] = { dir, ready: files.length === readyFiles.length, files }
+    }
+    return out
+  }
+
+  async listCores() {
+    if (!fsSync.existsSync(this.exe)) return []
+    const raw = await this.cli(['core', 'list', '--format', 'json'], () => {}, { captureJson: true })
+    const parsed = parseJsonSafe(raw, {})
+    const list = Array.isArray(parsed) ? parsed : (parsed.platforms || [])
+    return list.map(p => ({
+      id: p.id || '',
+      installed: p.installed_version || p.installed || '',
+      latest: p.latest_version || p.latest || '',
+      name: p.name || p.id || ''
+    }))
+  }
+
+  async searchCores(query = 'esp32') {
+    if (!fsSync.existsSync(this.exe)) return []
+    const q = isValidCoreSpec(query) || isValidLibSpec(query) ? query.trim() : 'esp32'
+    const parsed = await this.searchIndex(['core', 'search', q], 'board', async () => {
+      const dataDir = join(this.root, 'data')
+      const indexes = (await fs.readdir(dataDir)).filter(name => /^package(?:_[\w-]+)?_index\.json$/.test(name))
+      if (!indexes.length) throw Error('Missing board index')
+      const installed = new Map((await this.listCores()).map(core => [core.id, core.installed]))
+      const platforms = new Map()
+      for (const name of indexes) {
+        const { packages } = JSON.parse(await fs.readFile(join(dataDir, name), 'utf8'))
+        for (const pkg of packages) for (const platform of pkg.platforms || []) {
+          const id = `${pkg.name}:${platform.architecture}`
+          const searchable = [id, platform.name, ...(platform.boards || []).map(board => board.name)].join(' ').toLowerCase()
+          if (!searchable.includes(q.toLowerCase())) continue
+          const entry = platforms.get(id) || { id, name: platform.name, installed_version: installed.get(id), releases: {} }
+          entry.releases[platform.version] = true
+          entry.latest_version ||= platform.version
+          platforms.set(id, entry)
         }
       }
-      archive = Buffer.concat(chunks)
-    } else {
-      archive = Buffer.from(await res.arrayBuffer())
-    }
-    if (hash(archive) !== sha) throw Error('Arduino CLI verification failed. Retry the download.')
-    const zip = join(dir, 'tools.zip')
-    await fs.writeFile(zip, archive)
-    await this.run(join(process.env.SystemRoot, 'System32', 'tar.exe'), ['-xf', zip, '-C', dir], this.log)
-    await fs.copyFile(join(dir, 'arduino-cli.exe'), this.exe)
-    await fs.unlink(zip)
-    await fs.writeFile(
-      this.config,
-      JSON.stringify({
-        board_manager: { additional_urls: [index] },
-        network: { connection_timeout: '180s' },
-        directories: { data: join(this.root, 'data'), downloads: join(this.root, 'downloads'), user: join(this.root, 'user') },
-        build_cache: { path: join(this.root, 'cache') }
+      return { platforms: [...platforms.values()] }
+    })
+    const list = Array.isArray(parsed) ? parsed : (parsed.platforms || [])
+    return list.slice(0, 20).map(p => ({
+      id: p.id || '',
+      latest: p.latest_version || p.latest || '',
+      installed: p.installed_version || '',
+      name: p.name || p.id || '',
+      releases: Object.keys(p.releases || {}).slice(-8)
+    }))
+  }
+
+  async installCore(spec, progress = () => {}) {
+    if (!isValidCoreSpec(spec)) throw Error('Invalid board package identifier.')
+    await this.cli(['core', 'install', spec.trim()], createCliProgressTracker(`Installing ${spec.trim()}`, progress))
+    await fs.writeFile(this.done, JSON.stringify({ recipe, cli: hash(await fs.readFile(this.exe)) })).catch(() => {})
+  }
+
+  async upgradeCore(spec, progress = () => {}) {
+    if (!isValidCoreSpec(spec)) throw Error('Invalid board package identifier.')
+    await this.cli(['core', 'upgrade', spec.trim()], createCliProgressTracker(`Upgrading ${spec.trim()}`, progress))
+  }
+
+  async removeCore(spec) {
+    if (!isValidCoreSpec(spec)) throw Error('Invalid board package identifier.')
+    await this.cli(['core', 'uninstall', spec.trim()])
+  }
+
+  async listLibs() {
+    if (!fsSync.existsSync(this.exe)) return []
+    const raw = await this.cli(['lib', 'list', '--format', 'json'], () => {}, { captureJson: true })
+    const parsed = parseJsonSafe(raw, {})
+    const list = Array.isArray(parsed) ? parsed : (parsed.installed_libraries || [])
+    return list.map(item => {
+      const lib = item.library || item
+      const rel = item.release || {}
+      return {
+        name: lib.name || '',
+        version: lib.version || '',
+        latest: rel.version || lib.version || '',
+        author: lib.author || '',
+        category: lib.category || '',
+        website: lib.website || '',
+        sentence: lib.sentence || '',
+        location: lib.location || ''
+      }
+    })
+  }
+
+  async searchLibs(query) {
+    if (!fsSync.existsSync(this.exe)) return []
+    if (!isValidLibSpec(query)) throw Error('Enter a valid library name to search.')
+    const q = query.trim()
+    const parsed = await this.searchIndex(['lib', 'search', '--omit-releases-details', `name:"${q}"`], 'library', async () => {
+      const { libraries } = JSON.parse(await fs.readFile(join(this.root, 'data', 'library_index.json'), 'utf8'))
+      const matches = new Map()
+      for (const entry of libraries) {
+        if (entry.name.toLowerCase().includes(q.toLowerCase())) matches.set(entry.name, { name: entry.name, latest: entry })
+      }
+      return { libraries: [...matches.values()] }
+    })
+    const list = Array.isArray(parsed) ? parsed : (parsed.libraries || [])
+    return list.slice(0, 24).map(lib => ({
+      name: lib.name || '',
+      version: lib.latest?.version || '',
+      author: lib.latest?.author || '',
+      category: lib.latest?.category || '',
+      sentence: lib.latest?.sentence || ''
+    }))
+  }
+
+  async searchIndex(args, label, readCache) {
+    try {
+      const raw = await this.cli([...args, '--format', 'json'], () => {}, {
+        captureJson: true,
+        env: { ARDUINO_NETWORK_CONNECTION_TIMEOUT: '5s' }
       })
-    )
-    stage('Checking board and library indexes')
-    await this.cli(['core', 'update-index'], createCliProgressTracker('Updating board index', progress))
-    stage('Installing the classic ESP32 compiler')
-    await this.cli(['core', 'install', core], createCliProgressTracker('Installing classic ESP32 compiler', progress))
-    stage('Installing the sensor and OLED libraries')
-    await this.cli(['lib', 'install', '--no-deps', ...libs], createCliProgressTracker('Installing ESP32 libraries', progress))
-    await fs.access(this.probe)
-    await fs.writeFile(this.done, JSON.stringify({ recipe, cli: hash(await fs.readFile(this.exe)) }))
+      return JSON.parse(raw)
+    } catch (err) {
+      if (this._activeRunOpts?.signal.aborted) throw err
+      try {
+        const cached = await readCache()
+        this.log(`Using the cached Arduino ${label} index.\n`)
+        return cached
+      } catch {
+        throw Error(`Arduino ${label} index unavailable. Connect to the internet and retry. ${err.message}`)
+      }
+    }
+  }
+
+  async installLib(spec, progress = () => {}) {
+    if (!isValidLibSpec(spec)) throw Error('Invalid library name or version.')
+    await this.cli(['lib', 'install', spec.trim()], createCliProgressTracker(`Installing library ${spec.trim()}`, progress))
+  }
+
+  async upgradeLib(name, progress = () => {}) {
+    if (!isValidLibSpec(name)) throw Error('Invalid library name.')
+    await this.cli(['lib', 'upgrade', name.trim()], createCliProgressTracker(`Upgrading ${name.trim()}`, progress))
+  }
+
+  async removeLib(name) {
+    if (!isValidLibSpec(name)) throw Error('Invalid library name.')
+    await this.cli(['lib', 'uninstall', name.trim()])
+  }
+
+  async importLibZip(zipPath) {
+    await fs.access(zipPath)
+    await this.cli(['lib', 'install', '--zip-path', zipPath], null, { env: { ARDUINO_LIBRARY_ENABLE_UNSAFE_INSTALL: 'true' } })
+  }
+
+  async importLibFolder(dirPath) {
+    const props = join(dirPath, 'library.properties')
+    let libName = basename(dirPath).replace(/[^a-z0-9 ._-]/gi, '_')
+    try {
+      const txt = await fs.readFile(props, 'utf8')
+      const m = /^name=(.+)$/m.exec(txt)
+      if (m) libName = m[1].trim().replace(/[^a-z0-9 ._-]/gi, '_')
+    } catch {}
+    if (!libName) throw Error('Selected folder is missing a valid library name.')
+    const targetDir = join(this.root, 'user', 'libraries', libName)
+    await fs.mkdir(join(this.root, 'user', 'libraries'), { recursive: true })
+    await fs.cp(dirPath, targetDir, { recursive: true })
+    return libName
+  }
+
+  async healthCheck(localOverride = null) {
+    const cliExists = fsSync.existsSync(this.exe)
+    let cliVersion = ''
+    if (cliExists) {
+      try {
+        const out = await this.run(this.exe, ['version', '--no-color'], () => {}, 10000)
+        const m = /Version:\s*([^\s]+)/i.exec(out)
+        cliVersion = m ? m[1] : out.trim().slice(0, 40)
+      } catch {}
+    }
+    const [esptoolOk, bootApp0Ok, cores, libraries, artifacts, localArduino] = await Promise.all([
+      fs.access(this.probe).then(() => true).catch(() => false),
+      fs.access(this.bootApp0).then(() => true).catch(() => false),
+      cliExists ? this.listCores().catch(() => []) : [],
+      cliExists ? this.listLibs().catch(() => []) : [],
+      this.inspectArtifacts(),
+      localOverride ? Promise.resolve(localOverride) : discoverLocalArduino()
+    ])
+    const installedLibNames = new Set(libraries.map(l => l.name))
+    const requiredMissing = REQUIRED_LIBRARIES.filter(spec => !installedLibNames.has(spec.split('@')[0]))
+    const espCore = cores.find(c => c.id === 'esp32:esp32') || null
+    const ok = Boolean(cliExists && cliVersion && esptoolOk && bootApp0Ok && espCore && requiredMissing.length === 0)
+    return {
+      ok,
+      root: this.root,
+      cliExists,
+      cliVersion,
+      esptoolOk,
+      bootApp0Ok,
+      pinnedCore: PINNED_ESP32_CORE,
+      espCore,
+      cores,
+      libraries,
+      requiredMissing,
+      artifacts,
+      localArduino,
+      checkedAt: new Date().toISOString()
+    }
   }
 
   async fingerprints(outputDir = this.output) {
@@ -216,8 +501,9 @@ class Tools {
   }
 
   regionPaths(outputDir = this.output) {
+    const bootOff = CLASSIC_BOARD.bootloaderOffset
     return {
-      0x1000: join(outputDir, 'BMS_Monitor.ino.bootloader.bin'),
+      [bootOff]: join(outputDir, 'BMS_Monitor.ino.bootloader.bin'),
       0x8000: join(outputDir, 'BMS_Monitor.ino.partitions.bin'),
       0xe000: this.bootApp0,
       0x10000: join(outputDir, 'BMS_Monitor.ino.bin')
@@ -225,7 +511,6 @@ class Tools {
   }
 
   async compile(source) {
-    this.build = null
     this.builds.production = null
     if (!source || source.length > 140000 || source.includes('\0')) {
       throw Error('Choose a single non-empty sketch under 140,000 characters.')
@@ -233,18 +518,18 @@ class Tools {
     await fs.mkdir(this.sketch, { recursive: true })
     await fs.mkdir(this.output, { recursive: true })
     await fs.writeFile(join(this.sketch, 'BMS_Monitor.ino'), source)
-    await this.cli(['compile', '--fqbn', target, '--output-dir', this.output, '--jobs', '1', this.sketch])
-    const files = await this.fingerprints(this.output)
-    this.build = { source, files }
-    this.builds.production = {
+    await this.cli(['compile', '--fqbn', CLASSIC_BOARD.fqbn, '--output-dir', this.output, '--jobs', '1', this.sketch])
+    const entry = {
       profile: 'production',
       source,
       sketchHash: hash(source),
-      files,
+      files: await this.fingerprints(this.output),
+      sketchDir: this.sketch,
       outputDir: this.output,
-      regions: this.regionPaths(this.output)
+      regions: this.regionPaths()
     }
-    return this.builds.production
+    this.builds.production = entry
+    return entry
   }
 
   async compileVirtual(source, halHeaderPath) {
@@ -279,7 +564,7 @@ class Tools {
   }
 
   async verifyBuild(profile, source) {
-    const build = profile === 'virtual' ? this.builds.virtual : this.builds.production || this.build
+    const build = profile === 'virtual' ? this.builds.virtual : this.builds.production
     if (!build || build.source !== source) {
       throw Error('The sketch changed. Compile this version first.')
     }
@@ -293,37 +578,100 @@ class Tools {
     return build
   }
 
+  async probeBoard(port, inspect, fallbackProbe = '') {
+    const { ports, connected } = await inspect()
+    if (connected) {
+      throw Error('Disconnect the serial monitor before probing.')
+    }
+    if (!validPort(port, ports)) {
+      throw Error('Select a connected USB serial port first.')
+    }
+    let exe = this.probe
+    try {
+      await fs.access(exe)
+    } catch {
+      if (fallbackProbe) {
+        try {
+          await fs.access(fallbackProbe)
+          exe = fallbackProbe
+        } catch {
+          exe = ''
+        }
+      } else {
+        exe = ''
+      }
+    }
+    if (!exe) {
+      throw Error('Chip probe tool (esptool) not installed yet. Click Prepare tools or Install QEMU first.')
+    }
+    let out = ''
+    try {
+      out = await this.run(exe, ['--chip', 'auto', '--port', port, 'flash_id'], this.log, 30000, this._activeRunOpts)
+    } catch (err) {
+      const msg = String(err?.message || err)
+      if (/access is denied|could not open port|busy/i.test(msg)) {
+        throw Error(`${port} is occupied by another program or serial monitor. Close it and retry.`)
+      }
+      if (/failed to connect|timed out|no serial data/i.test(msg)) {
+        throw Error(
+          `No response from bootloader on ${port}. Check that your cable carries data (not charge-only), or hold BOOT, tap RST, then release BOOT.`
+        )
+      }
+      throw err
+    }
+    const chipMatch = /(?:Chip is\s+|Chip type:\s*)([^\r\n]+)/i.exec(out)
+    const chip = chipMatch ? chipMatch[1].trim() : 'Unknown'
+    if (!classicChip.test(chip)) {
+      throw Error('Unsupported chip on ' + port + ': ' + chip + '. Expected a classic ESP32. No firmware was written.')
+    }
+    const flashMatch = /Detected flash size:\s*(\d+)\s*(KB|MB)\b/i.exec(out)
+    const flashMb = flashMatch
+      ? Number(flashMatch[1]) / (flashMatch[2].toUpperCase() === 'KB' ? 1024 : 1)
+      : null
+    return {
+      ok: true,
+      port,
+      chip,
+      flashMb,
+      checkedAt: new Date().toISOString()
+    }
+  }
+
   async upload(source, port, inspect, confirm, progress = () => {}) {
-    if (!this.build || this.build.source !== source) throw Error('The sketch changed. Compile this version first.')
+    const profile = CLASSIC_BOARD
+    const { sketch: sketchDir, output: outputDir } = this
+    const built = this.builds.production
+    if (!built || built.source !== source) throw Error('The sketch changed. Compile for ' + profile.label + ' first.')
     if (!/^#define\s+BENCH_OUTPUTS\s+0\s*$/m.test(source)) throw Error('Restore the monitor-only sketch before uploading.')
     const verify = async () => {
       const { ports, connected } = await inspect()
       if (connected) throw Error('Disconnect the serial monitor before flashing.')
       if (!validPort(port, ports)) throw Error('Select a connected USB serial port first.')
-      if ((await this.fingerprints()).some((h, i) => h !== this.build.files[i])) {
+      if ((await this.fingerprints(outputDir)).some((h, i) => h !== built.files[i])) {
         throw Error('Build files changed. Compile again.')
       }
     }
     await verify()
-    if (!(await confirm(port))) return false
+    if (!(await confirm(port, profile))) return false
     await verify()
-    const result = await this.run(this.probe, ['--chip', 'auto', '--port', port, 'chip_id'], this.log, 30000)
-    if (!/Chip is ESP32(?:-D|-U|-P|-S0|\s|\(|$)/mi.test(result)) {
-      throw Error('Expected a classic ESP32. No firmware was written.')
+    const { flashMb } = await this.probeBoard(port, inspect)
+    if (flashMb === null || flashMb < profile.minimumFlashMb) {
+      const detected = flashMb === null ? 'unknown' : flashMb + ' MB'
+      throw Error('Physical flash capacity is ' + detected + '. This build requires at least ' + profile.minimumFlashMb + ' MB. No firmware was written.')
     }
     await verify()
     const regions = []
-    for (const [offset, file] of Object.entries(this.regionPaths(this.output))) {
+    for (const [offset, file] of Object.entries(this.regionPaths(outputDir))) {
       try {
         const st = await fs.stat(file)
         regions.push({ offset: Number(offset), name: file.split(/[\\/]/).pop(), size: st.size })
       } catch {}
     }
     const trackUpload = createEsptoolProgressTracker(regions, progress)
-    progress({ percent: 0, phase: 'flashing', label: 'Uploading via USB serial (' + port + ')' })
+    progress({ percent: 0, phase: 'flashing', label: `Uploading ${profile.label} via ${port}` })
     await this.run(
       this.exe,
-      ['upload', '-p', port, '--fqbn', target, '--input-dir', this.output, this.sketch, '--config-file', this.config, '--no-color'],
+      ['upload', '-p', port, '--fqbn', profile.fqbn, '--input-dir', outputDir, sketchDir, '--config-file', this.config, '--no-color'],
       chunk => {
         this.log(chunk)
         trackUpload(chunk)
@@ -413,12 +761,18 @@ async function bindBoardTools({
     compiled: '',
     compiledVirtual: '',
     compiledProfile: 'production',
+    probe: null,
+    toolchain: null,
+    diagnostics: [],
+    coreResults: [],
+    libResults: [],
     log: '',
     error: '',
     uploaded: '',
     target: 'virtual',
     qemu: { runtime: { available: false }, device: { flashed: false, running: false } }
   }
+  let activeAbort = null
   let pushTimer = null
   const pushNow = () => {
     if (pushTimer) {
@@ -484,6 +838,10 @@ async function bindBoardTools({
   await refreshPrebuilt()
   if (state.tools) state.stage = 'Compiler ready'
   else if (state.prebuilt.virtual) state.stage = 'Plug-and-play Virtual ESP32 ready'
+  tools.healthCheck().then(hc => {
+    state.toolchain = hc
+    emitState(false)
+  }).catch(() => {})
 
   const requestBackend = async (route, opts = {}) => {
     const res = await fetch(home + route, {
@@ -588,12 +946,12 @@ async function bindBoardTools({
       const ok = await ask(
         'Set up ESP32 tools and compile?',
         reasonLabel +
-          ' The initial setup downloads Arduino CLI, the classic ESP32 core, and sensor/display libraries into your private app folder. Allow several GB of disk space. Only compile code you trust.',
+          ' Jekel BMS reuses any compatible local Arduino CLI / indexes first without altering Arduino IDE, and installs only missing ESP32 tools and libraries into its own folder. Only compile code you trust.',
         'Prepare and compile'
       )
       if (!ok) return false
     }
-    await tools.install(stage, setProgress)
+    await tools.install(stage, setProgress, { reuseLocal: true, signal: activeAbort?.signal })
     state.tools = true
     return true
   }
@@ -688,7 +1046,21 @@ async function bindBoardTools({
     const allowed = [
       'compile',
       'upload',
+      'probe',
       'repair',
+      'task:cancel',
+      'toolchain:health',
+      'toolchain:reuse',
+      'core:search',
+      'core:install',
+      'core:upgrade',
+      'core:remove',
+      'lib:search',
+      'lib:install',
+      'lib:upgrade',
+      'lib:remove',
+      'lib:prepare-jekel',
+      'lib:import-local',
       'qemu:install',
       'qemu:import-local',
       'qemu:create',
@@ -711,6 +1083,13 @@ async function bindBoardTools({
     ) {
       return null
     }
+    if (action === 'task:cancel') {
+      if (state.busy && activeAbort) {
+        activeAbort.abort()
+        stage('Cancelling active task…')
+      }
+      return state
+    }
     if (action === 'target:set') {
       if (options?.target === 'virtual' || options?.target === 'usb') {
         state.target = options.target
@@ -721,24 +1100,145 @@ async function bindBoardTools({
       return state
     }
     if (state.busy) return null
-    state = { ...state, busy: true, progress: null, log: '', error: '', uploaded: '' }
+    activeAbort = new AbortController()
+    tools._activeRunOpts = { signal: activeAbort.signal }
+    state = { ...state, busy: true, progress: null, log: '', error: '', uploaded: '', diagnostics: [] }
     emitState(true)
     try {
       state.tools = await tools.available()
       const profile = options?.profile === 'production' ? 'production' : 'virtual'
 
-      if (action === 'upload') {
-        if (!state.tools) throw Error('Prepare the tools and compile first.')
+      if (action === 'toolchain:health') {
+        stage('Checking Jekel toolchain & local Arduino installation')
+        state.toolchain = await tools.healthCheck()
+        stage(state.toolchain.ok ? 'Toolchain healthy' : 'Toolchain needs preparation')
+      } else if (action === 'toolchain:reuse') {
+        stage('Inspecting local Arduino IDE & importing compatible tools')
+        const localInfo = await discoverLocalArduino()
+        const reused = await reuseLocalIndexesAndCli(tools, localInfo, stage)
+        if (!state.tools && (reused.copiedCli || fsSync.existsSync(tools.exe))) {
+          await tools.install(stage, setProgress, { reuseLocal: true, signal: activeAbort.signal })
+          state.tools = await tools.available()
+        }
+        state.toolchain = await tools.healthCheck(localInfo)
+        stage(
+          reused.copiedCli || reused.copiedIndexes.length || reused.copiedLibs?.length
+            ? `Reused local Arduino components (${[
+                reused.copiedCli ? 'CLI' : '',
+                reused.copiedIndexes.length ? `${reused.copiedIndexes.length} index(es)` : '',
+                reused.copiedLibs?.length ? `${reused.copiedLibs.length} library(s)` : ''
+              ]
+                .filter(Boolean)
+                .join(', ')})`
+            : 'Local Arduino inspection complete'
+        )
+      } else if (action === 'core:search') {
+        stage('Searching board packages')
+        state.coreResults = await tools.searchCores(options?.query || 'esp32')
+        stage(`Found ${state.coreResults.length} board platform(s)`)
+      } else if (action === 'core:install') {
+        const spec = String(options?.core || PINNED_ESP32_CORE).trim()
+        if (!isValidCoreSpec(spec)) throw Error('Invalid board package identifier.')
+        if (!(await ask(`Install board package ${spec}?`, 'Downloads official compiler & SDK files into Jekel BMS toolchain storage.', 'Install core'))) {
+          stage('Cancelled')
+          return state
+        }
+        stage(`Installing board package ${spec}`)
+        await tools.installCore(spec, setProgress)
+        state.tools = await tools.available()
+        state.toolchain = await tools.healthCheck()
+        stage(`Installed ${spec}`)
+      } else if (action === 'core:upgrade') {
+        const spec = String(options?.core || 'esp32:esp32').trim()
+        if (!isValidCoreSpec(spec)) throw Error('Invalid board package identifier.')
+        stage(`Upgrading ${spec}`)
+        await tools.upgradeCore(spec, setProgress)
+        state.toolchain = await tools.healthCheck()
+        stage(`Upgraded ${spec}`)
+      } else if (action === 'core:remove') {
+        const spec = String(options?.core || '').trim()
+        if (!isValidCoreSpec(spec)) throw Error('Invalid board package identifier.')
+        if (!(await ask(`Remove board package ${spec}?`, 'This uninstalls the selected platform from Jekel BMS tools. Arduino IDE is unaffected.', 'Remove core'))) {
+          stage('Cancelled')
+          return state
+        }
+        stage(`Removing ${spec}`)
+        await tools.removeCore(spec)
+        state.tools = await tools.available()
+        state.toolchain = await tools.healthCheck()
+        stage(`Removed ${spec}`)
+      } else if (action === 'lib:search') {
+        stage(`Searching libraries for "${options?.query || ''}"`)
+        state.libResults = await tools.searchLibs(options?.query || '')
+        stage(`Found ${state.libResults.length} matching library(s)`)
+      } else if (action === 'lib:prepare-jekel') {
+        if (!fsSync.existsSync(tools.exe)) await tools.install(stage, setProgress, { reuseLocal: true, signal: activeAbort.signal })
+        stage('Preparing required Jekel BMS libraries')
+        await tools.cli(['lib', 'install', '--no-deps', ...REQUIRED_LIBRARIES], createCliProgressTracker('Installing Jekel libraries', setProgress))
+        state.toolchain = await tools.healthCheck()
+        stage('Required Jekel BMS libraries ready')
+      } else if (action === 'lib:install') {
+        const spec = String(options?.lib || '').trim()
+        if (!isValidLibSpec(spec)) throw Error('Invalid library identifier.')
+        stage(`Installing library ${spec}`)
+        await tools.installLib(spec, setProgress)
+        state.toolchain = await tools.healthCheck()
+        stage(`Installed library ${spec}`)
+      } else if (action === 'lib:upgrade') {
+        const name = String(options?.lib || '').trim()
+        if (!isValidLibSpec(name)) throw Error('Invalid library name.')
+        stage(`Upgrading library ${name}`)
+        await tools.upgradeLib(name, setProgress)
+        state.toolchain = await tools.healthCheck()
+        stage(`Upgraded ${name}`)
+      } else if (action === 'lib:remove') {
+        const name = String(options?.lib || '').trim()
+        if (!isValidLibSpec(name)) throw Error('Invalid library name.')
+        if (!(await ask(`Remove library ${name}?`, 'Removes the library from Jekel BMS tools only. Your existing Arduino IDE libraries are unaffected.', 'Remove library'))) {
+          stage('Cancelled')
+          return state
+        }
+        stage(`Removing library ${name}`)
+        await tools.removeLib(name)
+        state.toolchain = await tools.healthCheck()
+        stage(`Removed ${name}`)
+      } else if (action === 'lib:import-local') {
+        if (!dialog) throw Error('File picker unavailable.')
+        const picked = await dialog.showOpenDialog(view, {
+          title: 'Import Arduino Library (.zip)',
+          filters: [{ name: 'Library Archive', extensions: ['zip'] }],
+          properties: ['openFile']
+        })
+        if (picked.canceled || !picked.filePaths?.[0]) {
+          stage('Cancelled')
+          return state
+        }
+        stage(`Importing library from ${basename(picked.filePaths[0])}`)
+        await tools.importLibZip(picked.filePaths[0])
+        state.toolchain = await tools.healthCheck()
+        stage('Library imported into Jekel BMS')
+      } else if (action === 'probe') {
+        state.probe = null
+        await stopQemuAndDisconnect()
+        stage(`Checking connected board on ${port}`)
+        const rt = await qemu.discoverRuntime()
+        const probed = await tools.probeBoard(port, inspect, rt?.esptoolExe || '')
+        state.probe = probed
+        stage('Detected ' + probed.chip + ' on ' + probed.port +
+          (probed.flashMb === null ? ' · flash capacity unavailable' : ' · ' + probed.flashMb + ' MB physical flash'))
+      } else if (action === 'upload') {
+        if (!state.tools) throw Error('Prepare the tools and compile for ' + CLASSIC_BOARD.label + ' first.')
         await stopQemuAndDisconnect()
         stage('Check the selected USB board')
         const ok = await tools.upload(
           source,
           port,
           inspect,
-          async p => {
+          async (p, boardProf) => {
             const yes = await ask(
               'Replace the firmware on ' + p + '?',
-              'This resets the physical board and overwrites its current program. Use only your bare classic ESP32, USB only. Disconnect the cell, motor driver and all modules. Keep the cable connected until verification finishes. Upload only code you trust.',
+              'Target: ' + boardProf.label + '. The preflight checks the chip and requires at least 4 MB of detected flash.\n\n' +
+                'This resets the physical board and overwrites its current program. Connect ONLY the bare controller over USB data cable. Keep cells, battery modules, and motors disconnected. Upload only code you trust.',
               'Upload to ' + p
             )
             if (yes) stage('Identifying the chip and uploading')
@@ -747,14 +1247,15 @@ async function bindBoardTools({
           setProgress
         )
         state.uploaded = ok ? port : ''
-        stage(ok ? 'Upload verified on ' + port : 'Upload cancelled')
+        stage(ok ? `Upload verified on ${port} (${CLASSIC_BOARD.label})` : 'Upload cancelled')
       } else if (action === 'compile' || action === 'repair') {
         const provision = !state.tools || action === 'repair'
+        const targetProfile = CLASSIC_BOARD
         if (
           !(await ask(
-            provision ? 'Set up ESP32 tools and compile?' : 'Compile this sketch?',
+            provision ? 'Set up ESP32 tools and compile?' : `Compile for ${targetProfile.label}?`,
             (provision
-              ? 'The initial setup downloads Arduino CLI, the ESP32 core and libraries into your private app folder. Allow several GB of disk space. '
+              ? 'Jekel BMS checks local Arduino CLI/indexes for safe reuse first, then installs or repairs any missing ESP32 tools and libraries into its own folder. '
               : '') + 'Only compile code you trust. No firmware will be written to any board.',
             provision ? 'Prepare and compile' : 'Compile'
           ))
@@ -765,14 +1266,15 @@ async function bindBoardTools({
         state.compiled = ''
         if (provision) {
           state.tools = false
-          await tools.install(stage)
+          await tools.install(stage, setProgress, { reuseLocal: true, signal: activeAbort.signal })
           state.tools = true
         }
-        stage('Compiling production sketch for ESP32 Dev Module')
+        stage(`Compiling for ${targetProfile.label} (${targetProfile.partitions})`)
         await tools.compile(source)
         state.compiled = source
         state.compiledProfile = 'production'
-        stage('Build passed')
+        state.toolchain = await tools.healthCheck().catch(() => state.toolchain)
+        stage(`Build passed for ${targetProfile.label}`)
       } else if (action === 'qemu:install') {
         const rt = await ensureQemuInstalled()
         stage(rt ? 'Virtual ESP32 runtime verified' : 'Cancelled')
@@ -935,8 +1437,11 @@ async function bindBoardTools({
       }
     } catch (err) {
       state.error = String(err.message || err).slice(-1400)
-      stage('Needs attention')
+      state.diagnostics = parseCompilerDiagnostics(state.log + '\n' + state.error)
+      stage(state.error.includes('cancelled') ? 'Cancelled' : 'Needs attention')
     } finally {
+      activeAbort = null
+      tools._activeRunOpts = null
       state.busy = false
       state.progress = null
       await refreshQemuState().catch(() => {})
@@ -960,6 +1465,7 @@ async function bindBoardTools({
 }
 
 module.exports = {
+  CLASSIC_BOARD,
   Tools,
   validPort,
   validateSketchSource,

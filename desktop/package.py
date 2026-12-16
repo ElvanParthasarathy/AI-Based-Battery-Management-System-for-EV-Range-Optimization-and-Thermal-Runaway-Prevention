@@ -56,7 +56,8 @@ for name in ['server.py','hardware.py','advisory.py','analytics.py','ev_range.py
 shutil.copytree(root/'dist',base/'dist')
 prebuilt_dir=root/'firmware'/'prebuilt'
 if not (prebuilt_dir/'virtual'/'manifest.json').is_file():
-    for tools_cand in [Path(os.environ.get('APPDATA',''))/'Jekel BMS Shared'/'tools',
+    for tools_cand in [Path(os.environ.get('PUBLIC',r'C:\Users\Public'))/'.jbms-t',
+                       Path(os.environ.get('APPDATA',''))/'Jekel BMS Shared'/'tools',
                        Path(os.environ.get('APPDATA',''))/'EJK BMS'/'tools',
                        Path(os.environ.get('APPDATA',''))/'ESP32 BMS Lab'/'tools']:
         if (tools_cand/'installed.json').is_file():
@@ -88,7 +89,7 @@ for name in ['THIRD-PARTY-NOTICES.txt','src/studio/LICENSE','src/studio/NOTICE',
              'src/studio/fonts/OFL.txt','src/studio/material-symbols-license.txt']:
     shutil.copy2(root/name,base/Path(name).name)
 (resources/'app').mkdir()
-for name in ('main.cjs','preload.cjs','BoardTools.cjs','QemuManager.cjs','TerminalManager.cjs','UpdateManager.cjs','splash.html','package.json'):
+for name in ('main.cjs','preload.cjs','BoardTools.cjs','ArduinoToolchain.cjs','QemuManager.cjs','TerminalManager.cjs','UpdateManager.cjs','splash.html','package.json'):
     shutil.copy2(root/'desktop'/name,resources/'app'/name)
 # Never follow npm's project link back into the workspace.
 for dependency in ('node-pty', 'node-pty-win32-x64'):

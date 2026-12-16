@@ -248,6 +248,20 @@ async function start() {
   const ses = session.defaultSession
   ses.setPermissionCheckHandler(() => false)
   ses.setPermissionRequestHandler((_win, _permission, respond) => respond(false))
+  const legacyToolsRoot = join(sharedFolder, 'tools')
+  let toolsRoot = smoke ? join(folder, 'tools') : legacyToolsRoot
+  if (!smoke && process.platform === 'win32') {
+    const shortToolsRoot = join(process.env.PUBLIC || 'C:\\Users\\Public', '.jbms-t')
+    try {
+      fs.mkdirSync(join(process.env.PUBLIC || 'C:\\Users\\Public'), { recursive: true })
+      if (fs.existsSync(legacyToolsRoot) && !fs.existsSync(shortToolsRoot)) {
+        fs.renameSync(legacyToolsRoot, shortToolsRoot)
+      }
+      if (!fs.existsSync(legacyToolsRoot) || fs.existsSync(shortToolsRoot)) {
+        toolsRoot = shortToolsRoot
+      }
+    } catch {}
+  }
   board = await require('./BoardTools.cjs').bindBoardTools({
     app,
     ipcMain,
@@ -257,7 +271,7 @@ async function start() {
     uiUrl,
     token,
     folder,
-    toolsRoot: join(sharedFolder, 'tools'),
+    toolsRoot,
     runtimeBaseDir: sharedFolder,
     smoke,
     isDev,
@@ -341,7 +355,7 @@ async function start() {
     if (!local(url) && !url.startsWith(splashFile)) event.preventDefault()
   })
 
-  if (app.isPackaged && !isDev) {
+  if (app.isPackaged && !isDev && !smoke) {
     const { createUpdater, createElectronRequest } = require('./UpdateManager.cjs')
     updates = createUpdater({
       app,
@@ -353,7 +367,7 @@ async function start() {
       canUpdate: () => !board.isBusy(),
       extraWindows: () => (aboutWin && !aboutWin.isDestroyed() ? [aboutWin] : [])
     })
-    if (!smoke) updates.start()
+    updates.start()
   } else {
     ipcMain.handle('bms:update-status', () => ({ installed: app.getVersion(), status: 'idle' }))
     ipcMain.handle('bms:update-check', () => ({ installed: app.getVersion(), status: 'idle' }))

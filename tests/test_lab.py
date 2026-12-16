@@ -177,6 +177,24 @@ class DataTests(unittest.TestCase):
         self.assertEqual(self.l.total,2)
         self.assertEqual(len(json.loads(self.l.export(old,'json'))['samples']),2)
 
+    def test_monitor_uses_selected_baud_and_preserves_timestamped_raw_frames(self):
+        self.action('source', 'hardware')
+        with patch('lab.hardware.connect') as open_port:
+            self.action('connect', {'port': 'COM7', 'baud': 230400})
+            open_port.assert_called_once_with('COM7', baud=230400)
+            self.l.receive(b'rst:0x1 (POWERON_RESET)\n')
+            self.assertIn('230400 baud', self.l.state()['note'])
+            frame = packet(extra='x' * 400)
+            self.l.receive(frame)
+            self.l.receive(packet(seq=0, ms=1))
+            state = self.l.state()
+            self.assertEqual(state['baud'], 230400)
+            self.assertEqual(state['serialLog'][1], frame.decode().strip())
+            self.assertEqual([entry['text'] for entry in state['serialEntries']], state['serialLog'])
+            for entry in state['serialEntries']:
+                self.assertRegex(entry['ts'], r'^\d{2}:\d{2}:\d{2}\.\d{3}$')
+            open_port.return_value.write.assert_not_called()
+
     def test_history_and_export(self):
         self.action('arm')
         for _ in range(4):self.l.sim.tick();self.l.sync()

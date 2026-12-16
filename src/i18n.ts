@@ -169,15 +169,23 @@ export const APP_TEXT = {
     stepUsbDetect: 'USB serial port',
     stepSerialOpen: '115200 baud link',
     stepTelemetry: 'Verified JSON frames',
-    hwGuideTitle: 'Setup & plug-and-play guide',
-    hwGuideHint: 'Steps for when your hardware arrives',
+    hwGuideTitle: 'ESP32 DevKit V1 setup guide',
+    hwGuideHint: 'Start bare over USB before wiring sensors',
     hwGuideSteps: [
-      'Open Studio in the Windows app. Prepare tools, build the monitor and confirm the USB port before uploading.',
-      'Wire & plug in USB: Connect INA219 + OLED (GPIO 21/22), DS18B20 probes (GPIO 14/13), TB6612FNG (GPIO 25/26/27), and ARM/ECO buttons (GPIO 32/33), then plug in the USB data cable.',
-      'Auto-connect & test: Keep Auto-connect USB enabled—as soon as the CP210x/CH340 port appears, live readings stream automatically. Check Analysis → Thermal AI and export CSV/JSON in History.'
+      'Connect only the 30-pin ESP32 DevKit V1 with a USB data cable. Leave the battery, sensors, and motors disconnected.',
+      'In Firmware Studio, select the USB-UART COM port and run Detect chip and flash capacity. Compile for DOIT ESP32 DEVKIT V1 and explicitly confirm any upload.',
+      'After verifying bare-board telemetry, use the 30-pin Pin Guide for peripheral wiring. Missing sensor readings stay unavailable.'
     ],
-    hwPinSummary: 'Classic 30-pin ESP32 · I2C 21/22 · Probes 14/13 · TB6612 25/26/27 · Buttons 32/33',
-    hwNoteConnect: 'Connect the ESP32 with a data cable. Load the included BMS_Monitor firmware first.',
+    hwPinSummary: 'I²C SDA/SCL 21/22 · Cell/ambient probes 14/13 · TB6612 AIN1/BIN1/STBY 25/26/27 · ARM/ECO 32/33',
+    hwNoteConnect: 'Connect the bare ESP32 DevKit V1 with a USB data cable. Missing sensor readings are unavailable.',
+    hwTroubleshootTitle: 'USB & board troubleshooting',
+    hwTroubleshootItems: [
+      ['No COM port appears', 'Verify your USB cable supports data (many phone charging cables only carry power). Try another USB port or cable.'],
+      ['USB-UART bridge missing', 'Check the bridge hardware ID in Device Manager and install the matching USB-UART driver if needed. A CP210x bridge identifies the adapter. Detect chip and flash capacity identifies the ESP32.'],
+      ['Port busy or access denied', 'Close Arduino IDE, PlatformIO, PuTTY, or Serial Monitor tabs holding the same COM port, then press Refresh ports.'],
+      ['Waiting for download / timeout', 'Hold the BOOT button, tap RST (EN), release BOOT, and retry Detect chip and flash capacity.'],
+      ['Flash verified, no serial frames', 'Wait 2 seconds after reset and reconnect to the USB-UART port at 115200 baud.']
+    ] as const,
     hwNoteStale: 'No fresh BMS readings. Check the cable, firmware and serial port.',
     hwNoteLive: 'Receiving real readings. No simulator values are used.',
     hwReadOnlyNotice: 'This is a read-only monitor. Controls and injected faults are disabled. The supplied firmware keeps both motor channels disabled by default.',
@@ -346,7 +354,7 @@ export const ABOUT_SUITE_TEXT = {
       ['Virtual ESP32 (Espressif QEMU)', 'Compile BMS_Monitor.ino with Arduino CLI, flash 4 MB virtual SPI flash via esptool 5.7.0, and run real Xtensa ESP32 firmware connected to virtual sensors.'],
       ['100-Tree Thermal AI', 'Shared Random Forest thermal rise advisory trained on virtual sensor physics without controlling physical loads.'],
       ['Interactive Build & Pin Guide', 'Assemble all 14 project components and 41 wires, inject live virtual wiring faults, and print PDF wiring references.'],
-      ['Read-Only USB Hardware Monitor', 'Connect a physical classic CP2102 ESP32 over USB in the Windows desktop app for verified 115200-baud telemetry.']
+      ['Read-Only USB Hardware Monitor', 'Connect a physical 30-pin ESP32 DevKit V1 over USB in the Windows desktop app for verified 115200-baud telemetry.']
     ] as const,
     winAppTitle: 'Windows desktop app',
     winAppDesc: 'Install the Windows app with bundled Python, SQLite recording, auto-updates, and real ESP32 USB hardware monitoring.',

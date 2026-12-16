@@ -156,3 +156,34 @@ Bundled VS Code & IDE Libraries (MIT License):
 4. react-resizable-panels
    License: MIT License (Copyright (c) Brian Vaughn)
    Repository: https://github.com/bvaughn/react-resizable-panels
+
+---
+
+Arduino Platform Core & Embedded Sensor Libraries (Compiled into ESP32 Firmware / User Space):
+
+1. Espressif arduino-esp32 v2.0.17 (Classic ESP32 Arduino Core)
+   License: GNU Lesser General Public License v2.1 (LGPL-2.1) / Apache-2.0 / MIT component notices
+   Repository: https://github.com/espressif/arduino-esp32
+
+2. OneWire v2.3.8
+   Author: Paul Stoffregen & contributors
+   License: Permissive custom MIT/BSD-style notice (see library headers)
+   Repository: https://github.com/PaulStoffregen/OneWire
+
+3. DallasTemperature v3.9.0
+   License: MIT License (Copyright (c) Miles Burton & contributors)
+   Repository: https://github.com/milesburton/Arduino-Temperature-Control-Library
+
+4. Adafruit BusIO v1.17.2
+   License: MIT License (Copyright (c) Adafruit Industries)
+   Repository: https://github.com/adafruit/Adafruit_BusIO
+
+5. Adafruit GFX Library v1.12.1 & Adafruit SSD1306 v2.5.15
+   License: BSD-3-Clause License (Copyright (c) Adafruit Industries)
+   Repositories: https://github.com/adafruit/Adafruit-GFX-Library | https://github.com/adafruit/Adafruit_SSD1306
+
+6. Inno Setup 6 (Windows Installer Wrapper)
+   License: Modified Inno Setup License (Jordan Russell / Martijn Laan)
+
+Excluded Components (Not Bundled):
+- Arduino IDE desktop shell (arduino/arduino-ide, AGPL-3.0) and Arduino Language Server (arduino/arduino-language-server, AGPL-3.0) are excluded from Jekel BMS distribution and are never modified when present on the host system.

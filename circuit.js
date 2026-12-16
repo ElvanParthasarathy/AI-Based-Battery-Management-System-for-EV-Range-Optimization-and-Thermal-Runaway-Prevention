@@ -79,7 +79,7 @@ function drawCircuit(){
     const net=nets[pin], y=109+i*23;
     return `<g class="pin" data-net="${net||''}">${pad(x,y)}${net?mark(x,y,net):''}${t(x+offset,y+5,pin,13,net?'#fff':'#95a1a9','class="mono"')}</g>`;
   }).join('');
-  out+=part('esp',label(528,37,'ESP32  ·  30 PIN')+
+  out+=part('esp',label(528,37,'ESP32 DEVKIT V1  ·  30 PIN')+
     pcb(427,61,200,409,'#222e36',13)+rect(433,68,188,395,'none',9,'#45545b')+
     bolt(442,80)+bolt(612,80)+bolt(442,454)+bolt(612,454)+
     rect(474,60,105,184,'#223e42',3,'#132128')+
@@ -87,7 +87,7 @@ function drawCircuit(){
     rect(478,105,97,139,'url(#steel)',3,'#B1BEC3')+
     t(526,141,'ESP32',19,'#4b5e64','font-weight="800"')+t(526,160,'WROOM',13,'#52636b')+
     repeat(6,i=>rect(494+i*11,180,6,6,'#849399',1))+t(526,223,'Wi-Fi    BLE',13,'#52636b')+
-    chip(509,300,35,41,8)+t(527,357,'CP2102',12,'#f1f3f3')+
+    chip(509,300,35,41,8)+t(527,357,'USB-UART',12,'#f1f3f3')+
     repeat(5,i=>rect(485+i*19,261,9,16,'#b4a385',1))+rect(486,294,10,19,'#ba4835',1)+dot(565,299,4,'#6ce7b7')+
     [497,558].map((x,i)=>rect(x-12,374,24,22,'#b8baba',2)+dot(x,385,9,'#202e34')+t(x,412,i?'BOOT':'EN',11,'#fff')).join('')+
     bank(438,left,23)+bank(616,right,-23)+
