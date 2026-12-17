@@ -39,8 +39,8 @@ for(const k of ['ina','oled']){
   wire('esp.GPIO22',k+'.SCL','scl')
 }
 wire('esp.GPIO14','cell.DQ','cell')
-wire('esp.GPIO13','air.DQ','air')
-for(const [n,p,key] of [[25,'AIN1','a'],[26,'BIN1','b'],[27,'STBY','stby']])wire('esp.GPIO'+n,'driver.'+p,key)
+wire('esp.GPIO14','air.DQ','air')
+for(const [n,p,key] of [[25,'AIN1','a'],[18,'BIN1','b'],[23,'STBY','stby']])wire('esp.GPIO'+n,'driver.'+p,key)
 for(const c of ['A','B']){
   wire('rail.GND','driver.'+c+'IN2','gnd')
   wire('rail.3V3','driver.PWM'+c,'logic')
@@ -49,8 +49,8 @@ for(const c of ['A','B']){
 wire('esp.GPIO32','buttons.ARM','arm')
 wire('esp.GPIO33','buttons.ECO','eco')
 wire('rail.GND','buttons.COM','gnd')
-wire('esp.GPIO18','strip.DIN','led')
-wire('esp.GPIO23','buzz.IN','alarm')
+wire('esp.GPIO5','strip.DIN','led')
+wire('esp.GPIO4','buzz.IN','alarm')
 for(const k of ['strip','buzz'])wire('rail.GND',k+'.GND','gnd')
 wire('power.P+','switch.COM','pack')
 wire('power.P−','rail.GND','gnd')

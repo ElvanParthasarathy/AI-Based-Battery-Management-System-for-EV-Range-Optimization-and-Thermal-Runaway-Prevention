@@ -31,10 +31,11 @@ bool screenOK=false;
 #include <WebServer.h>
 #endif
 
-// Fixed hardware GPIO assignments per target MCU (do not alter without electrical review)
+// Fixed hardware GPIO assignments per target MCU (unified Physical & Virtual pinout)
 constexpr const char *BOARD_ID="esp32";
-constexpr uint8_t INA=0x40, CELL_PIN=14, AIR_PIN=13, SDA_PIN=21, SCL_PIN=22;
-constexpr uint8_t AIN1=25, BIN1=26, STBY=27, ARM=32, ECO=33, LED_PIN=18, ALARM_PIN=23;
+constexpr uint8_t INA=0x40, SDA_PIN=21, SCL_PIN=22, ARM=32, ECO=33;
+constexpr uint8_t CELL_PIN=14, AIR_PIN=14;
+constexpr uint8_t AIN1=25, AIN2=27, PWMA=26, BIN1=18, BIN2=13, PWMB=19, STBY=23, LED_PIN=5, ALARM_PIN=4;
 constexpr uint16_t INA_CFG_32X=0x3EEFu;
 constexpr uint16_t INA_CAL_0100=(uint16_t)((40960000000000ULL/(100000ULL*100000ULL))&0xFFFEULL); // 0x1000
 constexpr float R_SHUNT=0.100f; // Verify the breakout marking before trusting current.
@@ -43,8 +44,8 @@ constexpr float CELL_R0=0.1100f, CELL_R1=0.0320f, CELL_TAU1=35.0f, CELL_R2=0.028
 constexpr const char *FW_VERSION="2.0.0";
 constexpr const char *AI_MODEL_VER="rf-100-v1";
 
-OneWire owCell(CELL_PIN),owAir(AIR_PIN);
-DallasTemperature cell(&owCell),air(&owAir);
+OneWire owCell(CELL_PIN);
+DallasTemperature cell(&owCell);
 
 struct Button {
   uint8_t pin;
@@ -76,6 +77,11 @@ const char *reason="";
 char lastOledSig[96]="";
 char txBuf[1024]="";
 bool wdtArmed=false;
+bool oledCustomMode=false, oledCustomBitmap=false;
+char oledCustomLines[4][24]={{0}};
+uint8_t oledCustomBmp[1024]={0};
+char rxCmdBuf[2064]="";
+size_t rxCmdLen=0;
 uint8_t i2cAddrs[8]={0};
 uint8_t i2cCount=0;
 uint32_t lastI2cScanMs=0;
@@ -553,12 +559,96 @@ namespace BmsWifiReadOnly {
 }
 #endif
 
+#ifndef __wasm__
+#if USE_OLED
+static inline int hexNibble(char ch){
+  if(ch>='0'&&ch<='9')return ch-'0';
+  if(ch>='a'&&ch<='f')return ch-'a'+10;
+  if(ch>='A'&&ch<='F')return ch-'A'+10;
+  return -1;
+}
+void renderCustomOled(){
+  if(!screenOK)return;
+  display.clearDisplay();
+  display.setTextColor(SSD1306_WHITE);
+  if(oledCustomBitmap){
+    display.drawBitmap(0,0,oledCustomBmp,128,64,SSD1306_WHITE);
+  }else{
+    display.setTextSize(1);
+    display.setCursor(0,0);
+    display.println("JEKEL OLED TEST");
+    display.drawFastHLine(0,10,128,SSD1306_WHITE);
+    for(int line=0;line<4;line++){
+      display.setCursor(0,15+line*12);
+      display.println(oledCustomLines[line]);
+    }
+  }
+  display.display();
+}
+void handleOledCommand(const char *cmd){
+  if(strcmp(cmd,"OLED_BMS")==0||strcmp(cmd,"OLED_MODE:BMS")==0){
+    oledCustomMode=false;
+    oledCustomBitmap=false;
+    lastOledSig[0]='\0';
+    return;
+  }
+  if(strncmp(cmd,"OLED_TXT:",9)==0){
+    const char *p=cmd+9;
+    memset(oledCustomLines,0,sizeof(oledCustomLines));
+    int row=0,col=0;
+    while(*p&&row<4){
+      if(*p=='|'||*p=='\n'){row++;col=0;p++;continue;}
+      if(col<21){oledCustomLines[row][col++]=*p;}
+      p++;
+    }
+    oledCustomMode=true;
+    oledCustomBitmap=false;
+    renderCustomOled();
+    return;
+  }
+  if(strncmp(cmd,"OLED_BMP:",9)==0){
+    const char *hex=cmd+9;
+    if(strlen(hex)==2048){
+      for(int k=0;k<1024;k++){
+        int hi=hexNibble(hex[k*2]),lo=hexNibble(hex[k*2+1]);
+        if(hi<0||lo<0)return;
+        oledCustomBmp[k]=(uint8_t)((hi<<4)|lo);
+      }
+      oledCustomMode=true;
+      oledCustomBitmap=true;
+      renderCustomOled();
+    }
+  }
+}
+#endif
+void pollOledSerial(){
+  while(Serial.available()>0){
+    int c=Serial.read();
+    if(c<0)break;
+    if(c=='\r')continue;
+    if(c=='\n'){
+      rxCmdBuf[rxCmdLen]='\0';
+#if USE_OLED
+      if(rxCmdLen>0)handleOledCommand(rxCmdBuf);
+#endif
+      rxCmdLen=0;
+    }else if(rxCmdLen+1<sizeof(rxCmdBuf)){
+      rxCmdBuf[rxCmdLen++]=(char)c;
+    }
+  }
+}
+#endif
+
 void applyOutputs(){
   enabledA=BENCH_OUTPUTS && running && !latched && valid;
   enabledB=enabledA && !eco && !warn;
   if(!enabledA)digitalWrite(STBY,LOW);
   digitalWrite(AIN1,enabledA?HIGH:LOW);
+  if(AIN2!=255)digitalWrite(AIN2,LOW);
+  if(PWMA!=255)digitalWrite(PWMA,enabledA?HIGH:LOW);
   digitalWrite(BIN1,enabledB?HIGH:LOW);
+  if(BIN2!=255)digitalWrite(BIN2,LOW);
+  if(PWMB!=255)digitalWrite(PWMB,enabledB?HIGH:LOW);
   if(enabledA)digitalWrite(STBY,HIGH);
 }
 void trip(const char *why){
@@ -652,6 +742,7 @@ void emit(uint32_t now){
 #if USE_OLED
   if(screenOK){
 #ifndef __wasm__
+    if(oledCustomMode)return;
     char sig[96];
     snprintf(sig,sizeof(sig),"%s|%d|%d|%.2f|%.0f|%.1f|%.0f|%u|%s",
       state(),valid?1:0,(int)enabledA+(int)enabledB*2,v,i*1000.0f,tc,socEkf,(unsigned)aiVotes,reason);
@@ -674,7 +765,14 @@ void emit(uint32_t now){
 
 void setup(){
   pinMode(STBY,OUTPUT);digitalWrite(STBY,LOW);
-  pinMode(AIN1,OUTPUT);pinMode(BIN1,OUTPUT);applyOutputs();
+  pinMode(AIN1,OUTPUT);digitalWrite(AIN1,LOW);
+  pinMode(BIN1,OUTPUT);digitalWrite(BIN1,LOW);
+  if(AIN2!=255){pinMode(AIN2,OUTPUT);digitalWrite(AIN2,LOW);}
+  if(PWMA!=255){pinMode(PWMA,OUTPUT);digitalWrite(PWMA,LOW);}
+  if(BIN2!=255){pinMode(BIN2,OUTPUT);digitalWrite(BIN2,LOW);}
+  if(PWMB!=255){pinMode(PWMB,OUTPUT);digitalWrite(PWMB,LOW);}
+  if(ALARM_PIN!=255){pinMode(ALARM_PIN,OUTPUT);digitalWrite(ALARM_PIN,LOW);}
+  applyOutputs();
   pinMode(ARM,INPUT_PULLUP);pinMode(ECO,INPUT_PULLUP);
   Serial.begin(115200);
 #ifndef __wasm__
@@ -696,10 +794,10 @@ void setup(){
     }
   }
 #endif
-  cell.begin();air.begin();
-  cell.setResolution(12);air.setResolution(12);
-  cell.setWaitForConversion(false);air.setWaitForConversion(false);
-  cell.requestTemperatures();air.requestTemperatures();
+  cell.begin();
+  cell.setResolution(12);
+  cell.setWaitForConversion(false);
+  cell.requestTemperatures();
 #ifndef __wasm__
   esp_task_wdt_init(8,true);
   esp_task_wdt_add(NULL);
@@ -714,19 +812,20 @@ void setup(){
 void loop(){
 #ifndef __wasm__
   esp_task_wdt_reset();
+  pollOledSerial();
 #if ENABLE_WIFI_READONLY
   BmsWifiReadOnly::poll();
 #endif
 #endif
   uint32_t now=millis(),dt=now-lastSample;
   if(dt>=1000){
-    tc=cell.getTempCByIndex(0);ta=air.getTempCByIndex(0);
+    tc=cell.getTempCByIndex(0);ta=cell.getTempCByIndex(1);
     cellOk=BmsTemp::validReading(tc);airOk=BmsTemp::validReading(ta);
     inaOk=BmsIna219::read();
 #ifndef __wasm__
     if((!inaOk||!screenOK)&&(now-lastI2cScanMs)>=5000u)scanI2c(false);
 #endif
-    cell.requestTemperatures();air.requestTemperatures();
+    cell.requestTemperatures();
     now=millis();dt=now-lastSample;lastSample=now;
     sampleDtMs=dt;lastJitterMs=(dt>=1000)?(dt-1000):(1000-dt);
     valid=cellOk&&airOk&&inaOk&&dt<2000;

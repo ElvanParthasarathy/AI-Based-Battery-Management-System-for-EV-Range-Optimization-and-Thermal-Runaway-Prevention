@@ -1,4 +1,4 @@
-# Development Progress — Jekel BMS (Powered by Elvan Navil AI)
+# Development Progress — Jekel BMS (Powered by Elvan AI)
 
 ## Current Phase
 - **Native embedded development environment validation (firmware `2.0.0`):** Targets the purchased 30-pin DevKit V1-compatible ESP32-WROOM-32-type board while retaining Arduino CLI integration, the serial monitor, and Classic ESP32 QEMU.
@@ -46,5 +46,29 @@
 - **Browser audit:** Board Manager and Library Manager were inspected at 1,024, 1,440, and 1,920 px in light and dark themes. The audit exercised the timestamp toggle, Plotter, compiler diagnostic navigation to line 42, and the hardware stages disclosure using simulated inputs.
 - **Installer outputs:** Dev and Production installers rebuilt for the classic board, and both staged applications passed the Electron startup smoke test.
 
+## Physical Hardware Test Log
+- **Bare ESP32 non-destructive USB & chip probe (PASSED on live hardware):**
+  - Windows USB PnP & driver: `Silicon Labs CP210x USB to UART Bridge (COM6)` (`USB\VID_10C4&PID_EA60\0001`, status `OK`).
+  - Jekel `hardware.ports()`: detected `COM6` (`kind: "usb"`, `usb: true`, `label: "CP210x USB-UART"`).
+  - Non-destructive `esptool v4.5.1` (`--chip auto --port COM6 flash_id`, read-only): identified `Chip is ESP32-D0WD-V3 (revision v3.1)`, `40MHz` crystal, `MAC: b4:a6:4a:72:16:20`, manufacturer `68` device `4016`, **Detected flash size: `4MB`** (`>= 4 MB` minimum satisfied).
+  - Local Jekel compiler & core (`C:\Users\Public\.jbms-t`): `arduino-cli.exe` + `esp32:esp32@2.0.17` + `esptool.exe` present; matches `ESP32 DevKit V1 (30-pin)` (`esp32:esp32:esp32doit-devkit-v1:FlashFreq=40,UploadSpeed=115200`, `0x1000` bootloader).
+  - Original full 4 MB flash backup saved at `release\oled-diagnostic\esp32-original-20261216-142734.bin`.
+- **SSD1306 0.96" I²C OLED diagnostic test (PASSED on live hardware):**
+  - Verified wiring by printed labels: OLED `VCC` -> ESP32 `3V3` (gray), `GND` -> `GND` (purple), `SCL` -> `D22/GPIO22` (white), `SDA` -> `D21/GPIO21` (black). (Initial scan failed when `SCL` was on `RX0`; moving to `D22` resolved I²C communication.)
+  - OLED responded at I²C address `0x3C` and reported `display init OK`.
+  - Uploaded verified diagnostic sketch (`release\oled-diagnostic\TamilOled\TamilOled.ino`) displaying centered Tamil bitmap `"ஜெய்"`; user visually confirmed the text on the physical OLED screen.
+- **Active Buzzer Module (`High Level`) diagnostic test (PASSED on live hardware):**
+  - Verified wiring: `VCC` -> `3V3` (gray), `GND` -> `GND` (purple), `I/O` -> `D23/GPIO23` (black).
+  - Uploaded `release\buzzer-diagnostic\BuzzerTest\BuzzerTest.ino` (`263,773 B`); user confirmed 3 audible beeps on live hardware.
+- **ARM & ECO Push Buttons diagnostic test (PASSED on live hardware):**
+  - Verified wiring on breadboard: `ARM` (`D32/GPIO32` -> `GND`), `ECO` (`D33/GPIO33` -> `GND`).
+  - Uploaded `release\button-diagnostic\ButtonTest\ButtonTest.ino` (`263,905 B`); verified live `ARM pressed (D32)` and `ECO pressed (D33)` events on `COM6` at `115200` baud.
+
+- **7SEMI INA219 I²C detection (PASSED):** Four consecutive replies at `0x40` on `COM6`. The module was powered from `3V3`, with `VIN+` and `VIN−` open.
+- **First DS18B20 probe on `D14` (PASSED):** Four initial readings of `29.31 °C`. The temperature rose from `32.75 °C` to `33.88 °C` while the user held the metal tip. The probe used a `4.7 kΩ` pull-up from data to `3V3`.
+
+- **Eight-LED WS2812 strip on `D18` (PASSED):** `COM6` confirmed the low-brightness Blue → Green → Amber → Red sequence, and the user confirmed the physical LEDs worked. [Test sketch](docs/diagnostics/WS2812_Test/WS2812_Test.ino)
+
 ## Known Limitations & Pending Physical Hardware Validation
-- Live flash capacity is pending identification through the selected USB-UART port. USB flash upload, sensor calibration, and NVS retention on the purchased board remain unverified on live hardware.
+
+- INA219 voltage/current measurement under load, the second DS18B20 on `D13`, probe calibration, TB6612FNG/motors, 1S battery protection wiring/calibration, final `BMS_Monitor.ino` upload, and NVS retention remain unverified on live hardware.

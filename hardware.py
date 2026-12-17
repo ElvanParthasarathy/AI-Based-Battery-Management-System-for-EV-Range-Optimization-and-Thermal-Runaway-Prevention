@@ -139,6 +139,7 @@ class WindowsPort:
             fn.argtypes = [w.HANDLE, c.c_void_p]
         k.CloseHandle.argtypes = [w.HANDLE]
         k.ReadFile.argtypes = [w.HANDLE, c.c_void_p, w.DWORD, c.POINTER(w.DWORD), c.c_void_p]
+        k.WriteFile.argtypes = [w.HANDLE, c.c_void_p, w.DWORD, c.POINTER(w.DWORD), c.c_void_p]
         self.k, self.c = k, c
         self.handle = k.CreateFileW('\\\\.\\' + port, 0xC0000000, 0, None, 3, 0, None)
         if self.handle == w.HANDLE(-1).value:
@@ -163,6 +164,16 @@ class WindowsPort:
         if not self.k.ReadFile(self.handle, buf, n, self.c.byref(count), None):
             raise self.c.WinError(self.c.get_last_error())
         return buf.raw[:count.value]
+
+    def write(self, data: bytes):
+        if not self.handle or not data:
+            return 0
+        raw = bytes(data)
+        buf = self.c.create_string_buffer(raw, len(raw))
+        count = self.c.c_ulong()
+        if not self.k.WriteFile(self.handle, buf, len(raw), self.c.byref(count), None):
+            raise self.c.WinError(self.c.get_last_error())
+        return count.value
 
     def close(self):
         if self.handle:

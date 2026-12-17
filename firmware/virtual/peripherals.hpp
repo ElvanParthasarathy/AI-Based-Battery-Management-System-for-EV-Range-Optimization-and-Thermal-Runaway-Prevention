@@ -30,7 +30,7 @@ struct DallasTemperature{
     void setResolution(int){}
     void setWaitForConversion(bool){}
     void requestTemperatures(){}
-    float getTempCByIndex(unsigned){return probes[wire->pin==14?0:1];}
+    float getTempCByIndex(unsigned idx){return probes[wire->pin==14?(idx==0?0:1):1];}
 };
 struct VirtualWire{
     uint8_t addr=0,reg=0,count=0,wbuf[2]={0,0};

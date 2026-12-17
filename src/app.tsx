@@ -50,7 +50,44 @@ type Lab={id:number,source:string,qemuProfile?:string,drive?:boolean,oled?:{ok:b
 type Command=(cmd:string,value?:any)=>Promise<boolean>
 const useLang=()=>'en' as const
 const diagram={__html:drawCircuit()}
-const pinMap:Record<string,number>={sda:21,scl:22,cell:14,air:13,a:25,b:26,stby:27,arm:32,eco:33,led:18,alarm:23}
+const pinMap:Record<string,number>={sda:21,scl:22,cell:14,air:14,a:25,b:18,stby:23,arm:32,eco:33,led:5,alarm:4}
+
+function renderOledBitmapHex(text:string):string{
+ const canvas=document.createElement('canvas')
+ canvas.width=128;canvas.height=64
+ const ctx=canvas.getContext('2d')!
+ ctx.fillStyle='#000'
+ ctx.fillRect(0,0,128,64)
+ ctx.strokeStyle='#fff'
+ ctx.lineWidth=1
+ ctx.strokeRect(0.5,0.5,127,63)
+ const lines=text.replace(/\r\n/g,'\n').split('\n').map(l=>l.trim()).filter(Boolean).slice(0,3)
+ if(lines.length){
+   ctx.fillStyle='#fff'
+   ctx.textAlign='center'
+   ctx.textBaseline='middle'
+   let px=lines.length===1?20:lines.length===2?15:12
+   const setFont=(sz:number)=>{ctx.font=`700 ${sz}px "Nirmala UI","Segoe UI",system-ui,sans-serif`}
+   setFont(px)
+   while(px>9&&lines.some(l=>ctx.measureText(l).width>118)){px--;setFont(px)}
+   const step=px+4
+   const startY=32-((lines.length-1)*step)/2
+   lines.forEach((l,i)=>ctx.fillText(l,64,startY+i*step))
+ }
+ const data=ctx.getImageData(0,0,128,64).data
+ let hex=''
+ for(let y=0;y<64;y++){
+   for(let b=0;b<16;b++){
+     let byte=0
+     for(let bit=0;bit<8;bit++){
+       const idx=(y*128+b*8+bit)*4
+       if(data[idx]>=96)byte|=(1<<(7-bit))
+     }
+     hex+=byte.toString(16).padStart(2,'0').toUpperCase()
+   }
+ }
+ return hex
+}
 const fmt=(v:any,n=2)=>Number.isFinite(v)?v.toFixed(n):'—'
 const clock=(t:number)=>[Math.floor(t/3600),Math.floor(t/60)%60,Math.floor(t%60)].map(x=>String(x).padStart(2,'0')).join(':')
 const raw=(s:Lab)=>s.current?.valid?s.current:null
@@ -455,6 +492,9 @@ function Hardware({s,act,go,readings}:{s:Lab,act:Command,go:(i:number)=>void,rea
  const [autoUsb,setAutoUsb]=useState(()=>localStorage.getItem('bms-hw-auto')!=='0')
  const [motorWiredAck,setMotorWiredAck]=useState(false)
  const [batteryWiredAck,setBatteryWiredAck]=useState(false)
+ const [oledDraft,setOledDraft]=useState('')
+ const [oledBusy,setOledBusy]=useState(false)
+ const [oledNotice,setOledNotice]=useState('')
  const skipAuto=useRef('')
  const connecting=useRef(false)
  const toggleAuto=(next:boolean)=>{
@@ -515,6 +555,40 @@ function Hardware({s,act,go,readings}:{s:Lab,act:Command,go:(i:number)=>void,rea
    </button>
    <button type="button" className="icon player-circle" title="Open Firmware Studio" aria-label="Studio" onClick={()=>go(6)}><Code2/></button>
  </div>
+ </section>
+ <section className="inspector-section bench-card">
+  <div className="between">
+    <h2 className="inspector-heading">OLED display test</h2>
+    <small>{s.port?'Ready':'Connect USB'}</small>
+  </div>
+  <label htmlFor="hw-oled-text" className="subtle">Type English or Tamil text to preview on the physical OLED (read-only display):</label>
+  <textarea id="hw-oled-text" rows={2} value={oledDraft} disabled={!s.port||oledBusy}
+    placeholder="e.g. JEKEL BMS or ஜெய்பிரகாஷ்"
+    style={{width:'100%',marginTop:6,padding:'8px 10px',borderRadius:8,border:'1px solid var(--outline-variant, #3a4654)',background:'var(--surface-container-low, #121820)',color:'inherit',font:'inherit',resize:'vertical'}}
+    onChange={e=>setOledDraft(e.target.value)}/>
+  <div className="lab-actions compact" style={{marginTop:8}}>
+    <button type="button" disabled={!s.port||oledBusy||!oledDraft.trim()} onClick={async()=>{
+      setOledBusy(true);setOledNotice('')
+      try{
+        await act('oled_bmp',renderOledBitmapHex(oledDraft))
+        setOledNotice('Sent to physical OLED.')
+      }catch(err:any){setOledNotice(err?.message||'Failed to update OLED.')}
+      finally{setOledBusy(false)}
+    }}>Send to OLED</button>
+    <button type="button" disabled={!s.port||oledBusy} onClick={async()=>{
+      setOledBusy(true);setOledNotice('')
+      try{await act('oled_mode','BMS');setOledNotice('OLED returned to BMS telemetry.')}
+      catch(err:any){setOledNotice(err?.message||'Failed to switch mode.')}
+      finally{setOledBusy(false)}
+    }}>BMS View</button>
+    <button type="button" disabled={!s.port||oledBusy} onClick={async()=>{
+      setOledBusy(true);setOledNotice('')
+      try{setOledDraft('');await act('oled_text','');setOledNotice('OLED cleared.')}
+      catch(err:any){setOledNotice(err?.message||'Failed to clear OLED.')}
+      finally{setOledBusy(false)}
+    }}>Clear</button>
+  </div>
+  {oledNotice&&<p className="footnote" role="status" style={{marginTop:6}}>{oledNotice}</p>}
  </section>
  <section className="inspector-section bench-card details-card hw-usb-details">
    <h2 className="inspector-heading">Setup & details</h2>

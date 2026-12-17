@@ -23,10 +23,10 @@ const PARTS=[
     ['logic','3V3','OLED VCC','Check module supply, controller and pull-ups first. No 5 V pull-ups.'],
     ['gnd','GND','OLED GND','VCC and GND positions vary by module.']
   ]},
-  ...['cell','air'].map((id,i)=>({id,name:i?'Ambient probe':'Cell surface probe',part:'7Semi DS18B20 · R264697',intro:i?'The second probe measures room air. Its data line is independent of the cell probe.':'This probe represents the surface temperature of the cell. It cannot measure the temperature inside the cell.',pins:[
-    [id,`GPIO${i?13:14}`,`${i?'Air':'Cell'} probe DQ`,'1-Wire data. Verify the conductor labels for the received probe.'],
-    [id,'DQ via 4.7 kΩ','3V3','One pull-up for this data line. Confirm the resistor value in the assortment.'],
-    ['logic','3V3','Probe VDD','External power.'],
+  ...['cell','air'].map((id,i)=>({id,name:i?'Ambient probe':'Cell surface probe',part:'7Semi DS18B20 · R264697',intro:i?'The second probe measures room air and shares the GPIO14 1-Wire bus by unique ROM address.':'This probe measures cell surface temperature on the shared GPIO14 1-Wire bus.',pins:[
+    [id,'GPIO14 (shared)','Probe DQ','Shared 1-Wire bus identified by unique 64-bit ROM address.'],
+    [id,'DQ via 4.7 kΩ','3V3','Single 4.7 kΩ pull-up resistor shared for both probes on GPIO14.'],
+    ['logic','3V3','Probe VDD','External 3.3 V power.'],
     ['gnd','GND','Probe GND','Common signal reference.']
   ]})),
   {id:'buttons',name:'Local buttons',part:'2 × four-leg tactile switches',intro:'Use the two separate contact groups of each normally open switch. Check continuity without power. Both inputs use internal pull-ups.',pins:[
@@ -34,16 +34,14 @@ const PARTS=[
     ['eco','GPIO33','ECO button','Press during a run to switch motor B off or on.'],
     ['gnd','Other contact on each','GND','Pressed reads LOW. Two legs on the same side may already be connected.']
   ]},
-  {id:'driver',name:'Dual motor driver',part:'7Semi TB6612FNG',intro:'Fixed direction, with each channel either on or off. The motor supply is separate from 3.3 V logic. The simulated enable levels are shown below.',pins:[
-    ['a','GPIO25','AIN1','HIGH enables motor A when STBY is HIGH.'],
-    ['b','GPIO26','BIN1','HIGH enables motor B in NORMAL.'],
-    ['stby','GPIO27','STBY','LOW disables both bridges. Check standby pull resistors on the breakout.'],
-    ['gnd','AIN2 + BIN2','GND','Fixed direction.'],
-    ['logic','PWMA + PWMB','3V3','Held HIGH. No speed PWM is used. Both IN pins LOW selects stop.'],
+  {id:'driver',name:'Dual motor driver',part:'7Semi TB6612FNG',intro:'Dual-channel PWM and direction control. Motor power (VM) stays separate from 3.3 V logic and BENCH_OUTPUTS defaults to 0.',pins:[
+    ['a','GPIO25 / 27 / 26','AIN1 / AIN2 / PWMA','Channel A direction and PWM speed control.'],
+    ['b','GPIO18 / 13 / 19','BIN1 / BIN2 / PWMB','Channel B direction and PWM speed control.'],
+    ['stby','GPIO23','STBY','LOW disables both bridges at boot and fault cutoff.'],
     ['logic','3V3','Driver VCC','Logic supply only.'],
-    ['gnd','GND','Driver GND / PGND','All ground terminals to protected return. Keep motor return current out of signal wires.'],
-    ['vm','INA219 VIN−','Driver VM','Motor power, simulated only. Check VM and VCC bypass capacitors against the breakout schematic.'],
-    ['stby','STBY, AIN1, BIN1','Individual pull-downs','Proposed 10 kΩ each to GND if compatible with the board. Verify LOW during boot.']
+    ['gnd','GND','Driver GND / PGND','All ground terminals tied to common GND.'],
+    ['vm','INA219 VIN−','Driver VM','Separate motor power via INA219 shunt.'],
+    ['stby','STBY, INx','Pull-downs optional','Keep STBY LOW during boot (BENCH_OUTPUTS 0).']
   ]},
   {id:'motors',name:'Two geared motors',part:'300 RPM dual-shaft BO + wheels',intro:'Two independent loads stand in for the original report’s two resistor branches. ECO stops B. This arrangement illustrates a stationary bench test.',hold:true,pins:[
     ['ma','AO1 and AO2','Motor A, two leads','One lead per output. Motor A stays enabled in ECO.'],
@@ -57,16 +55,15 @@ const PARTS=[
     ['gnd','Protected return','Common GND','Never bridge a protection board through raw cell negative.'],
     ['','Dual-slot charger','Outside the circuit','Charging is excluded. Use a supervised current-limited bench source for any later checks.']
   ]},
-  {id:'strip',name:'RGB indicator',part:'Straight WS2812 · 8 pixels',intro:'Blue means ready, green means running, amber means a warning and red means cutoff. The length represents estimated charge. The drawn dashed line is a logical assignment only.',hold:true,pins:[
-    ['led','GPIO18 (reserved)','WS2812 DIN','A 5 V strip may need a 3.3-to-5 V logic interface. No level shifter is listed. Do not assume a direct wire works.'],
-    ['','5 V input','Supply unconfirmed','Verify rail capacity and data compatibility. Never send 5 V into an ESP32 pin.'],
-    ['gnd','Strip GND','Common ground','Logical reference only.'],
-    ['','1000 µF / 25 V','Reserved for LED rail','Check polarity and supply before use. No LED current is counted in the motor model.']
+  {id:'strip',name:'RGB indicator',part:'Straight WS2812 · 8 pixels',intro:'Blue means ready, green means running, amber means warning, and red means cutoff. Runs at ultra-low capped brightness.',hold:true,pins:[
+    ['led','GPIO5','WS2812 DIN','Data input through a 330 Ω series resistor. Avoid strong pull-downs on boot-strapping GPIO5.'],
+    ['','5 V input (VIN)','Strip VCC','Powered from USB 5 V / external 5 V rail, never 3V3.'],
+    ['gnd','Strip GND','Common ground','Shared ground reference with ESP32.']
   ]},
-  {id:'buzz',name:'Alarm buzzer',part:'Active alarm driver · SKU 610622',intro:'The on-screen alarm responds to a latched fault. The module’s input threshold, active level and supply have not been confirmed. The dashed line reserves a signal only.',hold:true,pins:[
-    ['alarm','GPIO23 (reserved)','Module signal IN','Check active HIGH or LOW and input voltage before connecting. Never power a buzzer directly from a GPIO.'],
-    ['','Module VCC','Supply unconfirmed','Check the received board rating and input circuit.'],
-    ['gnd','Module GND','Common ground','Verify the printed pin order first.']
+  {id:'buzz',name:'Alarm buzzer',part:'Active alarm driver · SKU 610622',intro:'Active-HIGH buzzer module triggered on thermal cutoff or fault alert.',hold:true,pins:[
+    ['alarm','GPIO4','Module signal IN','Active HIGH digital signal on GPIO4.'],
+    ['','3V3','Module VCC','Powered from 3.3 V logic rail.'],
+    ['gnd','Module GND','Common ground','Shared ground reference with ESP32.']
   ]}
 ];
 

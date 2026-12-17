@@ -1,4 +1,5 @@
 #pragma once
+#define BMS_QEMU_HAL 1
 // Emulator-only virtual peripheral HAL for running BMS_Monitor.ino on classic ESP32 in QEMU.
 // Bridges I2C (INA219 + SSD1306), 1-Wire DS18B20 probes, and ARM/ECO/TB6612 GPIOs over UART1 (Serial1).
 #include <Arduino.h>
@@ -155,9 +156,10 @@ struct DallasTemperature {
   void setResolution(int) {}
   void setWaitForConversion(bool) {}
   void requestTemperatures() { bmsQemuPoll(); }
-  float getTempCByIndex(uint8_t) {
+  float getTempCByIndex(uint8_t idx) {
     bmsQemuPoll();
-    return bmsQemuProbes[wire && wire->pin == 14 ? 0 : 1];
+    if (wire && wire->pin == 14) return bmsQemuProbes[idx == 0 ? 0 : 1];
+    return bmsQemuProbes[1];
   }
 };
 
@@ -265,6 +267,8 @@ struct Adafruit_SSD1306 {
   void println(float v, int digits = 2) { print(v, digits); appendChar('\n'); }
   void println(double v, int digits = 2) { print(v, digits); appendChar('\n'); }
   void println(int v) { print(v); appendChar('\n'); }
+  void drawBitmap(int, int, const uint8_t *, int, int, int) {}
+  void drawFastHLine(int, int, int, int) {}
   void display() {
     bmsQemuScreenOn = (bmsQemuDevices & 2u) != 0;
     snprintf(bmsQemuOledBuf, sizeof(bmsQemuOledBuf), "%s", bmsQemuScreenOn ? lines : "");

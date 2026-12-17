@@ -75,9 +75,9 @@ class QemuVirtualBridge:
         return max(0.0, self.initial - 100.0 * self.ah / CAPACITY)
 
     def gpio_outputs(self) -> tuple[bool, bool]:
-        stby = bool((self.pins >> 27) & 1)
+        stby = bool((self.pins >> 23) & 1)
         ain1 = bool((self.pins >> 25) & 1)
-        bin1 = bool((self.pins >> 26) & 1)
+        bin1 = bool((self.pins >> 18) & 1)
         return stby and ain1, stby and bin1
 
     def effective_motors(self) -> tuple[bool, bool]:

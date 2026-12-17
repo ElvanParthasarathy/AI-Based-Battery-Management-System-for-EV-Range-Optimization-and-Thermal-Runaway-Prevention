@@ -176,7 +176,7 @@ export const APP_TEXT = {
       'In Firmware Studio, select the USB-UART COM port and run Detect chip and flash capacity. Compile for DOIT ESP32 DEVKIT V1 and explicitly confirm any upload.',
       'After verifying bare-board telemetry, use the 30-pin Pin Guide for peripheral wiring. Missing sensor readings stay unavailable.'
     ],
-    hwPinSummary: 'I²C SDA/SCL 21/22 · Cell/ambient probes 14/13 · TB6612 AIN1/BIN1/STBY 25/26/27 · ARM/ECO 32/33',
+    hwPinSummary: 'I²C SDA/SCL 21/22 · DS18B20 shared 14 · Buzzer 4 · WS2812 5 · TB6612 STBY 23 / A(25,27,26) / B(18,13,19) · ARM/ECO 32/33',
     hwNoteConnect: 'Connect the bare ESP32 DevKit V1 with a USB data cable. Missing sensor readings are unavailable.',
     hwTroubleshootTitle: 'USB & board troubleshooting',
     hwTroubleshootItems: [

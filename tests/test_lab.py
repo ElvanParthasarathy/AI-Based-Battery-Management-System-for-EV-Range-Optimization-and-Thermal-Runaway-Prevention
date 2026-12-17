@@ -1,6 +1,6 @@
 import csv,io,json,tempfile,time,unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from simulator import Simulator,NETS,condition
 from hardware import decode
 from lab import Lab
@@ -230,6 +230,22 @@ class DataTests(unittest.TestCase):
             self.assertEqual(state['total'],1)
             self.assertEqual(state['bad'],0)
             self.assertEqual(state['current']['v'],3.91)
+
+    def test_hardware_oled_display_only_and_safety_boundary(self):
+        fake=MagicMock()
+        self.action('source','hardware')
+        with patch('lab.hardware.connect',return_value=fake):
+            self.action('connect','COM6')
+            self.action('oled_text','JEKEL\nTEST|1')
+            fake.write.assert_called_with(b'OLED_TXT:JEKEL|TEST/1\n')
+            hex_bmp='00'*1024
+            self.action('oled_bmp',hex_bmp)
+            fake.write.assert_called_with(b'OLED_BMP:'+hex_bmp.encode('ascii')+b'\n')
+            self.action('oled_mode','BMS')
+            fake.write.assert_called_with(b'OLED_BMS\n')
+            with self.assertRaises(ValueError):self.action('oled_bmp','bad')
+            with self.assertRaises(ValueError):self.action('arm')
+            with self.assertRaises(ValueError):self.action('mode','ECO')
 
 if __name__=='__main__':unittest.main()
 

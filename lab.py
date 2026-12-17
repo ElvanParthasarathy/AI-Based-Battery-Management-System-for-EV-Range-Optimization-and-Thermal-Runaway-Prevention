@@ -2,6 +2,7 @@
 import csv
 import io
 import json
+import re
 import sqlite3
 import threading
 import time
@@ -377,6 +378,30 @@ class Lab:
                 else:
                     msg = self.qemu_bridge.action(cmd, value)
                     self.event(self.elapsed(), msg)
+            elif cmd == 'oled_text' and self.source == 'hardware':
+                if not self.device or not hasattr(self.device, 'write'):
+                    raise ValueError('Connect physical ESP32 over USB first.')
+                raw = '' if value is None else str(value)
+                lines = [re.sub(r'[^\x20-\x7e]', '?', line).replace('|', '/')[:21] for line in raw.replace('\r\n', '\n').split('\n')[:4]]
+                payload = '|'.join(lines)
+                self.device.write(b'OLED_TXT:' + payload.encode('ascii') + b'\n')
+                self.event(self.elapsed(), f'OLED display updated: {payload or "(blank)"}')
+            elif cmd == 'oled_bmp' and self.source == 'hardware':
+                if not self.device or not hasattr(self.device, 'write'):
+                    raise ValueError('Connect physical ESP32 over USB first.')
+                hex_str = str(value or '').strip()
+                if not re.fullmatch(r'[0-9a-fA-F]{2048}', hex_str):
+                    raise ValueError('Invalid 128x64 OLED bitmap payload.')
+                self.device.write(b'OLED_BMP:' + hex_str.encode('ascii') + b'\n')
+                self.event(self.elapsed(), 'OLED bitmap updated.')
+            elif cmd == 'oled_mode' and self.source == 'hardware':
+                if not self.device or not hasattr(self.device, 'write'):
+                    raise ValueError('Connect physical ESP32 over USB first.')
+                mode = str(value or '').upper()
+                if mode not in ('BMS',):
+                    raise ValueError('Unsupported OLED mode.')
+                self.device.write(b'OLED_BMS\n')
+                self.event(self.elapsed(), 'OLED restored to BMS telemetry.')
             elif not self.sim:
                 raise ValueError('Hardware monitoring is read-only.')
             elif cmd == 'reset':

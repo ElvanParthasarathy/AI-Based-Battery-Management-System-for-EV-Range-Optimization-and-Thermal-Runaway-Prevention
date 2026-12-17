@@ -29,15 +29,15 @@ function drawCircuit(){
   out+=wire('ma','M193 226H160V52H108','current')+wire('ma','M193 247H146V73H108')+
     wire('mb','M193 306H151V258H108','current')+wire('mb','M193 327H137V279H108')+
     wire('arm','M438 224H382V52H227V98')+wire('eco','M438 247H365V121H330')+
-    wire('a','M438 270H332')+wire('b','M438 293H332')+wire('stby','M438 316H332')+
-    wire('cell','M438 339H391V455H302')+wire('air','M438 385H407V508H302')+
-    wire('alarm','M616 109H686V65H733','hold')+
+    wire('a','M438 270H332')+wire('b','M616 247H646V476H350V293H332')+wire('stby','M616 109H638V44H415V316H332')+
+    wire('cell','M438 339H391V455H302')+wire('air','M391 339V508H302')+
+    wire('alarm','M616 339H686V65H733','hold')+
     wire('scl','M616 132H742V111H855 M742 132V240H855')+
     wire('sda','M616 201H771V132H855 M771 201V263H855')+
-    wire('led','M616 247H677V407H764','hold')+
+    wire('led','M616 270H677V407H764','hold')+
     wire('pack','M814 516H781','current')+wire('plus','M731 516H656 M607 516H582V485H704V367H985V322','current')+
     wire('vm','M896 322V350H689V573H169V380H221V356','current')+
-    mark(742,132,'scl')+mark(771,201,'sda');
+    mark(742,132,'scl')+mark(771,201,'sda')+mark(391,339,'cell');
   function motor(y,n){
     const x=76;
     const spokes=repeat(8,i=>`<g transform="rotate(${45*i})">${rect(-4,-34,8,37,'#ffcd55',3)}${rect(-4,-47,8,5,'#47545c',1)}</g>`);
@@ -74,7 +74,7 @@ function drawCircuit(){
     '<g data-press="switch"><title>Source switch</title>'+pcb(603,491,57,52,'#23333d')+rect(612,497,39,40,'#3c5260',3)+rect(615,499,33,19,'#647b86',3,'none','id="rocker"')+t(631,512,'I',13,'white')+t(631,533,'O',11,'white')+label(631,561,'Switch')+'</g>');
   const left=['EN','VP','VN','34','35','32','33','25','26','27','14','12','13','GND','VIN'];
   const right=['23','22','TX','RX','21','19','18','5','17','16','4','2','15','GND','3V3'];
-  const nets={'23':'alarm','21':'sda','22':'scl','18':'led','32':'arm','33':'eco','25':'a','26':'b','27':'stby','14':'cell','13':'air',GND:'gnd','3V3':'logic'};
+  const nets={'4':'alarm','21':'sda','22':'scl','5':'led','32':'arm','33':'eco','25':'a','18':'b','23':'stby','14':'cell',GND:'gnd','3V3':'logic'};
   const bank=(x,arr,offset)=>arr.map((pin,i)=>{
     const net=nets[pin], y=109+i*23;
     return `<g class="pin" data-net="${net||''}">${pad(x,y)}${net?mark(x,y,net):''}${t(x+offset,y+5,pin,13,net?'#fff':'#95a1a9','class="mono"')}</g>`;
