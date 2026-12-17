@@ -16,6 +16,9 @@
 #include <esp_task_wdt.h>
 #include <esp_timer.h>
 #include <stddef.h>
+#if !defined(BMS_QEMU_HAL)
+#include <driver/rmt.h>
+#endif
 #endif
 #define BENCH_OUTPUTS 0
 #define USE_OLED 1
@@ -547,7 +550,7 @@ namespace BmsWifiReadOnly {
   bool started=false;
   void begin(){
     WiFi.mode(WIFI_AP);
-    WiFi.softAP("JekelBMS-Monitor");
+    WiFi.softAP("JeisonBMS-Monitor");
     server.on("/telemetry",HTTP_GET,[](){
       server.sendHeader("Cache-Control","no-store");
       server.send(200,"application/json",txBuf[0]?txBuf:"{}");
@@ -576,7 +579,7 @@ void renderCustomOled(){
   }else{
     display.setTextSize(1);
     display.setCursor(0,0);
-    display.println("JEKEL OLED TEST");
+    display.println("JEISON OLED TEST");
     display.drawFastHLine(0,10,128,SSD1306_WHITE);
     for(int line=0;line<4;line++){
       display.setCursor(0,15+line*12);
@@ -639,6 +642,9 @@ void pollOledSerial(){
 }
 #endif
 
+#if !defined(__wasm__) && !defined(BMS_QEMU_HAL)
+void updateStatusLeds();
+#endif
 void applyOutputs(){
   enabledA=BENCH_OUTPUTS && running && !latched && valid;
   enabledB=enabledA && !eco && !warn;
@@ -650,6 +656,9 @@ void applyOutputs(){
   if(BIN2!=255)digitalWrite(BIN2,LOW);
   if(PWMB!=255)digitalWrite(PWMB,enabledB?HIGH:LOW);
   if(enabledA)digitalWrite(STBY,HIGH);
+#if !defined(__wasm__) && !defined(BMS_QEMU_HAL)
+  updateStatusLeds();
+#endif
 }
 void trip(const char *why){
   bool fresh=!latched;
@@ -676,6 +685,55 @@ const char *state(){
 const char *tf(bool x){return x?"true":"false";}
 
 #ifndef __wasm__
+#if !defined(BMS_QEMU_HAL)
+namespace BmsWs2812 {
+  constexpr rmt_channel_t CH=RMT_CHANNEL_0;
+  constexpr uint8_t COUNT=8;
+  rmt_item32_t pulses[COUNT*24+1];
+  bool ready=false;
+  uint32_t lastKey=0xFFFFFFFFu;
+  void begin(){
+    rmt_config_t cfg=RMT_DEFAULT_CONFIG_TX((gpio_num_t)LED_PIN,CH);
+    cfg.clk_div=2;
+    cfg.mem_block_num=4;
+    if(rmt_config(&cfg)==ESP_OK && rmt_driver_install(CH,0,0)==ESP_OK)ready=true;
+  }
+  void show(uint8_t r,uint8_t g,uint8_t b,uint8_t lit){
+    if(!ready)return;
+    if(lit>COUNT)lit=COUNT;
+    uint32_t key=((uint32_t)r<<24)|((uint32_t)g<<16)|((uint32_t)b<<8)|lit;
+    if(key==lastKey)return;
+    lastKey=key;
+    int idx=0;
+    for(uint8_t p=0;p<COUNT;p++){
+      bool on=p<lit;
+      const uint8_t bytes[3]={(uint8_t)(on?g:0),(uint8_t)(on?r:0),(uint8_t)(on?b:0)};
+      for(int k=0;k<3;k++){
+        uint8_t val=bytes[k];
+        for(uint8_t mask=0x80;mask;mask>>=1){
+          bool one=(val&mask)!=0;
+          pulses[idx].level0=1;pulses[idx].duration0=one?32:16;
+          pulses[idx].level1=0;pulses[idx++].duration1=one?18:34;
+        }
+      }
+    }
+    pulses[idx].level0=pulses[idx].level1=0;
+    pulses[idx].duration0=4000;pulses[idx].duration1=1;
+    rmt_write_items(CH,pulses,idx+1,true);
+  }
+}
+void updateStatusLeds(){
+  uint8_t r=0,g=0,b=5,lit=8;
+  if(valid){
+    int bar=(int)ceilf(socEkf*0.08f);
+    lit=(uint8_t)(bar<1?1:(bar>8?8:bar));
+  }
+  if(latched){r=5;g=0;b=0;lit=8;}
+  else if(warn){r=5;g=2;b=0;lit=8;}
+  else if(enabledA){if(eco){r=5;g=2;b=0;}else{r=0;g=5;b=0;}}
+  BmsWs2812::show(r,g,b,lit);
+}
+#endif
 uint8_t computeCrc8(const char *buf,size_t len){
   uint8_t crc=0x00u;
   for(size_t k=0;k<len;k++){
@@ -772,6 +830,9 @@ void setup(){
   if(BIN2!=255){pinMode(BIN2,OUTPUT);digitalWrite(BIN2,LOW);}
   if(PWMB!=255){pinMode(PWMB,OUTPUT);digitalWrite(PWMB,LOW);}
   if(ALARM_PIN!=255){pinMode(ALARM_PIN,OUTPUT);digitalWrite(ALARM_PIN,LOW);}
+#if !defined(__wasm__) && !defined(BMS_QEMU_HAL)
+  BmsWs2812::begin();
+#endif
   applyOutputs();
   pinMode(ARM,INPUT_PULLUP);pinMode(ECO,INPUT_PULLUP);
   Serial.begin(115200);

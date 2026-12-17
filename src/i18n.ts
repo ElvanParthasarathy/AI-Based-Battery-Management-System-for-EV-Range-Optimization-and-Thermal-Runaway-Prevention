@@ -11,7 +11,7 @@ export const PAGE_COPY = [
 export const SHELL_TEXT = {
   en: {
     appTitle: 'AI-Based Battery Management System for EV Range Optimization and Thermal Runaway Prevention',
-    brand: 'Jekel BMS',
+    brand: 'Jeison BMS',
     navLabel: 'Lab navigation',
     theme: 'Theme',
     appearance: 'Appearance',
@@ -32,7 +32,7 @@ export const SHELL_TEXT = {
     badgeSimulation: 'Simulation',
     badgeUsb: 'USB',
     badgeHardware: 'Hardware',
-    pageDocTitle: (pageTitle: string) => `${pageTitle} · Jekel BMS`
+    pageDocTitle: (pageTitle: string) => `${pageTitle} · Jeison BMS`
   }
 } as const
 
@@ -84,8 +84,8 @@ export const APP_TEXT = {
     qemuSource: 'Virtual ESP32',
     physicalSource: 'USB ESP32',
     offlineTitle: 'Desktop runtime required',
-    startingTitle: 'Starting Jekel BMS…',
-    offlineBody: 'Run Jekel BMS in the Windows desktop app to start the local Python server, Virtual ESP32 emulator, and USB monitor.',
+    startingTitle: 'Starting Jeison BMS…',
+    offlineBody: 'Run Jeison BMS in the Windows desktop app to start the local Python server, Virtual ESP32 emulator, and USB monitor.',
     unableAction: 'Unable to apply action.',
     connInterrupted: 'Connection interrupted. Check the Python launcher.',
     staleInvalidHidden: (reason: string) => `${reason} · Invalid readings are hidden.`,
@@ -340,13 +340,12 @@ export const ABOUT_SUITE_TEXT = {
     tabDev: 'Developer',
     tabBrand: 'Elvan',
     fromBrand: 'Powered by Elvan AI',
-    appSummaryTitle: 'What is Jekel BMS?',
-    appSummaryBody: 'Jekel BMS (Jaiprakash · Jeswanth · Kavin · Elvan) is a plug-and-play Windows desktop Battery Management System workbench powered by Elvan AI.\n\nIt bundles Espressif QEMU 9.2.2 and precompiled Virtual ESP32 firmware for instant offline testing alongside shared Arduino CLI compilation, thermal runaway AI advisory, interactive 30-pin diagnostics, and read-only USB ESP32 monitoring.',
-    teamTitle: 'Project Team · Jekel',
+    appSummaryTitle: 'What is Jeison BMS?',
+    appSummaryBody: 'Jeison BMS (Jaiprakash · Jeswanth · Elvan) is a plug-and-play Windows desktop Battery Management System workbench powered by Elvan AI.\n\nIt bundles Espressif QEMU 9.2.2 and precompiled Virtual ESP32 firmware for instant offline testing alongside shared Arduino CLI compilation, thermal runaway AI advisory, interactive 30-pin diagnostics, and read-only USB ESP32 monitoring.',
+    teamTitle: 'Project Team · Jeison',
     team: [
       ['J · Jaiprakash', 'Research & Project Co-Lead'],
       ['Je · Jeswanth', 'Hardware, Circuit & Systems Engineering'],
-      ['K · Kavin', 'Firmware, Telemetry & Validation Engineering'],
       ['El · Elvan Parthasarathy', 'Lead Software, Electron & AI Architecture · Elvan']
     ] as const,
     featuresTitle: 'Features',
@@ -369,7 +368,7 @@ export const ABOUT_SUITE_TEXT = {
     location: 'Location',
     locationVal: 'Arani, Tamil Nadu',
     brandName: 'Elvan',
-    brandTagline: 'The local AI tools behind Jekel BMS.',
+    brandTagline: 'The local AI tools behind Jeison BMS.',
     openSourceTitle: 'Open Source',
     licenseTitle: 'Open Source License',
     licenseDesc: 'Free open-source software and educational workbench',

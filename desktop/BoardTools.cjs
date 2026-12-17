@@ -892,7 +892,7 @@ async function bindBoardTools({
       (
         await dialog.showMessageBox(view, {
           type: 'warning',
-          title: 'Jekel Studio',
+          title: 'Jeison Studio',
           message,
           detail,
           buttons: ['Cancel', accept],
@@ -946,7 +946,7 @@ async function bindBoardTools({
       const ok = await ask(
         'Set up ESP32 tools and compile?',
         reasonLabel +
-          ' Jekel BMS reuses any compatible local Arduino CLI / indexes first without altering Arduino IDE, and installs only missing ESP32 tools and libraries into its own folder. Only compile code you trust.',
+          ' Jeison BMS reuses any compatible local Arduino CLI / indexes first without altering Arduino IDE, and installs only missing ESP32 tools and libraries into its own folder. Only compile code you trust.',
         'Prepare and compile'
       )
       if (!ok) return false
@@ -961,7 +961,7 @@ async function bindBoardTools({
     if (rt.available) return rt
     const ok = await ask(
       'Install Virtual ESP32 Runtime?',
-      'Jekel BMS will download Espressif QEMU 9.2.2 and esptool 5.7.0 from official Espressif GitHub releases, verify SHA-256 checksums, and install them in your shared app data folder.',
+      'Jeison BMS will download Espressif QEMU 9.2.2 and esptool 5.7.0 from official Espressif GitHub releases, verify SHA-256 checksums, and install them in your shared app data folder.',
       'Install Virtual ESP32'
     )
     if (!ok) return null
@@ -1109,7 +1109,7 @@ async function bindBoardTools({
       const profile = options?.profile === 'production' ? 'production' : 'virtual'
 
       if (action === 'toolchain:health') {
-        stage('Checking Jekel toolchain & local Arduino installation')
+        stage('Checking Jeison toolchain & local Arduino installation')
         state.toolchain = await tools.healthCheck()
         stage(state.toolchain.ok ? 'Toolchain healthy' : 'Toolchain needs preparation')
       } else if (action === 'toolchain:reuse') {
@@ -1139,7 +1139,7 @@ async function bindBoardTools({
       } else if (action === 'core:install') {
         const spec = String(options?.core || PINNED_ESP32_CORE).trim()
         if (!isValidCoreSpec(spec)) throw Error('Invalid board package identifier.')
-        if (!(await ask(`Install board package ${spec}?`, 'Downloads official compiler & SDK files into Jekel BMS toolchain storage.', 'Install core'))) {
+        if (!(await ask(`Install board package ${spec}?`, 'Downloads official compiler & SDK files into Jeison BMS toolchain storage.', 'Install core'))) {
           stage('Cancelled')
           return state
         }
@@ -1158,7 +1158,7 @@ async function bindBoardTools({
       } else if (action === 'core:remove') {
         const spec = String(options?.core || '').trim()
         if (!isValidCoreSpec(spec)) throw Error('Invalid board package identifier.')
-        if (!(await ask(`Remove board package ${spec}?`, 'This uninstalls the selected platform from Jekel BMS tools. Arduino IDE is unaffected.', 'Remove core'))) {
+        if (!(await ask(`Remove board package ${spec}?`, 'This uninstalls the selected platform from Jeison BMS tools. Arduino IDE is unaffected.', 'Remove core'))) {
           stage('Cancelled')
           return state
         }
@@ -1173,10 +1173,10 @@ async function bindBoardTools({
         stage(`Found ${state.libResults.length} matching library(s)`)
       } else if (action === 'lib:prepare-jekel') {
         if (!fsSync.existsSync(tools.exe)) await tools.install(stage, setProgress, { reuseLocal: true, signal: activeAbort.signal })
-        stage('Preparing required Jekel BMS libraries')
-        await tools.cli(['lib', 'install', '--no-deps', ...REQUIRED_LIBRARIES], createCliProgressTracker('Installing Jekel libraries', setProgress))
+        stage('Preparing required Jeison BMS libraries')
+        await tools.cli(['lib', 'install', '--no-deps', ...REQUIRED_LIBRARIES], createCliProgressTracker('Installing Jeison libraries', setProgress))
         state.toolchain = await tools.healthCheck()
-        stage('Required Jekel BMS libraries ready')
+        stage('Required Jeison BMS libraries ready')
       } else if (action === 'lib:install') {
         const spec = String(options?.lib || '').trim()
         if (!isValidLibSpec(spec)) throw Error('Invalid library identifier.')
@@ -1194,7 +1194,7 @@ async function bindBoardTools({
       } else if (action === 'lib:remove') {
         const name = String(options?.lib || '').trim()
         if (!isValidLibSpec(name)) throw Error('Invalid library name.')
-        if (!(await ask(`Remove library ${name}?`, 'Removes the library from Jekel BMS tools only. Your existing Arduino IDE libraries are unaffected.', 'Remove library'))) {
+        if (!(await ask(`Remove library ${name}?`, 'Removes the library from Jeison BMS tools only. Your existing Arduino IDE libraries are unaffected.', 'Remove library'))) {
           stage('Cancelled')
           return state
         }
@@ -1216,7 +1216,7 @@ async function bindBoardTools({
         stage(`Importing library from ${basename(picked.filePaths[0])}`)
         await tools.importLibZip(picked.filePaths[0])
         state.toolchain = await tools.healthCheck()
-        stage('Library imported into Jekel BMS')
+        stage('Library imported into Jeison BMS')
       } else if (action === 'probe') {
         state.probe = null
         await stopQemuAndDisconnect()
@@ -1255,7 +1255,7 @@ async function bindBoardTools({
           !(await ask(
             provision ? 'Set up ESP32 tools and compile?' : `Compile for ${targetProfile.label}?`,
             (provision
-              ? 'Jekel BMS checks local Arduino CLI/indexes for safe reuse first, then installs or repairs any missing ESP32 tools and libraries into its own folder. '
+              ? 'Jeison BMS checks local Arduino CLI/indexes for safe reuse first, then installs or repairs any missing ESP32 tools and libraries into its own folder. '
               : '') + 'Only compile code you trust. No firmware will be written to any board.',
             provision ? 'Prepare and compile' : 'Compile'
           ))

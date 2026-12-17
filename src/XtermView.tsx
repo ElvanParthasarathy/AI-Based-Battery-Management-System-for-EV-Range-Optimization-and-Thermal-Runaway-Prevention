@@ -387,7 +387,7 @@ export function XtermView() {
   if (!api) {
     return (
       <p className="subtle">
-        Integrated PowerShell & Command Prompt sessions run inside the Jekel BMS desktop window.
+        Integrated PowerShell & Command Prompt sessions run inside the Jeison BMS desktop window.
       </p>
     )
   }

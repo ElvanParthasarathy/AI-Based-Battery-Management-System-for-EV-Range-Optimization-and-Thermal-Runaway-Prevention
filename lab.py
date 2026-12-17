@@ -402,6 +402,23 @@ class Lab:
                     raise ValueError('Unsupported OLED mode.')
                 self.device.write(b'OLED_BMS\n')
                 self.event(self.elapsed(), 'OLED restored to BMS telemetry.')
+            elif self.source == 'hardware' and self._is_bench_hardware() and cmd in ('arm', 'eco', 'mode', 'fault'):
+                if cmd == 'arm':
+                    self.device.write(b'CMD:ARM\n')
+                    self.event(self.elapsed(), 'Sent ARM toggle to hardware.')
+                elif cmd == 'eco':
+                    self.device.write(b'CMD:ECO\n')
+                    self.event(self.elapsed(), 'Sent ECO toggle to hardware.')
+                elif cmd == 'mode':
+                    if value not in ('NORMAL', 'ECO'):
+                        raise ValueError('Unknown motor mode.')
+                    self.device.write(b'CMD:ECO_ON\n' if value == 'ECO' else b'CMD:NORMAL\n')
+                    self.event(self.elapsed(), f'Sent {value} mode to hardware.')
+                elif cmd == 'fault':
+                    if value != 'stop':
+                        raise ValueError('Only emergency stop is supported on hardware.')
+                    self.device.write(b'CMD:STOP\n')
+                    self.event(self.elapsed(), 'Sent emergency stop to hardware.')
             elif not self.sim:
                 raise ValueError('Hardware monitoring is read-only.')
             elif cmd == 'reset':
@@ -424,6 +441,15 @@ class Lab:
                 self.sync()
             self.db.commit()
             return self.state()
+
+    def _is_bench_hardware(self):
+        if self.source != 'hardware' or not self.device or not hasattr(self.device, 'write'):
+            return False
+        last = self.history[-1] if self.history else None
+        if not last:
+            return False
+        fw_ver = (last.get('diag') or {}).get('fw_ver')
+        return isinstance(fw_ver, str) and 'bench' in fw_ver.lower()
 
     def elapsed(self):
         return self.sim.sec if self.sim else (self.history[-1]['ms'] // 1000 if self.history else 0)
@@ -453,7 +479,9 @@ class Lab:
                         and qb.fault == 'normal' and 'arm' not in qb.open
                         and not condition(last['v'], last['i'], last['tc'], last['ta'])
                     )
-                    if qb else False
+                    if qb else bool(
+                        self._is_bench_hardware() and not stale and last and last['valid'] and not last['warn']
+                    )
                 )
             )
             report = (self.forest if (s or qb) else self.research).report

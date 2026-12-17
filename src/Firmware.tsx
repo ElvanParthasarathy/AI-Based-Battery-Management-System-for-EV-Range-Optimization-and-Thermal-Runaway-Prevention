@@ -582,9 +582,9 @@ export function Firmware({
   }
 
   const compileHint = !tool
-    ? 'Install Jekel BMS for Windows to compile, emulate, and flash ESP32 firmware.'
+    ? 'Install Jeison BMS for Windows to compile, emulate, and flash ESP32 firmware.'
     : busy
-    ? 'Keep Jekel BMS open while this task runs.'
+    ? 'Keep Jeison BMS open while this task runs.'
     : !compiled
     ? target === 'usb'
       ? `Compile BMS_Monitor for ${activeBoardLabel} before uploading.`
@@ -927,7 +927,7 @@ export function Firmware({
               {toolchainTab === 'health' && (
                 <>
                   <dl>
-                    <dt>Jekel CLI &amp; Core</dt>
+                    <dt>Jeison CLI &amp; Core</dt>
                     <dd>
                       {status?.toolchain?.cliExists ? `arduino-cli ${status.toolchain.cliVersion || '?'}` : 'Not installed'} ·{' '}
                       {status?.toolchain?.espCore ? `esp32:esp32 ${status.toolchain.espCore.installed}` : 'ESP32 core missing'}
@@ -937,7 +937,7 @@ export function Firmware({
                       esptool {status?.toolchain?.esptoolOk ? 'Ready' : 'Missing'} · boot_app0 {status?.toolchain?.bootApp0Ok ? 'Ready' : 'Missing'} ·{' '}
                       {qemuRuntime?.available ? 'QEMU 9.2.2 Ready' : 'QEMU Missing'}
                     </dd>
-                    <dt>Required Jekel Libraries</dt>
+                    <dt>Required Jeison Libraries</dt>
                     <dd>
                       {status?.toolchain
                         ? status.toolchain.requiredMissing?.length
@@ -965,7 +965,7 @@ export function Firmware({
                         Reuse local Arduino
                       </button>
                       <button disabled={busy} onClick={() => run('lib:prepare-jekel')}>
-                        Prepare Jekel libraries
+                        Prepare Jeison libraries
                       </button>
                       <button disabled={busy} onClick={() => run('repair')}>
                         Repair compiler
@@ -1006,7 +1006,7 @@ export function Firmware({
                             status.toolchain.cores
                               .map((c: any) => `- ${c.id} (installed ${c.installed}, latest ${c.latest})`)
                               .join('\n')
-                          : 'No board platforms installed in Jekel store yet.'}
+                          : 'No board platforms installed in Jeison store yet.'}
                         {status?.coreResults?.length
                           ? '\n\nSearch results:\n' +
                             status.coreResults.map((c: any) => `- ${c.id} · ${c.name} (latest ${c.latest})`).join('\n')
@@ -1045,7 +1045,7 @@ export function Firmware({
                           Search
                         </button>
                         <button disabled={busy} onClick={() => run('lib:prepare-jekel')}>
-                          Prepare 5 Jekel libs
+                          Prepare 5 Jeison libs
                         </button>
                         <button disabled={busy} onClick={() => run('lib:import-local')}>
                           Import .zip…

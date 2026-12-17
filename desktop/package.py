@@ -28,7 +28,7 @@ for name in ('LICENSE','LICENSES.chromium.html','chrome_100_percent.pak','chrome
              'libGLESv2.dll','resources.pak','snapshot_blob.bin','v8_context_snapshot.bin',
              'vk_swiftshader_icd.json','vk_swiftshader.dll','vulkan-1.dll'):
     shutil.copy2(src/name,app/name)
-exe_name='Jekel BMS Dev.exe' if args.dev_workspace else 'Jekel BMS.exe'
+exe_name='Jeison BMS Dev.exe' if args.dev_workspace else 'Jeison BMS.exe'
 shutil.copy2(src/'electron.exe',app/exe_name)
 shutil.copytree(src/'locales',app/'locales')
 resources=app/'resources'
@@ -57,6 +57,7 @@ shutil.copytree(root/'dist',base/'dist')
 prebuilt_dir=root/'firmware'/'prebuilt'
 if not (prebuilt_dir/'virtual'/'manifest.json').is_file():
     for tools_cand in [Path(os.environ.get('PUBLIC',r'C:\Users\Public'))/'.jbms-t',
+                       Path(os.environ.get('APPDATA',''))/'Jeison BMS Shared'/'tools',
                        Path(os.environ.get('APPDATA',''))/'Jekel BMS Shared'/'tools',
                        Path(os.environ.get('APPDATA',''))/'EJK BMS'/'tools',
                        Path(os.environ.get('APPDATA',''))/'ESP32 BMS Lab'/'tools']:
@@ -69,6 +70,7 @@ if prebuilt_dir.is_dir():
 qemu_src=args.qemu_runtime
 if not qemu_src:
     for q_cand in [root.parent/'Espressif-QEMU',
+                   Path(os.environ.get('APPDATA',''))/'Jeison BMS Shared'/'qemu-runtime',
                    Path(os.environ.get('APPDATA',''))/'Jekel BMS Shared'/'qemu-runtime',
                    Path(os.environ.get('APPDATA',''))/'EJK BMS'/'qemu-runtime']:
         if (q_cand/'qemu'/'bin'/'qemu-system-xtensa.exe').is_file():
@@ -88,8 +90,9 @@ if qemu_src:
 for name in ['THIRD-PARTY-NOTICES.txt','src/studio/LICENSE','src/studio/NOTICE',
              'src/studio/fonts/OFL.txt','src/studio/material-symbols-license.txt']:
     shutil.copy2(root/name,base/Path(name).name)
+shutil.copy2(root/'desktop'/'app.ico',app/'app.ico')
 (resources/'app').mkdir()
-for name in ('main.cjs','preload.cjs','BoardTools.cjs','ArduinoToolchain.cjs','QemuManager.cjs','TerminalManager.cjs','UpdateManager.cjs','splash.html','package.json'):
+for name in ('main.cjs','preload.cjs','BoardTools.cjs','ArduinoToolchain.cjs','QemuManager.cjs','TerminalManager.cjs','UpdateManager.cjs','splash.html','app.ico','app.png','package.json'):
     shutil.copy2(root/'desktop'/name,resources/'app'/name)
 # Never follow npm's project link back into the workspace.
 for dependency in ('node-pty', 'node-pty-win32-x64'):
@@ -101,8 +104,8 @@ if args.version:
     (resources/'app'/'package.json').write_text(json.dumps(pkg,indent=2),encoding='utf-8')
 if args.dev_workspace:
     pkg=json.loads((resources/'app'/'package.json').read_text(encoding='utf-8'))
-    pkg['name']='jekel-bms-dev'
-    pkg['productName']='Jekel BMS Dev'
+    pkg['name']='jeison-bms-dev'
+    pkg['productName']='Jeison BMS Dev'
     (resources/'app'/'package.json').write_text(json.dumps(pkg,indent=2),encoding='utf-8')
     node_bin=shutil.which('node') or 'node'
     (resources/'app'/'dev-config.json').write_text(json.dumps({

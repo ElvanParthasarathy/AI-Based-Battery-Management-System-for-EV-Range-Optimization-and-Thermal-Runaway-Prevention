@@ -104,7 +104,9 @@
     align-items: stretch;
     justify-content: space-between;
     gap: 24px;
-    overflow: auto !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    overscroll-behavior: contain;
     z-index: 1100;
     border-radius: 0 !important;
     transform: none !important;
@@ -228,9 +230,18 @@
     box-sizing: border-box;
   }
   #app-shell * {
-    scrollbar-width: none;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--text-main) 22%, transparent) transparent;
   }
-  #app-shell *::-webkit-scrollbar {width: 0 !important; height: 0 !important; display: none}
+  #app-shell *::-webkit-scrollbar {width: 6px; height: 6px}
+  #app-shell *::-webkit-scrollbar-track {background: transparent}
+  #app-shell *::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text-main) 20%, transparent);
+  }
+  #app-shell *::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--text-main) 36%, transparent);
+  }
   #app-shell.is-ide-split #app-main-content > .main-content-body,
   #app-shell.is-ide-split .bms.writings-page, #app-shell.is-ide-split .bms .lab-grid {
     height: 100%;
@@ -1367,7 +1378,8 @@
 .bms .bench-chart .chart-body {flex: 1; min-height: 220px; display: flex; flex-direction: column}
 .bms .bench-chart .plot {flex: 1; min-height: 165px}
 .bms .bench-chart .plot svg {height: 100% !important}
-.bms .bench-events .events-scroll {overflow: auto}
+.bms .bench-events {overflow: hidden}
+.bms .bench-events .events-scroll {flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain}
 .bms .bench-events .events-scroll > div {
   display: flex;
   gap: 12px;
@@ -1442,6 +1454,12 @@
     position: sticky;
     top: 0;
   }
+  .bms .pin-layout .workspace-panes > [data-panel]:first-child {
+    max-height: calc(100dvh - var(--bar) - var(--bottom-space, var(--edge)));
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    overscroll-behavior: contain;
+  }
   .bms :is(.bench-layout, .workshop) .workspace-panes > [data-panel]:first-child,
   .bms :is(.bench-layout, .workshop) .workspace-panes > [data-panel]:last-child {
     position: static;
@@ -1453,39 +1471,39 @@
     overflow-x: hidden !important;
     overscroll-behavior: contain;
   }
-  .bms .bench-layout .workspace-panes > [data-panel]:last-child:has(.details-card .fold-content, .terminal-card pre.bms-terminal) {
+  .bms .bench-layout .workspace-panes > [data-panel]:last-child:has(.terminal-card pre.bms-terminal) {
     overflow-y: hidden !important;
   }
-  .bms .bench-layout .workspace-panes > [data-panel]:last-child:has(.details-card .fold-content, .terminal-card pre.bms-terminal) > .workspace-pane {
+  .bms .bench-layout .workspace-panes > [data-panel]:last-child:has(.terminal-card pre.bms-terminal) > .workspace-pane {
     height: 100%;
     min-height: 0;
     display: flex;
     flex-direction: column;
   }
-  .bms .bench-layout .workspace-panes > [data-panel]:last-child:has(.details-card .fold-content, .terminal-card pre.bms-terminal) .workspace-inspector {
+  .bms .bench-layout .workspace-panes > [data-panel]:last-child:has(.terminal-card pre.bms-terminal) .workspace-inspector {
     flex: 1 1 auto;
     height: 100%;
     min-height: 0;
     grid-template-rows: minmax(0, 1fr);
   }
-  .bms .bench-layout .bench-inspector-panel:has(.details-card .fold-content, .terminal-card pre.bms-terminal) {
+  .bms .bench-layout .bench-inspector-panel:has(.terminal-card pre.bms-terminal) {
     height: 100%;
     min-height: 0;
     overflow: hidden;
   }
   #app-shell .bms .bench-inspector-panel > .bench-card.details-card {
-    flex: 0 1 auto;
+    flex: 0 0 auto;
     min-height: 0;
     display: flex;
     flex-direction: column;
     gap: 10px;
-    overflow: hidden;
   }
   #app-shell .bms .bench-inspector-panel > .bench-card.details-card > .inspector-heading {
     flex: 0 0 auto;
   }
   #app-shell .bms .bench-inspector-panel > .bench-card.details-card > .fold-content {
-    flex: 1 1 auto;
+    flex: 0 1 auto;
+    max-height: 360px;
     min-height: 0;
     align-content: start;
     overflow-y: auto !important;

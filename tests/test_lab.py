@@ -247,5 +247,24 @@ class DataTests(unittest.TestCase):
             with self.assertRaises(ValueError):self.action('arm')
             with self.assertRaises(ValueError):self.action('mode','ECO')
 
+    def test_hardware_bench_dual_control(self):
+        fake=MagicMock()
+        self.action('source','hardware')
+        with patch('lab.hardware.connect',return_value=fake):
+            self.action('connect','COM6')
+            self.l.receive(packet(fw_ver='2.1.0-bench',state='READY'))
+            self.assertTrue(self.l.state()['ready'])
+            self.action('arm')
+            fake.write.assert_called_with(b'CMD:ARM\n')
+            self.action('eco')
+            fake.write.assert_called_with(b'CMD:ECO\n')
+            self.action('mode','ECO')
+            fake.write.assert_called_with(b'CMD:ECO_ON\n')
+            self.action('mode','NORMAL')
+            fake.write.assert_called_with(b'CMD:NORMAL\n')
+            self.action('fault','stop')
+            fake.write.assert_called_with(b'CMD:STOP\n')
+            with self.assertRaises(ValueError):self.action('fault','heat')
+
 if __name__=='__main__':unittest.main()
 

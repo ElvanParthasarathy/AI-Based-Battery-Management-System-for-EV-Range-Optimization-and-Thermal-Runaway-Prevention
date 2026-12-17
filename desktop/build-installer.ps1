@@ -194,6 +194,6 @@ if ($Publish) {
   $tag = "v$Version"
   Write-Host "Publishing GitHub Release $tag..."
   Invoke-Checked {
-    gh release create $tag $finalExe (Join-Path $releaseDir 'SHA256SUMS.txt') --title "Jekel BMS $tag" --notes "Local verified Windows x64 installer for $tag (SHA-256 in SHA256SUMS.txt)."
+    gh release create $tag $finalExe (Join-Path $releaseDir 'SHA256SUMS.txt') --title "Jeison BMS $tag" --notes "Local verified Windows x64 installer for $tag (SHA-256 in SHA256SUMS.txt)."
   } "Failed to publish GitHub Release $tag"
 }

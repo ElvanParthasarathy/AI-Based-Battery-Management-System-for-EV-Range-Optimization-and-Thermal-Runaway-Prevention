@@ -1,6 +1,6 @@
 import React,{useState,useEffect,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
-import {Activity,BatteryMedium,Cpu,History,Play,Pause,RotateCcw,Power,Plug,PlugZap,
+import {Activity,BatteryMedium,BrandLogo,Cpu,History,Play,Pause,RotateCcw,Power,Plug,PlugZap,
   Thermometer,Usb,Zap,ChevronDown,ChevronRight,ChevronLeft,Plus,
   ShieldAlert,AlertTriangle,Info,Download,X,RefreshCw,MoveRight,Square,
   FlaskConical,ChartSpline,Printer,Unplug,Cable,BrainCircuit,Car,Layers,MousePointer2,SkipForward,
@@ -94,6 +94,7 @@ const raw=(s:Lab)=>s.current?.valid?s.current:null
 const sim=(s:Lab)=>s.source==='synthetic'
 const isQemu=(s:Lab)=>s.source==='qemu'
 const isQemuCircuit=(s:Lab)=>s.source==='qemu'&&s.qemuProfile==='virtual'
+const isBenchHw=(s:Lab)=>s.source==='hardware'&&Boolean(s.port&&!s.stale&&s.diagnostics?.fw_ver?.toLowerCase().includes('bench'))
 const isInteractive=(s:Lab)=>sim(s)||isQemuCircuit(s)
 const sourceLabel=(src:string,t:typeof APP_TEXT.en)=>src==='synthetic'?t.simulation:src==='qemu'?t.virtualEsp32:t.usbEsp32
 const date=(t:string,_lang?:string)=>new Date(t).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})
@@ -223,7 +224,7 @@ function Circuit({s,select,selected,net,inspect,act,tabs}:CircuitProps){
  const hit=(el:Element,closeExpand:()=>void)=>{
    if(el.closest('[data-part], [data-net]'))closeExpand()
    const btn=el.closest('[data-press]')?.getAttribute('data-press')
-   if(btn&&isInteractive(s)&&!selected){if(btn==='switch')act('wire','plus');else act(btn);return}
+   if(btn&&(isInteractive(s)||isBenchHw(s))&&!selected){if(btn==='switch'){if(isInteractive(s))act('wire','plus')}else act(btn);return}
    const p=el.closest('[data-part]')?.getAttribute('data-part'),n=el.closest('.trace,.pin[data-net]')?.getAttribute('data-net')
    if(n)inspect(n);else if(p)select(p)
  }
@@ -262,7 +263,7 @@ function Circuit({s,select,selected,net,inspect,act,tabs}:CircuitProps){
  },[s.id,s.local?.seq,s.local?.valid,s.local?.state,s.local?.mode,s.paused,wiresKey,net,selected,zoom])
  const guide=<Disclosure className="wire-key" label={t.wireKey} hint={zoom>1?t.dragDiagram:undefined}>
    <div className="legend">{t.legendItems.map(([c,n])=><span key={n}><i style={{background:c}}/>{n}</span>)}<span><i className="dashed"/>{t.checkFirst}</span></div>
-   <div className="footnote"><MousePointer2/>{isInteractive(s)&&!selected?t.footnoteSim:t.footnoteSelected}</div>
+   <div className="footnote"><MousePointer2/>{(isInteractive(s)||isBenchHw(s))&&!selected?t.footnoteSim:t.footnoteSelected}</div>
  </Disclosure>
  return <CircuitCard
    svgRef={svg}
@@ -527,6 +528,9 @@ function Hardware({s,act,go,readings}:{s:Lab,act:Command,go:(i:number)=>void,rea
  const usbDetected=Boolean(s.port||list.some((a:any)=>a.usb))
  const linkOpen=Boolean(s.port&&s.link)
  const framesLive=Boolean(s.port&&!s.stale&&s.total>0)
+ const benchHw=isBenchHw(s)
+ const l=s.local??{state:'READY',mode:'OFF',warn:false,eco:false,reason:'',motor_a:false,motor_b:false,valid:false}
+ const run=l.state==='RUNNING',fault=l.state==='FAULT'
  const steps:[string,boolean][]=[
    [t.stepUsbDetect,usbDetected],
    [t.stepSerialOpen,linkOpen],
@@ -556,6 +560,28 @@ function Hardware({s,act,go,readings}:{s:Lab,act:Command,go:(i:number)=>void,rea
    <button type="button" className="icon player-circle" title="Open Firmware Studio" aria-label="Studio" onClick={()=>go(6)}><Code2/></button>
  </div>
  </section>
+ {benchHw&&<section className="inspector-section bench-card control-dock drive-card" aria-labelledby="hw-drive-title">
+   <div className="between">
+     <h2 className="inspector-heading" id="hw-drive-title">Bench drive controls</h2>
+     <small>{s.diagnostics?.fw_ver}</small>
+   </div>
+   <div className="player-transport-row" role="group" aria-label="Hardware drive controls">
+     <button type="button" className="icon player-circle" title={t.eco} aria-label="Toggle ECO" disabled={fault||l.warn} onClick={()=>act('eco')}><Zap/></button>
+     <button type="button" id="arm" className="player-hero-btn" data-tone={run?'stop':fault?'warn':'start'}
+       disabled={!run&&!s.ready} onClick={()=>act('arm')}>
+       {run?<Square/>:fault?<RefreshCw/>:<Power/>}
+       <span>{run?'Stop':fault?'Reset fault':'Start'}</span>
+     </button>
+     <button type="button" className="icon player-circle emergency-circle" disabled={!run} aria-label={t.emergencyStop} title={t.emergencyStop} onClick={()=>act('fault','stop')}><ShieldAlert/></button>
+   </div>
+   <div className="session-options-bar">
+     <div className="mode-switch-pill" role="group" aria-label={t.thMode}>
+       <button id="normal" type="button" className={!l.eco?'chosen':''} disabled={fault||l.warn||!l.eco} aria-pressed={!l.eco} onClick={()=>act('mode','NORMAL')}><Activity/>{t.normal}</button>
+       <button id="eco" type="button" className={l.eco?'chosen':''} disabled={fault||l.warn||l.eco} aria-pressed={l.eco} onClick={()=>act('mode','ECO')}><Zap/>{t.eco}</button>
+     </div>
+   </div>
+   <p role="status" className={'message '+(fault?'warntext':'')}>{fault&&l.reason?`${translateBackendText(l.reason,lang)}. `:''}{fault?(!s.ready?t.descRestoreInputs:t.descClearLatch):run?(l.eco?t.descMotorAOnly:t.descBothMotors):t.descPressArm}</p>
+ </section>}
  <section className="inspector-section bench-card">
   <div className="between">
     <h2 className="inspector-heading">OLED display test</h2>
@@ -563,7 +589,7 @@ function Hardware({s,act,go,readings}:{s:Lab,act:Command,go:(i:number)=>void,rea
   </div>
   <label htmlFor="hw-oled-text" className="subtle">Type English or Tamil text to preview on the physical OLED (read-only display):</label>
   <textarea id="hw-oled-text" rows={2} value={oledDraft} disabled={!s.port||oledBusy}
-    placeholder="e.g. JEKEL BMS or ஜெய்பிரகாஷ்"
+    placeholder="e.g. JEISON BMS or ஜெய்பிரகாஷ்"
     style={{width:'100%',marginTop:6,padding:'8px 10px',borderRadius:8,border:'1px solid var(--outline-variant, #3a4654)',background:'var(--surface-container-low, #121820)',color:'inherit',font:'inherit',resize:'vertical'}}
     onChange={e=>setOledDraft(e.target.value)}/>
   <div className="lab-actions compact" style={{marginTop:8}}>
@@ -600,7 +626,7 @@ function Hardware({s,act,go,readings}:{s:Lab,act:Command,go:(i:number)=>void,rea
      </ul>
      {s.diagnostics?.bare_board&&<div className="notice"><Cpu/>Bare controller verified over USB. Missing sensors report unavailable—never simulated zeros.</div>}
      {!s.note&&!s.port&&<p>{t.hwNoteConnect}</p>}
-     <div className="notice"><Info/>{t.hwReadOnlyNotice}</div>
+     <div className="notice"><Info/>{benchHw?'Dual physical + laptop USB bench control active (ARM, ECO, Stop, and OLED display).':t.hwReadOnlyNotice}</div>
      <div className="notice"><Info/><span>For the 30-pin ESP32 DevKit V1 wiring, open <button className="text" onClick={()=>go(1)}>Pin Guide</button>.</span></div>
      <dl>
        <dt>{t.controller}</dt><dd>{s.current?.state?stateLabel(s.current.state,lang):'—'}</dd>
@@ -624,13 +650,13 @@ function Hardware({s,act,go,readings}:{s:Lab,act:Command,go:(i:number)=>void,rea
            ['6. INA219 voltage/current', Boolean(s.diagnostics?.ina_ok)],
            ['7. DS18B20 temperature probes', Boolean(s.diagnostics?.cell_ok&&s.diagnostics?.air_ok)],
            ['8. SSD1306 OLED', Boolean(s.diagnostics?.oled_ok)],
-           ['9. TB6612FNG driver (BENCH_OUTPUTS 0)', motorWiredAck],
+           [benchHw?'9. TB6612FNG driver (dual bench active)':'9. TB6612FNG driver (BENCH_OUTPUTS 0)', benchHw?(l.motor_a||motorWiredAck):motorWiredAck],
            ['10. Protected battery input', batteryWiredAck&&Boolean(s.diagnostics?.ina_ok)]
          ].map(([label,ok])=><li key={String(label)} className={ok?'done':''}><CheckCircle aria-hidden="true"/><span>{label}</span></li>)}
        </ul>
        <div className="lab-actions compact">
          <button type="button" onClick={()=>setMotorWiredAck(v=>!v)} aria-pressed={motorWiredAck}>
-           {motorWiredAck?'Motor wiring checked (BENCH_OUTPUTS 0)':'Confirm TB6612 wiring'}
+           {motorWiredAck?(benchHw?'Motor bench test confirmed':'Motor wiring checked (BENCH_OUTPUTS 0)'):'Confirm TB6612 wiring'}
          </button>
          <button type="button" onClick={()=>setBatteryWiredAck(v=>!v)} aria-pressed={batteryWiredAck}>
            {batteryWiredAck?'Battery protection checked':'Confirm 1S protection wiring'}
@@ -997,7 +1023,7 @@ function AppUpdates(){
  },[service])
  if(!service||!info)return null
  const words={
-   idle:'Checks when Jekel BMS opens.',
+   idle:'Checks when Jeison BMS opens.',
    checking:'Checking for updates…',
    current:'You’re up to date.',
    available:'Update available · '+info.version,
@@ -1032,7 +1058,7 @@ function AboutSuite({standalone=false}:{standalone?:boolean}){
    <section className="category-card static-card panel product-info">
     <div className="about-id-row">
      <div className="about-emblem" aria-hidden="true">
-      <svg viewBox="0 0 82 82" fill="none"><rect x="3" y="3" width="76" height="76" rx="20" fill="#16181D" stroke="rgba(255,255,255,0.12)" strokeWidth="1.5"/><rect x="19" y="26" width="38" height="30" rx="6" stroke="#34D399" strokeWidth="2.6"/><path d="M57 35H61C62.1046 35 63 35.8954 63 37V45C63 46.1046 62.1046 47 61 47H57" stroke="#34D399" strokeWidth="2.6" strokeLinecap="round"/><path d="M26 41H32L35.5 34L40.5 48L44 41H50" stroke="#F4F4F5" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"/></svg>
+      <BrandLogo/>
      </div>
      <div><h2>{sh.brand}</h2><p>{a.fromBrand}</p></div>
     </div>
@@ -1416,7 +1442,7 @@ function PinBook(){
  const idsList=[[],['ina','oled','cell','air'],['esp','buttons','driver'],['motors','power','strip','buzz']] as const
  const staticSvg=diagram.__html.replaceAll(/id="screen(\d)"><\/text>/g,(_:string,j:string)=>'id="book'+j+'">'+['READY','3.95 V','0 mA','29.0 °C'][Number(j)]+'</text>').replaceAll('id="','id="print-').replaceAll('url(#','url(#print-').replaceAll('filter="url(#print-soft)"','')
  return <div className="pinbook">{t.pinBookChapters.map(([heading,intro],i)=>{const ids=idsList[i];return <section key={heading}>
- <div className="booktop"><b>JEKEL BMS  /  ESP32</b><span>{t.pinBookTop}　·　0{i+1} / 04</span></div>
+ <div className="booktop"><b>JEISON BMS  /  ESP32</b><span>{t.pinBookTop}　·　0{i+1} / 04</span></div>
  <h1>{heading}</h1><p>{intro}</p>
  {!i?<><div className="bookdrawing"><svg className="circuitSvg" viewBox="0 0 1080 594" dangerouslySetInnerHTML={{__html:staticSvg}}/></div>
  <h2>{t.signalReference}</h2>

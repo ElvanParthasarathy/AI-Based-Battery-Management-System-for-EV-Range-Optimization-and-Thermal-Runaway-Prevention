@@ -30,19 +30,19 @@ const python = app.isPackaged ? join(resources, 'python', 'python.exe') : 'pytho
 let child, devServer, view, aboutWin = null, updates, quitting = false
 let board = { isBusy: () => false, isQemuRunning: () => false, cleanup: async () => {} }
 let terminal = { cleanupAll: () => {} }
-const appName = isDev ? 'Jekel BMS Dev' : 'Jekel BMS'
-const legacyAppNames = isDev ? ['EJK BMS Dev', 'ESP32 BMS Lab Dev'] : ['EJK BMS', 'ESP32 BMS Lab']
+const appName = isDev ? 'Jeison BMS Dev' : 'Jeison BMS'
+const legacyAppNames = isDev ? ['Jekel BMS Dev', 'EJK BMS Dev', 'ESP32 BMS Lab Dev'] : ['Jekel BMS', 'EJK BMS', 'ESP32 BMS Lab']
 app.setName(appName)
 if (process.platform === 'win32') {
-  app.setAppUserModelId(isDev ? 'com.elvanai.jekelbms.dev' : 'com.elvanai.jekelbms')
+  app.setAppUserModelId(isDev ? 'com.jai.jeisonbms.dev' : 'com.jai.jeisonbms')
 }
 const appDataRoot = app.getPath('appData')
 const folder = smoke ? join(app.getPath('temp'), 'BMS-smoke-' + process.pid) : join(appDataRoot, appName)
-const sharedFolder = smoke ? folder : join(appDataRoot, 'Jekel BMS Shared')
+const sharedFolder = smoke ? folder : join(appDataRoot, 'Jeison BMS Shared')
 if (!smoke) {
   fs.mkdirSync(folder, { recursive: true })
   fs.mkdirSync(sharedFolder, { recursive: true })
-  for (const oldName of ['EJK BMS', 'ESP32 BMS Lab', 'EJK BMS Dev', 'ESP32 BMS Lab Dev']) {
+  for (const oldName of ['Jekel BMS', 'Jekel BMS Dev', 'EJK BMS', 'ESP32 BMS Lab', 'EJK BMS Dev', 'ESP32 BMS Lab Dev']) {
     const oldRoot = join(appDataRoot, oldName)
     if (!fs.existsSync(oldRoot)) continue
     for (const sharedItem of ['qemu-runtime', 'tools']) {
@@ -120,6 +120,7 @@ async function start() {
     // Keep the full sidebar and the two workspace columns visible.
     minWidth: Math.min(1240, workArea.width),
     minHeight: Math.min(700, workArea.height),
+    icon: join(__dirname, 'app.ico'),
     center: true,
     autoHideMenuBar: true,
     backgroundColor: initialDark ? '#000000' : '#F5F5F7',
@@ -206,7 +207,7 @@ async function start() {
   })
   let output = '', errors = ''
   child.stderr.on('data', data => { errors = (errors + data).slice(-2000) })
-  child.on('exit', () => { if (!quitting) fail(errors || 'The local monitor stopped. Please restart Jekel BMS.') })
+  child.on('exit', () => { if (!quitting) fail(errors || 'The local monitor stopped. Please restart Jeison BMS.') })
   child.stdin.on('error', e => { if (!quitting) fail(e) })
   const home = await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(errors || 'The local monitor did not start.')), 20000)
@@ -230,7 +231,7 @@ async function start() {
     })
     let devOut = '', devErr = ''
     devServer.stderr.on('data', data => { devErr = (devErr + data).slice(-2000) })
-    devServer.on('exit', () => { if (!quitting) fail(devErr || 'The dev UI server stopped. Please restart Jekel BMS Dev.') })
+    devServer.on('exit', () => { if (!quitting) fail(devErr || 'The dev UI server stopped. Please restart Jeison BMS Dev.') })
     devServer.stdin.on('error', e => { if (!quitting) fail(e) })
     uiUrl = await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error(devErr || 'The dev UI server did not start.')), 25000)
@@ -313,6 +314,7 @@ async function start() {
     aboutWin = new BrowserWindow({
       width: Math.min(760, wa.width),
       height: Math.min(620, wa.height),
+      icon: join(__dirname, 'app.ico'),
       show: !smoke,
       resizable: false,
       maximizable: false,

@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState, type CSSProperties
 import {
   Activity,
   BookOpen,
+  BrandLogo,
   ChartNoAxesCombined,
   Code2,
   Cpu,
@@ -344,12 +345,7 @@ export function StudioShell({ tab, go, splitIde = false, statusSummary, targetSe
       <header className="electron-topbar ide-topbar" role="banner">
         <div className="ide-topbar-left">
           <button type="button" className="ide-brand-btn" onClick={() => go(0)} title="Go to Workbench">
-            <svg className="ide-brand-mark" viewBox="0 0 82 82" fill="none" aria-hidden="true">
-              <rect x="4" y="4" width="74" height="74" rx="18" fill="#16181D" stroke="rgba(128,128,128,0.28)" strokeWidth="2" />
-              <rect x="19" y="26" width="38" height="30" rx="6" stroke="#34D399" strokeWidth="3.2" />
-              <path d="M57 35H61C62.1 35 63 35.9 63 37V45C63 46.1 62.1 47 61 47H57" stroke="#34D399" strokeWidth="3.2" strokeLinecap="round" />
-              <path d="M26 41H32L35.5 34L40.5 48L44 41H50" stroke="#F4F4F5" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
+            <BrandLogo className="ide-brand-mark" />
             <span>{t.brand}</span>
           </button>
           <h1>{pageTitle}</h1>

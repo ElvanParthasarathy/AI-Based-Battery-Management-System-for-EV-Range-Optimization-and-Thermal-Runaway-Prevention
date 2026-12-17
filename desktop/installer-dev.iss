@@ -1,13 +1,13 @@
 [Setup]
 AppId={{8E92D67B-41F5-4D13-9C47-7B40D2F2E8D1}
-AppName=Jekel BMS Dev
+AppName=Jeison BMS Dev
 #ifndef BuildVersion
   #define BuildVersion "1.1.0"
 #endif
 AppVersion={#BuildVersion}
 AppPublisher=Elvan AI
-DefaultDirName={localappdata}\Programs\Jekel BMS Dev
-DefaultGroupName=Jekel BMS Dev
+DefaultDirName={localappdata}\Programs\Jeison BMS Dev
+DefaultGroupName=Jeison BMS Dev
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
@@ -16,19 +16,20 @@ OutputBaseFilename=BMS-Lab-Dev-Setup-x64
 Compression=lzma2/fast
 SolidCompression=no
 WizardStyle=modern
-UninstallDisplayIcon={app}\Jekel BMS Dev.exe
+SetupIconFile={#Stage}\app.ico
+UninstallDisplayIcon={app}\app.ico
 CloseApplications=force
 RestartApplications=no
-SetupMutex=JekelBmsDevSetupMutex
+SetupMutex=JeisonBmsDevSetupMutex
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 [Files]
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 [Icons]
-Name: "{autoprograms}\Jekel BMS Dev"; Filename: "{app}\Jekel BMS Dev.exe"
-Name: "{autodesktop}\Jekel BMS Dev"; Filename: "{app}\Jekel BMS Dev.exe"; Tasks: desktopicon
+Name: "{autoprograms}\Jeison BMS Dev"; Filename: "{app}\Jeison BMS Dev.exe"; IconFilename: "{app}\app.ico"
+Name: "{autodesktop}\Jeison BMS Dev"; Filename: "{app}\Jeison BMS Dev.exe"; IconFilename: "{app}\app.ico"; Tasks: desktopicon
 [Run]
-Filename: "{app}\Jekel BMS Dev.exe"; Description: "Open Jekel BMS Dev"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Jeison BMS Dev.exe"; Description: "Open Jeison BMS Dev"; Flags: nowait postinstall skipifsilent
 
 [Code]
 function PrepareToInstall(var NeedsRestart: Boolean): String;
