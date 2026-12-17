@@ -140,3 +140,23 @@ test('packaged updater targets current executable directory with /DIR=',async t=
   })
   assert.ok(launched.args.includes('/DIR='+installDir))
 })
+test('createElectronRequest falls back to fetch when primary net request stalls',async()=>{
+  const stalledNet={
+    request:()=>({
+      setHeader:()=>{},
+      on:()=>{},
+      abort:()=>{},
+      end:()=>{}
+    })
+  }
+  let fallbackCalls=0
+  const req=createElectronRequest(stalledNet,{
+    attemptTimeoutMs:40,
+    fallbackFetch:async url=>{fallbackCalls++;return Response.json({ok:true,url})}
+  })
+  const res=await req('https://api.github.com/repos/ElvanParthasarathy/JekelBMS/releases/latest',{
+    signal:AbortSignal.timeout(2000)
+  })
+  assert.equal(fallbackCalls,1)
+  assert.equal(res.status,200)
+})

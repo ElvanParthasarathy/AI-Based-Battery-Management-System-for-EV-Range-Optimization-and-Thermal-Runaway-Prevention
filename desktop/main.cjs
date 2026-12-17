@@ -1,3 +1,4 @@
+try { require('node:dns').setDefaultResultOrder('ipv4first') } catch {}
 const { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, screen, session, shell } = require('electron')
 const { spawn } = require('node:child_process')
 const { randomBytes } = require('node:crypto')

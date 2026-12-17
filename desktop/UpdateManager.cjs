@@ -227,35 +227,46 @@ function createUpdater({app,view,dialog,ipcMain,home,request=fetch,clock=Date.no
 }
 const { Readable } = require('node:stream')
 
-function createElectronRequest(netModule) {
-  const netReq = (url, opts = {}) => {
-    if (!netModule?.request) return fetch(url, opts)
+function createElectronRequest(netModule, { fallbackFetch = fetch, attemptTimeoutMs = 12000 } = {}) {
+  const netReq = (url, opts = {}, connectSignal = opts.signal) => {
+    const bodySignal = opts.signal
+    if (!netModule?.request) return fallbackFetch(url, opts)
     return new Promise((resolve, reject) => {
       const req = netModule.request({ url, method: 'GET', redirect: opts.redirect || 'follow' })
       for (const [k, v] of Object.entries(opts.headers || {})) req.setHeader(k, String(v))
       let settled = false
-      const onAbort = () => {
+      let activeStream = null
+      const cleanupSignals = () => {
+        connectSignal?.removeEventListener('abort', onConnectAbort)
+        bodySignal?.removeEventListener('abort', onBodyAbort)
+      }
+      const onConnectAbort = () => {
         if (!settled) {
           settled = true
+          cleanupSignals()
           try { req.abort() } catch {}
-          reject(opts.signal?.reason || new Error('Aborted'))
+          reject(connectSignal?.reason || new Error('Aborted'))
         }
       }
-      if (opts.signal?.aborted) return onAbort()
-      opts.signal?.addEventListener('abort', onAbort, { once: true })
+      const onBodyAbort = () => {
+        try { req.abort() } catch {}
+        if (activeStream) activeStream.destroy(bodySignal?.reason || new Error('Aborted'))
+      }
+      if (connectSignal?.aborted) return onConnectAbort()
+      connectSignal?.addEventListener('abort', onConnectAbort, { once: true })
       req.on('redirect', (statusCode, _method, redirectUrl) => {
         if (settled) return
         if (opts.redirect === 'error') {
           settled = true
           try { req.abort() } catch {}
-          opts.signal?.removeEventListener('abort', onAbort)
+          cleanupSignals()
           reject(new Error('Unexpected redirect'))
           return
         }
         if (opts.redirect === 'manual') {
           settled = true
           try { req.abort() } catch {}
-          opts.signal?.removeEventListener('abort', onAbort)
+          cleanupSignals()
           resolve(new Response(null, { status: statusCode, headers: { location: redirectUrl } }))
           return
         }
@@ -264,10 +275,18 @@ function createElectronRequest(netModule) {
       req.on('response', res => {
         if (settled) return
         settled = true
+        connectSignal?.removeEventListener('abort', onConnectAbort)
+        if (bodySignal?.aborted) {
+          try { req.abort() } catch {}
+          reject(bodySignal.reason || new Error('Aborted'))
+          return
+        }
+        bodySignal?.addEventListener('abort', onBodyAbort, { once: true })
         const nodeStream = new Readable({ read() {} })
+        activeStream = nodeStream
         res.on('data', chunk => nodeStream.push(chunk))
-        res.on('end', () => { opts.signal?.removeEventListener('abort', onAbort); nodeStream.push(null) })
-        res.on('error', err => { opts.signal?.removeEventListener('abort', onAbort); nodeStream.destroy(err) })
+        res.on('end', () => { bodySignal?.removeEventListener('abort', onBodyAbort); nodeStream.push(null) })
+        res.on('error', err => { bodySignal?.removeEventListener('abort', onBodyAbort); nodeStream.destroy(err) })
         const hdrs = new Headers()
         for (const [k, v] of Object.entries(res.headers || {})) {
           hdrs.set(k, Array.isArray(v) ? v.join(', ') : String(v))
@@ -277,18 +296,24 @@ function createElectronRequest(netModule) {
       req.on('error', err => {
         if (settled) return
         settled = true
-        opts.signal?.removeEventListener('abort', onAbort)
+        cleanupSignals()
         reject(err)
       })
       req.end()
     })
   }
-  return async (url, opts) => {
+  return async (url, opts = {}) => {
+    if (!netModule?.request) return fallbackFetch(url, opts)
+    const callerSignal = opts?.signal
+    const subTimeout = attemptTimeoutMs > 0 ? AbortSignal.timeout(attemptTimeoutMs) : null
+    const subSignal = callerSignal && subTimeout && typeof AbortSignal.any === 'function'
+      ? AbortSignal.any([callerSignal, subTimeout])
+      : (callerSignal || subTimeout)
     try {
-      return await fetch(url, opts)
+      return await netReq(url, opts, subSignal)
     } catch (e) {
-      if (opts?.signal?.aborted) throw e
-      return netReq(url, opts)
+      if (callerSignal?.aborted) throw e
+      return fallbackFetch(url, opts)
     }
   }
 }
